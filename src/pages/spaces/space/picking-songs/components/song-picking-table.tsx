@@ -1,0 +1,420 @@
+import { CirclePlus, ExternalLink, Eye, PencilLine, Undo2 } from "lucide-react"
+import { useState } from "react"
+
+import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import type { Section, SongPick } from "@/domain/models"
+import type { MusicalRole } from "@/domain/roles"
+import {
+  spaceSongAdded,
+  spaceSongRemoved,
+  spaceSongUpdated,
+} from "@/features/space-planning/planning-slice"
+import {
+  selectAllSongs,
+  selectSpaceSongs,
+} from "@/features/space-planning/selectors"
+import { songPickUpdated } from "@/features/song-picking/picking-slice"
+import { SongPickDetailSheet } from "@/pages/spaces/space/picking-songs/components/song-pick-detail-sheet"
+
+interface SongPickingTableProps {
+  spaceId: string
+}
+
+const roleColumns: { role: MusicalRole; label: string }[] = [
+  { role: "vocal", label: "Vocal" },
+  { role: "rap", label: "Rap" },
+  { role: "guitar", label: "Guitar thùng" },
+  { role: "lead-guitar", label: "Guitar lead 1" },
+  { role: "guitar-2", label: "Guitar điện 2" },
+  { role: "keyboard", label: "Key" },
+  { role: "cajon", label: "Cajon" },
+  { role: "bass", label: "Bass" },
+]
+
+export function SongPickingTable({ spaceId }: SongPickingTableProps) {
+  const dispatch = useAppDispatch()
+  const role = useAppSelector((state) => state.session.role)
+  const picks = useAppSelector((state) =>
+    state.picking.ids
+      .map((id) => state.picking.entities[id])
+      .filter((pick) => pick?.spaceId === spaceId)
+  )
+  const songs = useAppSelector(selectAllSongs)
+  const spaceSongs = useAppSelector((state) => selectSpaceSongs(state, spaceId))
+  const sections = useAppSelector((state) =>
+    state.planning.sections.ids
+      .map((id) => state.planning.sections.entities[id])
+      .filter((section) => section?.spaceId === spaceId)
+  )
+  const songsById = new Map(songs.map((song) => [song.id, song]))
+  const isAdmin = role === "admin"
+  const [targetSections, setTargetSections] = useState<Record<string, string>>(
+    {}
+  )
+  const [pickToUnfinalize, setPickToUnfinalize] = useState<SongPick | null>(
+    null
+  )
+  const [pickToEdit, setPickToEdit] = useState<SongPick | null>(null)
+  const orderedSections = sections.filter((section): section is Section =>
+    Boolean(section)
+  )
+
+  function moveToFinalSongs(pick: SongPick, targetSectionId: string) {
+    const targetSection =
+      orderedSections.find((section) => section.id === targetSectionId) ??
+      orderedSections[0]
+    if (!targetSection) {
+      return
+    }
+
+    const spaceSongId = `space-song-${pick.id}`
+    const finalizedSong = {
+      id: spaceSongId,
+      spaceId,
+      songId: pick.songId,
+      sectionId: targetSection.id,
+      order: 0,
+      performanceTone: pick.performanceTone,
+      toneChange: pick.toneChange,
+      status: "confirmed" as const,
+      requiredRoles: pick.requiredRoles ?? [],
+      submittedByMemberId: pick.submittedByMemberId,
+      createdAt: pick.createdAt,
+      updatedAt: pick.updatedAt,
+    }
+    const reorderedSongs = orderedSections.flatMap((section) => [
+      ...spaceSongs
+        .filter((spaceSong) => spaceSong.sectionId === section.id)
+        .sort((a, b) => a.order - b.order),
+      ...(section.id === targetSection.id ? [finalizedSong] : []),
+    ])
+
+    const finalizedOrder =
+      reorderedSongs.findIndex((spaceSong) => spaceSong.id === spaceSongId) + 1
+    dispatch(spaceSongAdded({ ...finalizedSong, order: finalizedOrder }))
+    reorderedSongs.forEach((spaceSong, index) => {
+      if (spaceSong.id === spaceSongId) {
+        return
+      }
+      dispatch(
+        spaceSongUpdated({ id: spaceSong.id, changes: { order: index + 1 } })
+      )
+    })
+
+    dispatch(songPickUpdated({ id: pick.id, changes: { status: "selected" } }))
+  }
+
+  function unfinalizeSong(pick: SongPick) {
+    const spaceSongId = `space-song-${pick.id}`
+    const remainingSongs = spaceSongs.filter(
+      (spaceSong) => spaceSong.id !== spaceSongId
+    )
+
+    const finalizedSong = spaceSongs.find(
+      (spaceSong) => spaceSong.id === spaceSongId
+    )
+    dispatch(spaceSongRemoved(spaceSongId))
+
+    orderedSections
+      .flatMap((section) =>
+        remainingSongs
+          .filter((spaceSong) => spaceSong.sectionId === section.id)
+          .sort((a, b) => a.order - b.order)
+      )
+      .forEach((spaceSong, index) => {
+        dispatch(
+          spaceSongUpdated({
+            id: spaceSong.id,
+            changes: { order: index + 1 },
+          })
+        )
+      })
+    dispatch(
+      songPickUpdated({
+        id: pick.id,
+        changes: {
+          status: "open",
+          requiredRoles: finalizedSong?.requiredRoles ?? pick.requiredRoles,
+        },
+      })
+    )
+    setPickToUnfinalize(null)
+  }
+
+  function renderPickAction(
+    pick: SongPick,
+    song: { title: string } | undefined,
+    mobile = false
+  ) {
+    const detailAction = (
+      <Button
+        type="button"
+        size={mobile ? "default" : "icon-sm"}
+        className={mobile ? "w-full" : undefined}
+        variant={mobile ? "outline" : "ghost"}
+        aria-label={`${isAdmin ? "Edit" : "View"} ${song?.title ?? "song"}`}
+        title={isAdmin ? "Edit candidate" : "View candidate"}
+        onClick={() => setPickToEdit(pick)}
+      >
+        {isAdmin ? <PencilLine /> : <Eye />}
+        {mobile && (isAdmin ? "Edit candidate" : "View candidate")}
+      </Button>
+    )
+
+    if (pick.status === "selected") {
+      return isAdmin ? (
+        <div className={mobile ? "grid gap-2" : "flex justify-end gap-1"}>
+          {detailAction}
+          <Button
+            type="button"
+            size={mobile ? "default" : "sm"}
+            className={mobile ? "w-full" : undefined}
+            variant="destructive"
+            onClick={() => setPickToUnfinalize(pick)}
+          >
+            <Undo2 data-icon="inline-start" />
+            Unfinalize
+          </Button>
+        </div>
+      ) : (
+        detailAction
+      )
+    }
+
+    if (isAdmin) {
+      return (
+        <div
+          className={
+            mobile ? "grid gap-2" : "flex items-center justify-end gap-2"
+          }
+        >
+          <select
+            value={targetSections[pick.id] ?? orderedSections[0]?.id ?? ""}
+            className={
+              mobile
+                ? "h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                : "h-7 max-w-32 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            }
+            aria-label={`Destination concept for ${song?.title ?? "song"}`}
+            onChange={(event) =>
+              setTargetSections((current) => ({
+                ...current,
+                [pick.id]: event.target.value,
+              }))
+            }
+          >
+            {orderedSections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size={mobile ? "default" : "sm"}
+            className={mobile ? "w-full" : undefined}
+            onClick={() =>
+              moveToFinalSongs(
+                pick,
+                targetSections[pick.id] ?? orderedSections[0]?.id ?? ""
+              )
+            }
+          >
+            <CirclePlus data-icon="inline-start" />
+            Finalize
+          </Button>
+          {detailAction}
+        </div>
+      )
+    }
+
+    return detailAction
+  }
+
+  return (
+    <>
+      <div className="space-y-3 md:hidden">
+        {picks.map((pick, index) => {
+          const song = songsById.get(pick.songId)
+
+          return (
+            <Card key={pick.id}>
+              <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">#{index + 1}</p>
+                  <CardTitle className="mt-1 text-base">
+                    {song?.title ?? "Untitled song"}
+                  </CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {song?.artist ?? "Artist not set"}
+                  </p>
+                </div>
+                <Badge variant="outline">
+                  {pick.status === "selected" ? "Finalized" : "Open"}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  <span>Tone: {pick.performanceTone || "—"}</span>
+                  <span>Lên tone: {pick.toneChange || "—"}</span>
+                  <span>
+                    {song?.youtubeUrl ? "Source linked" : "Source missing"}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Role coverage is set once the song is finalized.
+                </p>
+                {renderPickAction(pick, song, true)}
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+      <div className="hidden w-full max-w-full min-w-0 overflow-hidden rounded-lg border bg-card md:block">
+        <Table className="min-w-[1900px]">
+          <TableHeader className="bg-muted">
+            <TableRow>
+              <TableHead className="w-14">STT</TableHead>
+              <TableHead className="sticky left-0 z-30 min-w-60 bg-muted">
+                Tên bài hát
+              </TableHead>
+              {roleColumns.map((column) => (
+                <TableHead key={column.role} className="min-w-36">
+                  {column.label}
+                </TableHead>
+              ))}
+              <TableHead className="min-w-20">Tone</TableHead>
+              <TableHead className="min-w-28">Lên tone</TableHead>
+              <TableHead className="min-w-32">Source</TableHead>
+              <TableHead className="min-w-28">Status</TableHead>
+              <TableHead className="sticky right-0 z-30 min-w-72 bg-muted text-right">
+                Action
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {picks.map((pick, index) => {
+              const song = songsById.get(pick.songId)
+
+              return (
+                <TableRow key={pick.id}>
+                  <TableCell className="text-muted-foreground">
+                    {index + 1}
+                  </TableCell>
+                  <TableCell className="sticky left-0 z-10 bg-card whitespace-normal">
+                    <p className="font-medium">
+                      {song?.title ?? "Untitled song"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {song?.artist ?? "Artist not set"}
+                    </p>
+                  </TableCell>
+                  {roleColumns.map((column) => (
+                    <TableCell
+                      key={column.role}
+                      className="max-w-40 whitespace-normal"
+                    >
+                      <span
+                        className="text-muted-foreground"
+                        title="Roles are set after finalizing"
+                      >
+                        —
+                      </span>
+                    </TableCell>
+                  ))}
+                  <TableCell>{pick.performanceTone || "—"}</TableCell>
+                  <TableCell>{pick.toneChange || "—"}</TableCell>
+                  <TableCell>
+                    {song?.youtubeUrl ? (
+                      <Button
+                        variant="link"
+                        size="xs"
+                        className="h-auto px-0"
+                        render={
+                          <a
+                            href={song.youtubeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          />
+                        }
+                      >
+                        Open source
+                        <ExternalLink data-icon="inline-end" />
+                      </Button>
+                    ) : (
+                      <span className="text-muted-foreground">Missing</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline">
+                      {pick.status === "selected" ? "Finalized" : "Open"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="sticky right-0 z-10 bg-card text-right">
+                    {renderPickAction(pick, song)}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      {pickToEdit && (
+        <SongPickDetailSheet
+          pick={pickToEdit}
+          open
+          onOpenChange={(open) => !open && setPickToEdit(null)}
+        />
+      )}
+      <AlertDialog
+        open={Boolean(pickToUnfinalize)}
+        onOpenChange={(open) => !open && setPickToUnfinalize(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unfinalize this song?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pickToUnfinalize
+                ? `${songsById.get(pickToUnfinalize.songId)?.title ?? "This song"} will return to the picking pool and be removed from the finalized lineup.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel render={<Button variant="outline" />}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              render={<Button variant="destructive" />}
+              onClick={() =>
+                pickToUnfinalize && unfinalizeSong(pickToUnfinalize)
+              }
+            >
+              Unfinalize song
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}

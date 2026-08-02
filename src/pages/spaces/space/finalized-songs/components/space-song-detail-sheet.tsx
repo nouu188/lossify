@@ -1,0 +1,633 @@
+import { ExternalLink, Plus, Save, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import type { ReactNode } from "react"
+import { useNavigate } from "react-router-dom"
+
+import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import type { Assignment, RoleRequirement } from "@/domain/models"
+import {
+  MUSICAL_ROLES,
+  MUSICAL_ROLE_LABELS,
+  type MusicalRole,
+} from "@/domain/roles"
+import { SONG_STATUS_LABELS } from "@/domain/statuses"
+import {
+  assignmentAdded,
+  assignmentRemoved,
+  assignmentUpdated,
+  spaceSongUpdated,
+} from "@/features/space-planning/planning-slice"
+import {
+  selectAllAssignments,
+  selectAllMembers,
+  selectRankedCandidates,
+} from "@/features/space-planning/selectors"
+import { songUpdated } from "@/features/song-catalog/catalog-slice"
+
+interface SongDraft {
+  title: string
+  artist: string
+  youtubeUrl: string
+  performanceTone: string
+  toneChange: string
+}
+
+interface SpaceSongDetailSheetProps {
+  spaceId: string
+  spaceSongId?: string
+}
+
+export function SpaceSongDetailSheet({
+  spaceId,
+  spaceSongId,
+}: SpaceSongDetailSheetProps) {
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
+  const role = useAppSelector((state) => state.session.role)
+  const currentUserId = useAppSelector((state) => state.session.currentUserId)
+  const spaceSong = useAppSelector((state) =>
+    spaceSongId ? state.planning.spaceSongs.entities[spaceSongId] : undefined
+  )
+  const song = useAppSelector((state) =>
+    spaceSong ? state.catalog.entities[spaceSong.songId] : undefined
+  )
+  const assignments = useAppSelector(selectAllAssignments)
+  const draftKey = `${spaceSong?.id ?? "none"}:${song?.updatedAt ?? "none"}`
+  const initialDraft: SongDraft = {
+    title: song?.title ?? "",
+    artist: song?.artist ?? "",
+    youtubeUrl: song?.youtubeUrl ?? "",
+    performanceTone: spaceSong?.performanceTone ?? "",
+    toneChange: spaceSong?.toneChange ?? "",
+  }
+  const [draftOverride, setDraftOverride] = useState<{
+    key: string
+    value: SongDraft
+  } | null>(null)
+  const draft =
+    draftOverride?.key === draftKey ? draftOverride.value : initialDraft
+
+  if (!spaceSong || !song) {
+    return null
+  }
+
+  const selectedSpaceSong = spaceSong
+  const selectedSong = song
+
+  const isEditable = role === "admin"
+  const songAssignments = assignments.filter(
+    (assignment) => assignment.spaceSongId === selectedSpaceSong.id
+  )
+
+  function closeSheet() {
+    void navigate(`/app/spaces/${spaceId}/songs`)
+  }
+
+  function updateDraft(field: keyof SongDraft, value: string) {
+    setDraftOverride({
+      key: draftKey,
+      value: { ...draft, [field]: value },
+    })
+  }
+
+  function saveChanges() {
+    if (!isEditable) {
+      return
+    }
+
+    dispatch(
+      songUpdated({
+        id: selectedSong.id,
+        changes: {
+          title: draft.title.trim() || selectedSong.title,
+          artist: draft.artist.trim() || selectedSong.artist,
+          youtubeUrl: draft.youtubeUrl.trim() || undefined,
+        },
+      })
+    )
+    dispatch(
+      spaceSongUpdated({
+        id: selectedSpaceSong.id,
+        changes: {
+          performanceTone: draft.performanceTone.trim() || undefined,
+          toneChange: draft.toneChange.trim() || undefined,
+        },
+      })
+    )
+    closeSheet()
+  }
+
+  function updateRequirementRole(
+    roleRequirementId: string,
+    nextRole: MusicalRole
+  ) {
+    dispatch(
+      spaceSongUpdated({
+        id: selectedSpaceSong.id,
+        changes: {
+          requiredRoles: selectedSpaceSong.requiredRoles.map((requirement) =>
+            requirement.id === roleRequirementId
+              ? { ...requirement, role: nextRole }
+              : requirement
+          ),
+        },
+      })
+    )
+    songAssignments
+      .filter((assignment) => assignment.roleRequirementId === roleRequirementId)
+      .forEach((assignment) =>
+        dispatch(assignmentUpdated({ id: assignment.id, changes: { role: nextRole } }))
+      )
+  }
+
+  function addRoleRequirement() {
+    const roleIds = new Set(
+      selectedSpaceSong.requiredRoles.map((requirement) => requirement.id)
+    )
+    let slot = 1
+    let roleRequirementId = `${selectedSpaceSong.id}-role-${slot}`
+    while (roleIds.has(roleRequirementId)) {
+      slot += 1
+      roleRequirementId = `${selectedSpaceSong.id}-role-${slot}`
+    }
+
+    dispatch(
+      spaceSongUpdated({
+        id: selectedSpaceSong.id,
+        changes: {
+          requiredRoles: [
+            ...selectedSpaceSong.requiredRoles,
+            { id: roleRequirementId, role: "vocal" },
+          ],
+        },
+      })
+    )
+  }
+
+  function removeRoleRequirement(roleRequirementId: string) {
+    songAssignments
+      .filter((assignment) => assignment.roleRequirementId === roleRequirementId)
+      .forEach((assignment) => dispatch(assignmentRemoved(assignment.id)))
+    dispatch(
+      spaceSongUpdated({
+        id: selectedSpaceSong.id,
+        changes: {
+          requiredRoles: selectedSpaceSong.requiredRoles.filter(
+            (requirement) => requirement.id !== roleRequirementId
+          ),
+        },
+      })
+    )
+  }
+
+  function updateRoleAssignment(
+    requirement: RoleRequirement,
+    roleAssignments: Assignment[],
+    memberId?: string
+  ) {
+    if (!memberId) {
+      roleAssignments.forEach((assignment) =>
+        dispatch(assignmentRemoved(assignment.id))
+      )
+      return
+    }
+
+    const [currentAssignment, ...duplicateAssignments] = roleAssignments
+    duplicateAssignments.forEach((assignment) =>
+      dispatch(assignmentRemoved(assignment.id))
+    )
+
+    if (currentAssignment) {
+      dispatch(
+        assignmentUpdated({
+          id: currentAssignment.id,
+          changes: { memberId, role: requirement.role, state: "confirmed" },
+        })
+      )
+      return
+    }
+
+    dispatch(
+      assignmentAdded({
+        id: `assignment-${selectedSpaceSong.id}-${requirement.id}-${memberId}`,
+        spaceSongId: selectedSpaceSong.id,
+        roleRequirementId: requirement.id,
+        role: requirement.role,
+        memberId,
+        state: "confirmed",
+        createdByMemberId: currentUserId,
+        createdAt: selectedSpaceSong.updatedAt,
+      })
+    )
+  }
+
+  return (
+    <Sheet open onOpenChange={(open) => !open && closeSheet()}>
+      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
+        <SheetHeader>
+          <div className="flex items-start justify-between gap-3 pr-8">
+            <div>
+              <SheetTitle>{selectedSong.title}</SheetTitle>
+              <SheetDescription>
+                {isEditable
+                  ? "Manage the finalized show entry and its confirmed assignments."
+                  : "Final songs are read-only. A show manager maintains this lineup."}
+              </SheetDescription>
+            </div>
+            <Badge variant="outline">
+              {SONG_STATUS_LABELS[selectedSpaceSong.status]}
+            </Badge>
+          </div>
+        </SheetHeader>
+
+        <div className="space-y-6 px-4 pb-4">
+          <section className="grid gap-4 sm:grid-cols-2">
+            <Field label="Song title">
+              <Input
+                value={draft.title}
+                disabled={!isEditable}
+                onChange={(event) => updateDraft("title", event.target.value)}
+              />
+            </Field>
+            <Field label="Artist">
+              <Input
+                value={draft.artist}
+                disabled={!isEditable}
+                onChange={(event) => updateDraft("artist", event.target.value)}
+              />
+            </Field>
+            <Field label="Tone">
+              <Input
+                value={draft.performanceTone}
+                placeholder="For example: C"
+                disabled={!isEditable}
+                onChange={(event) =>
+                  updateDraft("performanceTone", event.target.value)
+                }
+              />
+            </Field>
+            <Field label="Lên tone">
+              <Input
+                value={draft.toneChange}
+                placeholder="For example: D"
+                disabled={!isEditable}
+                onChange={(event) => updateDraft("toneChange", event.target.value)}
+              />
+            </Field>
+            <Field label="YouTube source" className="sm:col-span-2">
+              <div className="flex gap-2">
+                <Input
+                  value={draft.youtubeUrl}
+                  placeholder="Paste a YouTube link"
+                  disabled={!isEditable}
+                  onChange={(event) => updateDraft("youtubeUrl", event.target.value)}
+                />
+                {selectedSong.youtubeUrl && (
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="Open song source"
+                    render={
+                      <a
+                        href={selectedSong.youtubeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
+                  >
+                    <ExternalLink />
+                  </Button>
+                )}
+              </div>
+            </Field>
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-medium">Roles and assignments</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Each role slot can be unassigned or linked to one member.
+                </p>
+              </div>
+              {isEditable && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={addRoleRequirement}
+                >
+                  <Plus data-icon="inline-start" />
+                  Add role
+                </Button>
+              )}
+            </div>
+            <div className="mt-3 divide-y rounded-lg border">
+              {selectedSpaceSong.requiredRoles.map((requirement) => {
+                const roleAssignments = songAssignments.filter(
+                  (assignment) => assignment.roleRequirementId === requirement.id
+                )
+
+                return (
+                  <RoleAssignmentEditor
+                    key={requirement.id}
+                    spaceId={spaceId}
+                    requirement={requirement}
+                    assignments={roleAssignments}
+                    isEditable={isEditable}
+                    onRoleChange={(nextRole) =>
+                      updateRequirementRole(requirement.id, nextRole)
+                    }
+                    onAssignmentChange={(memberId) =>
+                      updateRoleAssignment(requirement, roleAssignments, memberId)
+                    }
+                    onRemoveRole={() => removeRoleRequirement(requirement.id)}
+                  />
+                )
+              })}
+              {selectedSpaceSong.requiredRoles.length === 0 && (
+                <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                  No roles added yet.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <SheetFooter className="border-t">
+          <Button type="button" variant="outline" onClick={closeSheet}>
+            Close
+          </Button>
+          {isEditable && (
+            <Button type="button" onClick={saveChanges}>
+              <Save data-icon="inline-start" />
+              Save changes
+            </Button>
+          )}
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+export function RoleAssignmentEditor({
+  spaceId,
+  requirement,
+  assignments,
+  isEditable,
+  onRoleChange,
+  onAssignmentChange,
+  onRemoveRole,
+}: {
+  spaceId: string
+  requirement: RoleRequirement
+  assignments: Assignment[]
+  isEditable: boolean
+  onRoleChange: (role: MusicalRole) => void
+  onAssignmentChange: (memberId?: string) => void
+  onRemoveRole: () => void
+}) {
+  const [query, setQuery] = useState("")
+  const [isCandidateListOpen, setIsCandidateListOpen] = useState(false)
+  const candidatePickerRef = useRef<HTMLDivElement>(null)
+  const members = useAppSelector(selectAllMembers)
+  const allAssignments = useAppSelector(selectAllAssignments)
+  const rankedCandidates = useAppSelector((state) =>
+    selectRankedCandidates(state, spaceId, requirement.role)
+  )
+  const spaceMemberIds = useAppSelector(
+    (state) => state.spaces.entities[spaceId]?.memberIds ?? []
+  )
+  const memberNames = new Map(members.map((member) => [member.id, member.name]))
+  const assignedMemberName = assignments[0]
+    ? memberNames.get(assignments[0].memberId)
+    : undefined
+  const normalizedQuery = query.trim().toLocaleLowerCase("vi")
+  const suggestedCandidates = rankedCandidates.filter((member) =>
+    spaceMemberIds.includes(member.id)
+  )
+  const visibleCandidates = (normalizedQuery
+    ? rankedCandidates.filter((member) => {
+        const searchableValue = [
+          member.name,
+          ...member.capabilities.map(
+            (capability) => MUSICAL_ROLE_LABELS[capability]
+          ),
+        ]
+          .join(" ")
+          .toLocaleLowerCase("vi")
+        return searchableValue.includes(normalizedQuery)
+      })
+    : suggestedCandidates
+  ).slice(0, normalizedQuery ? 8 : 3)
+
+  useEffect(() => {
+    if (!isCandidateListOpen) {
+      return
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !candidatePickerRef.current?.contains(event.target)
+      ) {
+        setIsCandidateListOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsCandidateListOpen(false)
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [isCandidateListOpen])
+
+  return (
+    <div className="space-y-3 px-3 py-3">
+      <div className="flex items-start justify-between gap-3">
+        {isEditable ? (
+          <label className="grid gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Role</span>
+            <Select
+              value={requirement.role}
+              onValueChange={(value) => {
+                if (value) {
+                  onRoleChange(value as MusicalRole)
+                }
+              }}
+            >
+              <SelectTrigger aria-label="Role">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MUSICAL_ROLES.map((role) => (
+                  <SelectItem key={role} value={role}>
+                    {MUSICAL_ROLE_LABELS[role]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ) : (
+          <p className="text-sm font-medium">
+            {MUSICAL_ROLE_LABELS[requirement.role]}
+          </p>
+        )}
+        <Badge variant={assignments.length > 0 ? "secondary" : "outline"}>
+          {assignments.length > 0 ? "Assigned" : "Unassigned"}
+        </Badge>
+      </div>
+
+      {isEditable && (
+        <div ref={candidatePickerRef} className="relative">
+          <div className="flex gap-2">
+            <Input
+              value={isCandidateListOpen ? query : assignedMemberName ?? ""}
+              placeholder={
+                assignedMemberName
+                  ? "Search to change assignment"
+                  : `Assign ${MUSICAL_ROLE_LABELS[requirement.role]} member`
+              }
+              aria-label={`Search members for ${MUSICAL_ROLE_LABELS[requirement.role]}`}
+              aria-controls={`candidate-list-${requirement.id}`}
+              aria-expanded={isCandidateListOpen}
+              onChange={(event) => setQuery(event.target.value)}
+              onFocus={() => {
+                setQuery("")
+                setIsCandidateListOpen(true)
+              }}
+            />
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              aria-label={`Remove ${MUSICAL_ROLE_LABELS[requirement.role]} role`}
+              onClick={onRemoveRole}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+          {isCandidateListOpen && (
+          <div
+            id={`candidate-list-${requirement.id}`}
+            className="animate-in fade-in-0 slide-in-from-top-1 absolute right-10 left-0 z-20 mt-2 grid max-h-80 gap-1 overflow-y-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-lg duration-150"
+          >
+            <div className="flex items-center justify-between gap-3 px-2 py-1 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                {normalizedQuery ? "Matching members" : "Suggested members"}
+              </span>
+              <span>
+                {normalizedQuery ? "By role and search" : "Already in this space"}
+              </span>
+            </div>
+            <div className="grid gap-1">
+              {visibleCandidates.map((member) => {
+                const workload = allAssignments.filter(
+                  (assignment) => assignment.memberId === member.id
+                ).length
+                const capabilityLabels = member.capabilities
+                  .map((capability) => MUSICAL_ROLE_LABELS[capability])
+                  .join(" · ")
+
+                return (
+                  <Button
+                    key={member.id}
+                    type="button"
+                    variant="ghost"
+                    className="h-auto min-h-12 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
+                    onClick={() => {
+                      onAssignmentChange(member.id)
+                      setQuery("")
+                      setIsCandidateListOpen(false)
+                    }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Avatar size="sm">
+                        <AvatarFallback>{member.name.charAt(0)}</AvatarFallback>
+                      </Avatar>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">
+                          {member.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {capabilityLabels}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {spaceMemberIds.includes(member.id)
+                        ? `In space · ${workload} songs`
+                        : `${workload} songs`}
+                    </span>
+                  </Button>
+                )
+              })}
+              {visibleCandidates.length === 0 && (
+                <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
+                  No available member matches this role.
+                </p>
+              )}
+              <div className="mx-2 border-t" />
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-auto min-h-11 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
+                onClick={() => {
+                  onAssignmentChange()
+                  setQuery("")
+                  setIsCandidateListOpen(false)
+                }}
+              >
+                <span className="text-sm font-medium">Unassigned</span>
+                <span className="text-xs text-muted-foreground">Clear member</span>
+              </Button>
+            </div>
+          </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Field({
+  label,
+  className,
+  children,
+}: {
+  label: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <label className={className}>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      {children}
+    </label>
+  )
+}
