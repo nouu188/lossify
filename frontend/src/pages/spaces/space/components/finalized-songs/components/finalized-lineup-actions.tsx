@@ -235,7 +235,7 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
             </label>
             <label>
               <span className="mb-1.5 block text-sm font-medium">
-                YouTube source
+                YouTube link
               </span>
               <Input
                 value={songSource}

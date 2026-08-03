@@ -2,8 +2,8 @@ import { Check, PencilLine, Search, UsersRound } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { RoleBadge, RoleIcon } from "@/components/shared/role-badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -130,9 +130,7 @@ export function MembersList({
                     <div className="flex min-w-0 flex-1 flex-wrap justify-start gap-1.5 md:justify-end">
                       {member.capabilities.length ? (
                         member.capabilities.map((memberRole) => (
-                          <Badge key={memberRole} variant="outline">
-                            {MUSICAL_ROLE_LABELS[memberRole]}
-                          </Badge>
+                          <RoleBadge key={memberRole} role={memberRole} />
                         ))
                       ) : (
                         <span className="text-xs text-muted-foreground">
@@ -422,6 +420,11 @@ export function MemberRoleEditor({
                     aria-pressed={selected}
                     onClick={() => toggleRole(role)}
                   >
+                    <RoleIcon
+                      role={role}
+                      data-icon="inline-start"
+                      className="size-3.5"
+                    />
                     {MUSICAL_ROLE_LABELS[role]}
                   </Button>
                 )

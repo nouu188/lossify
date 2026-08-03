@@ -125,7 +125,7 @@ export function AddSongPickDialog({
             <Input {...form.register("artist")} placeholder="Optional" />
           </FormField>
           <FormField
-            label="YouTube source"
+            label="YouTube link"
             error={form.formState.errors.youtubeUrl?.message}
           >
             <Input

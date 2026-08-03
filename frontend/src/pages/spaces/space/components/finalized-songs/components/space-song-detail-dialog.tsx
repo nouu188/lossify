@@ -4,6 +4,8 @@ import type { ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { RoleIcon } from "@/components/shared/role-badge"
+import { SongPreview } from "@/components/shared/song-preview"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -31,6 +33,7 @@ import {
   type MusicalRole,
 } from "@/domain/roles"
 import { SONG_STATUS_LABELS, SONG_STATUS_VARIANTS } from "@/domain/statuses"
+import { songSpectrumColor } from "@/pages/spaces/space/components/activity/shared"
 import {
   assignmentAdded,
   assignmentRemoved,
@@ -50,6 +53,7 @@ interface SongDraft {
   youtubeUrl: string
   performanceTone: string
   toneChange: string
+  googleDocUrl: string
 }
 
 interface SpaceSongDetailDialogProps {
@@ -79,6 +83,7 @@ export function SpaceSongDetailDialog({
     youtubeUrl: song?.youtubeUrl ?? "",
     performanceTone: spaceSong?.performanceTone ?? "",
     toneChange: spaceSong?.toneChange ?? "",
+    googleDocUrl: spaceSong?.googleDocUrl ?? "",
   }
   const [draftOverride, setDraftOverride] = useState<{
     key: string
@@ -131,6 +136,7 @@ export function SpaceSongDetailDialog({
         changes: {
           performanceTone: draft.performanceTone.trim() || undefined,
           toneChange: draft.toneChange.trim() || undefined,
+          googleDocUrl: draft.googleDocUrl.trim() || undefined,
         },
       })
     )
@@ -339,34 +345,61 @@ export function SpaceSongDetailDialog({
                 }
               />
             </Field>
-            <Field label="YouTube source" className="sm:col-span-2">
-              <div className="flex gap-2">
-                <Input
-                  value={draft.youtubeUrl}
-                  placeholder="Paste a YouTube link"
-                  disabled={!isEditable}
-                  onChange={(event) =>
-                    updateDraft("youtubeUrl", event.target.value)
-                  }
-                />
-                {selectedSong.youtubeUrl && (
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Open song source"
-                    render={
-                      <a
-                        href={selectedSong.youtubeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      />
-                    }
-                  >
-                    <ExternalLink />
-                  </Button>
-                )}
-              </div>
+            <Field label="YouTube link" className="sm:col-span-2">
+              <Input
+                value={draft.youtubeUrl}
+                placeholder="Paste a YouTube link"
+                disabled={!isEditable}
+                onChange={(event) =>
+                  updateDraft("youtubeUrl", event.target.value)
+                }
+              />
             </Field>
+          </section>
+
+          {selectedSong.youtubeUrl && (
+            <SongPreview
+              title={selectedSong.title}
+              artist={selectedSong.artist}
+              youtubeUrl={selectedSong.youtubeUrl}
+              durationSeconds={selectedSong.durationSeconds}
+              accentColor={songSpectrumColor(selectedSpaceSong.id)}
+            />
+          )}
+
+          {/* Chart and lyrics belong to this show's version of the song, so the
+              link lives on the finalized entry and not in the picking pool. */}
+          <section>
+            <div className="mt-3">
+              <Field label="Source link">
+                <div className="flex gap-2">
+                  <Input
+                    value={draft.googleDocUrl}
+                    placeholder="Paste a Source link"
+                    disabled={!isEditable}
+                    onChange={(event) =>
+                      updateDraft("googleDocUrl", event.target.value)
+                    }
+                  />
+                  {selectedSpaceSong.googleDocUrl && (
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      aria-label={`Open the Google Doc for ${selectedSong.title} in a new tab`}
+                      render={
+                        <a
+                          href={selectedSpaceSong.googleDocUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        />
+                      }
+                    >
+                      <ExternalLink />
+                    </Button>
+                  )}
+                </div>
+              </Field>
+            </div>
           </section>
 
           <section>
@@ -543,14 +576,18 @@ export function RoleAssignmentEditor({
               <SelectContent>
                 {MUSICAL_ROLES.map((role) => (
                   <SelectItem key={role} value={role}>
-                    {MUSICAL_ROLE_LABELS[role]}
+                    <span className="flex items-center gap-2">
+                      <RoleIcon role={role} className="size-3.5" />
+                      {MUSICAL_ROLE_LABELS[role]}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </label>
         ) : (
-          <p className="text-sm font-medium">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <RoleIcon role={requirement.role} className="size-4" />
             {MUSICAL_ROLE_LABELS[requirement.role]}
           </p>
         )}

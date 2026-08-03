@@ -1,7 +1,8 @@
-import { ExternalLink, Plus, Save } from "lucide-react"
+import { Plus, Save } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { SongPreview } from "@/components/shared/song-preview"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,6 +18,7 @@ import {
 import type { Assignment, RoleRequirement, SongPick } from "@/domain/models"
 import { MUSICAL_ROLES, type MusicalRole } from "@/domain/roles"
 import { songUpdated } from "@/features/song-catalog/catalog-slice"
+import { songSpectrumColor } from "@/pages/spaces/space/components/activity/shared"
 import { songPickUpdated } from "@/features/song-picking/picking-slice"
 import { selectAllAssignments } from "@/features/space-planning/selectors"
 import {
@@ -299,35 +301,27 @@ export function SongPickDetailDialog({
                 }
               />
             </Field>
-            <Field label="YouTube source" className="sm:col-span-2">
-              <div className="flex gap-2">
-                <Input
-                  value={draft.youtubeUrl}
-                  disabled={!isEditable}
-                  placeholder="Paste a YouTube link"
-                  onChange={(event) =>
-                    updateDraft("youtubeUrl", event.target.value)
-                  }
-                />
-                {song.youtubeUrl && (
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    aria-label="Open song source"
-                    render={
-                      <a
-                        href={song.youtubeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      />
-                    }
-                  >
-                    <ExternalLink />
-                  </Button>
-                )}
-              </div>
+            <Field label="YouTube link" className="sm:col-span-2">
+              <Input
+                value={draft.youtubeUrl}
+                disabled={!isEditable}
+                placeholder="Paste a YouTube link"
+                onChange={(event) =>
+                  updateDraft("youtubeUrl", event.target.value)
+                }
+              />
             </Field>
           </div>
+
+          {song.youtubeUrl && (
+            <SongPreview
+              title={song.title}
+              artist={song.artist}
+              youtubeUrl={song.youtubeUrl}
+              durationSeconds={song.durationSeconds}
+              accentColor={songSpectrumColor(currentPick.id)}
+            />
+          )}
 
           <section>
             <div className="flex flex-wrap items-start justify-between gap-3">

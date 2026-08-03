@@ -27,7 +27,12 @@ export function SpectrumRail({
       }
     >
       {Array.from({ length: bars }, (_, index) => (
-        <i key={index} />
+        <i
+          key={index}
+          // Drives both the mount settle and the hover sweep, so the rail
+          // animates along its length instead of all at once.
+          style={{ "--bar-index": index % 12 } as React.CSSProperties}
+        />
       ))}
     </div>
   )

@@ -10,6 +10,8 @@ import {
 import { useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { RoleIcon } from "@/components/shared/role-badge"
+import { ToneShift } from "@/components/shared/tone-shift"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +68,9 @@ const roleColumns: { role: MusicalRole; label: string }[] = [
   { role: "cajon", label: "Cajon" },
   { role: "bass", label: "Bass" },
 ]
+
+/** STT, title, the role columns, tone, tone change, source, status, action. */
+const TOTAL_COLUMN_COUNT = roleColumns.length + 7
 
 function normalizeSongTitle(value: string) {
   return value
@@ -393,7 +398,13 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                   <span>Tone: {pick.performanceTone || "—"}</span>
-                  <span>Lên tone: {pick.toneChange || "—"}</span>
+                  <span className="flex items-center gap-1">
+                    Lên tone:{" "}
+                    <ToneShift
+                      from={pick.performanceTone}
+                      to={pick.toneChange}
+                    />
+                  </span>
                   <span>
                     {song?.youtubeUrl ? "Source linked" : "Source missing"}
                   </span>
@@ -426,7 +437,10 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
               </TableHead>
               {roleColumns.map((column) => (
                 <TableHead key={column.role} className="min-w-36">
-                  {column.label}
+                  <span className="flex items-center gap-1.5">
+                    <RoleIcon role={column.role} className="size-3.5" />
+                    {column.label}
+                  </span>
                 </TableHead>
               ))}
               <TableHead className="min-w-20">Tone</TableHead>
@@ -469,7 +483,12 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
                     </TableCell>
                   ))}
                   <TableCell>{pick.performanceTone || "—"}</TableCell>
-                  <TableCell>{pick.toneChange || "—"}</TableCell>
+                  <TableCell>
+                    <ToneShift
+                      from={pick.performanceTone}
+                      to={pick.toneChange}
+                    />
+                  </TableCell>
                   <TableCell>
                     {song?.youtubeUrl ? (
                       <Button
@@ -507,7 +526,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
             {!filteredPicks.length && (
               <TableRow>
                 <TableCell
-                  colSpan={15}
+                  colSpan={TOTAL_COLUMN_COUNT}
                   className="h-32 text-center text-muted-foreground"
                 >
                   No songs match your search.

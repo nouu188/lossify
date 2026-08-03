@@ -1,3 +1,13 @@
+# Lossify Backend
+
+NestJS modular monolith for the Lossify music-club planning application.
+
+- [Architecture](./ARCHITECTURE.md)
+- [Database design](./DATABASE.md)
+- [Editable database diagram](./DATABASE.drawio)
+
+## NestJS development
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>

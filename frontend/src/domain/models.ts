@@ -61,6 +61,12 @@ export interface SpaceSong {
   performanceTone?: string
   toneChange?: string
   arrangementNotes?: string
+  /**
+   * Chart, lyrics, or arrangement doc for this show's version of the song.
+   * Held on the space song rather than the catalog song because two shows can
+   * play the same song from different charts.
+   */
+  googleDocUrl?: string
   status: SongStatus
   requiredRoles: RoleRequirement[]
   submittedByMemberId: EntityId

@@ -20,7 +20,8 @@ export const mockSongPicks: SongPick[] = mockSongs.map((song, index) => {
     songId: song.id,
     performanceTone: song.defaultTone,
     status,
-    submittedByMemberId: memberIds[index % memberIds.length] ?? "member-minh-an",
+    submittedByMemberId:
+      memberIds[index % memberIds.length] ?? "member-minh-an",
     createdAt: "2026-07-22T10:00:00+07:00",
     updatedAt: "2026-08-01T20:00:00+07:00",
   }

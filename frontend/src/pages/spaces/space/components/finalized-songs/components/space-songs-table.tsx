@@ -8,10 +8,14 @@ import {
   PencilLine,
   Trash2,
 } from "lucide-react"
+import type * as React from "react"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
+import { RoleIcon, RoleIconRow } from "@/components/shared/role-badge"
+import { ToneShift } from "@/components/shared/tone-shift"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,6 +54,11 @@ import {
   spaceSongRemoved,
   spaceSongUpdated,
 } from "@/features/space-planning/planning-slice"
+import {
+  type DropEdge,
+  reorderLineup,
+  shiftTarget,
+} from "@/features/space-planning/reorder"
 
 const roleColumns: { role: MusicalRole; label: string; className?: string }[] =
   [
@@ -63,6 +72,43 @@ const roleColumns: { role: MusicalRole; label: string; className?: string }[] =
     { role: "bass", label: "Bass" },
   ]
 
+/**
+ * STT, title, the role columns, tone, tone change, source, status, action.
+ * Derived rather than written by hand: a concept row that spans more columns
+ * than the header defines makes the browser invent the extra columns, which
+ * showed up as dead space past the sticky action column.
+ */
+const TOTAL_COLUMN_COUNT = roleColumns.length + 7
+
+type DropTarget = { id: string; edge: DropEdge }
+
+/** "after" once the pointer passes the vertical midpoint of the row. */
+function dropEdgeFor(event: React.DragEvent<HTMLElement>): DropEdge {
+  const rect = event.currentTarget.getBoundingClientRect()
+  return event.clientY - rect.top > rect.height / 2 ? "after" : "before"
+}
+
+/**
+ * Replaces the browser's default drag image.
+ *
+ * The default is a snapshot of the dragged element, and these rows contain
+ * `position: sticky` cells. Those cells snapshot at their pinned offsets rather
+ * than their layout positions, so the ghost came out at the table's full scroll
+ * width with dead space between the pinned columns and the rest of the row.
+ * A compact chip avoids that and also names what is being moved.
+ */
+function useRowDragImage() {
+  return (event: React.DragEvent, label: string) => {
+    const chip = document.createElement("div")
+    chip.className = "row-drag-chip"
+    chip.textContent = label
+    document.body.append(chip)
+    event.dataTransfer.setDragImage(chip, 12, 12)
+    // The browser copies the node during this tick, so it can go straight after.
+    window.setTimeout(() => chip.remove(), 0)
+  }
+}
+
 interface SpaceSongsTableProps {
   spaceId: string
 }
@@ -71,6 +117,7 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [hasHorizontalScroll, setHasHorizontalScroll] = useState(false)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [songToDelete, setSongToDelete] = useState<SpaceSong | null>(null)
   const spaceSongs = useAppSelector((state) => selectSpaceSongs(state, spaceId))
   const songs = useAppSelector(selectAllSongs)
@@ -99,63 +146,42 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
   function moveSong(
     draggedSongId: string,
     targetSectionId: string,
-    targetSongId?: string
+    targetSongId?: string,
+    edge: DropEdge = "before"
   ) {
-    if (!isAdmin || draggedSongId === targetSongId) {
+    if (!isAdmin) {
       return
     }
 
-    const draggedSong = spaceSongs.find((song) => song.id === draggedSongId)
-    if (!draggedSong) {
-      return
-    }
-
-    const songsBySection = new Map(
-      orderedSections.map((section) => [
-        section.id,
-        spaceSongs
-          .filter((song) => song.sectionId === section.id)
-          .sort((a, b) => a.order - b.order),
-      ])
-    )
-    const sourceSongs = songsBySection.get(draggedSong.sectionId)
-    const targetSongs = songsBySection.get(targetSectionId)
-
-    if (!sourceSongs || !targetSongs) {
-      return
-    }
-
-    const sourceIndex = sourceSongs.findIndex(
-      (song) => song.id === draggedSongId
-    )
-    if (sourceIndex < 0) {
-      return
-    }
-    sourceSongs.splice(sourceIndex, 1)
-
-    const targetIndex = targetSongId
-      ? targetSongs.findIndex((song) => song.id === targetSongId)
-      : targetSongs.length
-    targetSongs.splice(targetIndex < 0 ? targetSongs.length : targetIndex, 0, {
-      ...draggedSong,
-      sectionId: targetSectionId,
+    const updates = reorderLineup({
+      songs: spaceSongs,
+      sectionIds: orderedSections.map((section) => section.id),
+      draggedSongId,
+      targetSectionId,
+      targetSongId,
+      edge,
     })
 
-    orderedSections
-      .flatMap((section) => songsBySection.get(section.id) ?? [])
-      .forEach((song, index) => {
-        dispatch(
-          spaceSongUpdated({
-            id: song.id,
-            changes: { order: index + 1, sectionId: song.sectionId },
-          })
-        )
-      })
+    if (updates.length === 0) {
+      return
+    }
 
+    updates.forEach((update) => {
+      dispatch(
+        spaceSongUpdated({
+          id: update.id,
+          changes: { order: update.order, sectionId: update.sectionId },
+        })
+      )
+    })
+
+    const draggedSong = spaceSongs.find((song) => song.id === draggedSongId)
     const targetSection = orderedSections.find(
       (section) => section.id === targetSectionId
     )
-    const songTitle = songsById.get(draggedSong.songId)?.title ?? "Song"
+    const songTitle = draggedSong
+      ? (songsById.get(draggedSong.songId)?.title ?? "Song")
+      : "Song"
     toast.add({
       type: "success",
       title: "Song reordered",
@@ -164,30 +190,18 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
   }
 
   function shiftSong(songId: string, direction: -1 | 1) {
-    const orderedSongs = orderedSections.flatMap((section) =>
-      spaceSongs
-        .filter((song) => song.sectionId === section.id)
-        .sort((a, b) => a.order - b.order)
-    )
-    const currentIndex = orderedSongs.findIndex((song) => song.id === songId)
-    const neighborIndex = currentIndex + direction
-    const neighbor = orderedSongs[neighborIndex]
-
-    if (currentIndex < 0 || !neighbor) {
-      return
-    }
-
-    if (direction === -1) {
-      moveSong(songId, neighbor.sectionId, neighbor.id)
-      return
-    }
-
-    const songAfterNeighbor = orderedSongs[neighborIndex + 1]
-    moveSong(
+    const target = shiftTarget({
+      songs: spaceSongs,
+      sectionIds: orderedSections.map((section) => section.id),
       songId,
-      songAfterNeighbor?.sectionId ?? neighbor.sectionId,
-      songAfterNeighbor?.id
-    )
+      direction,
+    })
+
+    if (!target) {
+      return
+    }
+
+    moveSong(songId, target.targetSectionId, target.targetSongId, target.edge)
   }
 
   function deleteSong(spaceSong: SpaceSong) {
@@ -262,7 +276,10 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
               </TableHead>
               {roleColumns.map((column) => (
                 <TableHead key={column.role} className="min-w-36">
-                  {column.label}
+                  <span className="flex items-center gap-1.5">
+                    <RoleIcon role={column.role} className="size-3.5" />
+                    {column.label}
+                  </span>
                 </TableHead>
               ))}
               <TableHead className="min-w-20">Tone</TableHead>
@@ -290,6 +307,8 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
                   assignmentsBySpaceSongId={assignmentsBySpaceSongId}
                   isAdmin={isAdmin}
                   hasHorizontalScroll={hasHorizontalScroll}
+                  dropTarget={dropTarget}
+                  onDropTargetChange={setDropTarget}
                   onMoveSong={moveSong}
                   onOpen={(spaceSongId) => void navigate(spaceSongId)}
                   onDelete={setSongToDelete}
@@ -371,14 +390,32 @@ function MobileFinalSongCard({
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
           <span>Tone: {spaceSong.performanceTone || "—"}</span>
-          <span>Lên tone: {spaceSong.toneChange || "—"}</span>
+          <span className="flex items-center gap-1">
+            Lên tone:{" "}
+            <ToneShift
+              from={spaceSong.performanceTone}
+              to={spaceSong.toneChange}
+            />
+          </span>
           <span>{song?.youtubeUrl ? "Source linked" : "Source missing"}</span>
         </div>
+        {/* Mobile has no role columns, so instrumentation would otherwise be
+            invisible until the detail dialog is opened. */}
+        {spaceSong.requiredRoles.length > 0 && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Roles</span>
+            <RoleIconRow
+              roles={spaceSong.requiredRoles.map(
+                (requirement) => requirement.role
+              )}
+            />
+          </div>
+        )}
         {isAdmin && (
           <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <select
               value={spaceSong.sectionId}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
               aria-label={`Move ${song?.title ?? "song"} to concept`}
               onChange={(event) => onMoveToConcept(event.target.value)}
             >
@@ -440,10 +477,13 @@ interface SectionRowsProps {
   assignmentsBySpaceSongId: Map<string, Assignment[]>
   isAdmin: boolean
   hasHorizontalScroll: boolean
+  dropTarget: DropTarget | null
+  onDropTargetChange: (target: DropTarget | null) => void
   onMoveSong: (
     draggedSongId: string,
     targetSectionId: string,
-    targetSongId?: string
+    targetSongId?: string,
+    edge?: DropEdge
   ) => void
   onOpen: (spaceSongId: string) => void
   onDelete: (spaceSong: SpaceSong) => void
@@ -457,11 +497,14 @@ function SectionRows({
   assignmentsBySpaceSongId,
   isAdmin,
   hasHorizontalScroll,
+  dropTarget,
+  onDropTargetChange,
   onMoveSong,
   onOpen,
   onDelete,
 }: SectionRowsProps) {
   const dispatch = useAppDispatch()
+  const setRowDragImage = useRowDragImage()
   const [isEditingConcept, setIsEditingConcept] = useState(false)
   const [conceptName, setConceptName] = useState(section.name)
 
@@ -484,18 +527,36 @@ function SectionRows({
   return (
     <>
       <TableRow
-        className="hover:bg-transparent"
-        onDragOver={(event) => isAdmin && event.preventDefault()}
+        className={cn(
+          "hover:bg-transparent",
+          // Dropping on a concept header puts the song at the top of that
+          // concept, so the rule sits under the header.
+          dropTarget?.id === section.id &&
+            "shadow-[inset_0_-2px_0_0_var(--primary)]"
+        )}
+        onDragOver={(event) => {
+          if (!isAdmin) {
+            return
+          }
+          event.preventDefault()
+          onDropTargetChange({ id: section.id, edge: "after" })
+        }}
+        onDragLeave={() => {
+          if (dropTarget?.id === section.id) {
+            onDropTargetChange(null)
+          }
+        }}
         onDrop={(event) => {
           if (!isAdmin) {
             return
           }
           event.preventDefault()
+          onDropTargetChange(null)
           onMoveSong(event.dataTransfer.getData("text/plain"), section.id)
         }}
       >
         <TableCell
-          colSpan={17}
+          colSpan={TOTAL_COLUMN_COUNT}
           className="bg-muted py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
         >
           {isEditingConcept ? (
@@ -546,26 +607,50 @@ function SectionRows({
           <TableRow
             key={spaceSong.id}
             draggable={isAdmin}
-            className={
-              isAdmin ? "cursor-grab active:cursor-grabbing" : undefined
-            }
+            className={cn(
+              isAdmin && "cursor-grab active:cursor-grabbing",
+              // Shows which side the song will land on. Table cells cannot
+              // carry a reliable border, so the rule is an inset shadow.
+              dropTarget?.id === spaceSong.id &&
+                (dropTarget.edge === "after"
+                  ? "shadow-[inset_0_-2px_0_0_var(--primary)]"
+                  : "shadow-[inset_0_2px_0_0_var(--primary)]")
+            )}
             onDragStart={(event) => {
               if (!isAdmin) {
                 return
               }
               event.dataTransfer.effectAllowed = "move"
               event.dataTransfer.setData("text/plain", spaceSong.id)
+              setRowDragImage(event, song?.title ?? "Untitled song")
             }}
-            onDragOver={(event) => isAdmin && event.preventDefault()}
+            onDragOver={(event) => {
+              if (!isAdmin) {
+                return
+              }
+              event.preventDefault()
+              onDropTargetChange({
+                id: spaceSong.id,
+                edge: dropEdgeFor(event),
+              })
+            }}
+            onDragLeave={() => {
+              if (dropTarget?.id === spaceSong.id) {
+                onDropTargetChange(null)
+              }
+            }}
+            onDragEnd={() => onDropTargetChange(null)}
             onDrop={(event) => {
               if (!isAdmin) {
                 return
               }
               event.preventDefault()
+              onDropTargetChange(null)
               onMoveSong(
                 event.dataTransfer.getData("text/plain"),
                 section.id,
-                spaceSong.id
+                spaceSong.id,
+                dropEdgeFor(event)
               )
             }}
           >
@@ -601,7 +686,12 @@ function SectionRows({
               </TableCell>
             ))}
             <TableCell>{spaceSong.performanceTone || "—"}</TableCell>
-            <TableCell>{spaceSong.toneChange || "—"}</TableCell>
+            <TableCell>
+              <ToneShift
+                from={spaceSong.performanceTone}
+                to={spaceSong.toneChange}
+              />
+            </TableCell>
             <TableCell>
               {song?.youtubeUrl ? (
                 <Button

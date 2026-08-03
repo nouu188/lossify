@@ -17,8 +17,9 @@ Lossify retains the useful conventions from the repository's original design ana
 - Mint green is a sparse brand accent, not a general background color.
 - Borders and subtle surface changes provide most visual separation.
 - Marketing screens may be spacious; application screens are denser and optimized for scanning.
-- Motion is brief and functional. Entry and state changes run 140-320ms; the
-  spectrum rail's one-shot meter settle runs 620ms.
+- Motion is brief, functional, and timed to a beat. Every duration is a
+  subdivision of `--beat`, 500ms at 120 BPM, so animations resolve together
+  rather than drifting.
 - UI text uses normal letter spacing. Do not use negative tracking.
 - Numeric cells, counts, and times use tabular figures so values do not reflow
   as they change.
@@ -106,14 +107,22 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 Motion tokens live in `src/index.css` and are used through Tailwind utilities such as `duration-(--duration-base)` and `ease-(--ease-signal)`.
 
+Every duration is a subdivision of one beat. `--bpm` is 120, so `--beat` is 500ms. Animations that run together therefore resolve together instead of drifting, which is the same reason an ensemble plays to a count. Retiming the whole application is a single token change.
+
 | Token              | Value                            | Use                                     |
 | ------------------ | -------------------------------- | --------------------------------------- |
-| `--duration-fast`  | 140ms                            | Hover and focus color changes           |
-| `--duration-base`  | 200ms                            | State changes, card lift, tab indicator |
-| `--duration-slow`  | 320ms                            | Content entry                           |
-| `--duration-meter` | 620ms                            | Spectrum rail settle, one shot only     |
+| `--bpm`            | 120                              | The tempo everything derives from       |
+| `--beat`           | `60000ms / --bpm` = 500ms        | Never used directly                     |
+| `--duration-fast`  | `--beat / 4` = 125ms             | Hover and focus color changes           |
+| `--duration-base`  | `--beat / 2` = 250ms             | State changes, card lift, tab indicator |
+| `--duration-slow`  | `--beat * 0.75` = 375ms          | Content entry                           |
+| `--duration-meter` | `--beat * 1.25` = 625ms          | Spectrum rail settle, one shot only     |
+| `--stagger-step`   | `--beat / 8` = 62.5ms            | Delay between staggered siblings        |
+| `--stagger-bar`    | `--beat / 16` = 31.25ms          | Delay between spectrum rail bars        |
 | `--ease-signal`    | `cubic-bezier(0.16, 1, 0.3, 1)`  | Entry and indicator movement            |
 | `--ease-standard`  | `cubic-bezier(0.32, 0.72, 0, 1)` | Hover and state changes                 |
+
+Do not write a raw millisecond duration. If a new value is needed, express it as a subdivision of `--beat` so it stays on the grid.
 
 Rules:
 
@@ -133,6 +142,24 @@ The spectrum rail is Lossify's signature accent: a segmented level meter rendere
 - It is decorative and `aria-hidden`. Whatever it encodes is also stated in nearby text.
 - Placed as the first child of a Card, it sits flush with the top edge automatically.
 - Do not use more than one rail per surface, and do not use it as a general divider.
+- Bars settle on mount and sweep on hover, both travelling along the rail via `--bar-index`. The rail responds to the reader; it never loops on its own.
+
+### Musical Role Identity
+
+Musical roles are instruments, not enum strings. Every role carries an icon and a spectrum color so a lineup can be read as instrumentation at a glance.
+
+- Colors live in `MUSICAL_ROLE_COLORS` (`src/domain/roles.ts`), icons in `MUSICAL_ROLE_ICONS` (`src/components/shared/role-icons.ts`). Add a role to both.
+- Related instruments sit on neighbouring hues: voices across the warm end, strings across green to cyan. `guitar` and `guitar-2` deliberately share a color because they are the same instrument in different parts.
+- Use `RoleBadge` in rosters and pickers, `RoleIcon` beside a label or in a column header, and `RoleIconRow` for a compact instrumentation summary.
+- The icon is a recognition aid and is always `aria-hidden`; the role label carries the meaning. Never show the icon alone without an accessible name.
+- Mobile song cards show `RoleIconRow`, because the role columns that carry this on desktop do not exist at that width.
+
+### Song Preview
+
+- Reference audio uses `SongPreview`. The iframe mounts only after an explicit play, so nothing reaches YouTube and no audio starts until the listener asks.
+- Playback uses YouTube's own transport. Do not build a custom progress bar: it desynchronises the moment somebody scrubs or pauses inside the iframe, and a wrong position is worse than none.
+- The preview takes the song's spectrum color, so it matches that song's calendar badge and timeline marker.
+- Lossify has no ambient or autoplaying audio. Music plays only when a person presses play on a specific song.
 
 ## Layout Conventions
 
@@ -184,6 +211,12 @@ The spectrum rail is Lossify's signature accent: a segmented level meter rendere
 - The `Picking songs` desktop table uses the same order, title, role, tone, source, status, and action columns as the finalized-song table for easy comparison. It intentionally has no concept grouping; detailed editing carries any preplanned roles and assignments into finalization.
 - Candidate rows retain the finalized-song trailing detail action: members can inspect a proposal, while admins can edit its song details, role slots, member assignments, and tone before or after promotion. Role assignments created in Picking songs persist when the candidate moves into the finalized lineup.
 - Finalized-song order is continuous across the full show. Show managers can drag songs within a concept or onto another concept; the UI reindexes the entire lineup after each move.
+- A full-width row must span exactly the table's column count, derived from the header definition rather than typed as a literal. A `colSpan` larger than the header makes the browser invent the extra columns, which appears as dead space past the sticky action column in every row.
+- Reorderable rows set their own drag image. The default is a snapshot of the element, and these rows contain `position: sticky` cells that snapshot at their pinned offsets, producing a ghost at full scroll width with gaps inside it. Use the `row-drag-chip` image, which also names what is being moved.
+- A drag must show where the row will land. The hovered row carries an inset rule on the side the song will land on; clear it on leave, drop, and drag end.
+- A drop targets a side of the hovered row, not the row itself: past the row's vertical midpoint means after, otherwise before. Insert-before-only made the last position in a concept unreachable, because the row below a concept's final song is the next concept's header and dropping there moves the song into that concept instead.
+- Dropping on a concept header puts the song at the top of that concept, matching where the header sits. It is also the only way to target an empty concept.
+- The index arithmetic lives in `src/features/space-planning/reorder.ts` as pure functions with tests. Reordering has produced real bugs twice; keep the arithmetic out of the component and add a case to `reorder.test.ts` before changing it.
 - Admins can add a concept or a song directly beside the Finalized songs title. A directly added song must be placed in a concept and enters the final lineup immediately.
 - Mobile must have a card/list representation and must not rely on horizontal tables as the main workflow.
 - A card represents one repeated entity. It should not wrap an entire page section.
@@ -237,6 +270,8 @@ The spectrum rail is Lossify's signature accent: a segmented level meter rendere
 ## Song And Assignment Conventions
 
 - Song lists prioritize title, artist, source, section, tone, status, and role coverage.
+- A finalized song may carry a Google Doc link for its chart, lyrics, or arrangement notes. It is a plain link field with an icon that opens the document in a new tab; Lossify does not embed or preview it.
+- The Google Doc link belongs to the finalized entry rather than the catalog song, because two shows can play the same song from different charts. It is not offered in the picking pool.
 - Missing source, tone, or confirmed roles must be scannable without opening detail.
 - YouTube iframe content loads only after an explicit play action.
 - Required roles and assignments remain separate concepts.

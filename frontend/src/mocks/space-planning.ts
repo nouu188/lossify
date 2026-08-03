@@ -31,6 +31,7 @@ function spaceSong(
       | "performanceTone"
       | "toneChange"
       | "arrangementNotes"
+      | "googleDocUrl"
       | "status"
       | "submittedByMemberId"
     >
@@ -45,6 +46,7 @@ function spaceSong(
     performanceTone: options.performanceTone,
     toneChange: options.toneChange,
     arrangementNotes: options.arrangementNotes,
+    googleDocUrl: options.googleDocUrl,
     status: options.status ?? "submitted",
     requiredRoles: requirements(id, roles),
     submittedByMemberId: options.submittedByMemberId ?? "member-minh-an",
@@ -61,7 +63,12 @@ export const mockSpaceSongs: SpaceSong[] = [
     "section-tc-demo",
     1,
     ["vocal", "guitar", "keyboard"],
-    { performanceTone: "C", status: "confirmed" }
+    {
+      performanceTone: "C",
+      status: "confirmed",
+      googleDocUrl:
+        "https://docs.google.com/document/d/1x9Jm2Qw7ZpLk4Nb8VcRt6YhGf3Ds5Aa0Bb1Cc2Dd3Ee/edit",
+    }
   ),
   spaceSong(
     "space-song-02",
