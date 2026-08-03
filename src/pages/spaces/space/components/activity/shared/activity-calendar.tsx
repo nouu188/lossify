@@ -11,12 +11,16 @@ import "@schedule-x/theme-default/dist/index.css"
 
 import { useTheme } from "@/components/theme-provider"
 
-const dayBoundaries = { start: "00:00", end: "24:00" }
-const weekOptions = { gridHeight: 1920, gridStep: 60 as const }
+// Rehearsals and availability are generally submitted from lunchtime onward.
+// Starting the time grid at noon puts the useful part of the day in view while
+// retaining enough vertical space for event details to be readable.
+const dayBoundaries = { start: "12:00", end: "24:00" }
+const weekOptions = { gridHeight: 960, gridStep: 60 as const }
 
 type ActivityCalendarProps = {
   events: CalendarEvent[]
   initialDate: string
+  onEventClick?: (event: CalendarEvent) => void
   customComponents?: ComponentProps<
     typeof ScheduleXCalendar
   >["customComponents"]
@@ -29,6 +33,7 @@ type ActivityCalendarProps = {
 export function ActivityCalendar({
   events,
   initialDate,
+  onEventClick,
   customComponents,
 }: ActivityCalendarProps) {
   const eventsService = useState(() => createEventsServicePlugin())[0]
@@ -47,6 +52,7 @@ export function ActivityCalendar({
         schedule: { colorName: "blue", label: "Other song session" },
         availability: { colorName: "green", label: "Free time" },
       },
+      callbacks: onEventClick ? { onEventClick } : undefined,
       events,
     },
     [eventsService]

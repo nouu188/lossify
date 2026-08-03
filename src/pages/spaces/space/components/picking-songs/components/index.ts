@@ -1,3 +1,3 @@
-export { AddSongPickSheet } from "./add-song-pick-sheet"
-export { SongPickDetailSheet } from "./song-pick-detail-sheet"
+export { AddSongPickDialog } from "./add-song-pick-dialog"
+export { SongPickDetailDialog } from "./song-pick-detail-dialog"
 export { SongPickingTable } from "./song-picking-table"

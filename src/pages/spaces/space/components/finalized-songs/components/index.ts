@@ -1,3 +1,6 @@
 export { FinalizedLineupActions } from "./finalized-lineup-actions"
-export { SpaceSongDetailSheet, RoleAssignmentEditor } from "./space-song-detail-sheet"
+export {
+  SpaceSongDetailDialog,
+  RoleAssignmentEditor,
+} from "./space-song-detail-dialog"
 export { SpaceSongsTable } from "./space-songs-table"

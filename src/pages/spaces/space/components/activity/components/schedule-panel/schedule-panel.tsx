@@ -9,7 +9,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import type { RehearsalSession } from "@/domain/models"
-import { SongScheduleCalendar, ActivityMetric } from "@/pages/spaces/space/components/activity/shared"
+import {
+  type CalendarParticipant,
+  SongScheduleCalendar,
+  ActivityMetric,
+} from "@/pages/spaces/space/components/activity/shared"
 
 export function SchedulePanel({
   sessions,
@@ -17,6 +21,8 @@ export function SchedulePanel({
   songsById,
   isAdmin,
   highlightedSongIds,
+  participantsBySongId,
+  onUpdate,
   formatDateTime,
   formatTimeRange,
 }: {
@@ -25,6 +31,8 @@ export function SchedulePanel({
   songsById: Map<string, string>
   isAdmin: boolean
   highlightedSongIds: Set<string>
+  participantsBySongId: Map<string, CalendarParticipant[]>
+  onUpdate: (session: RehearsalSession) => void
   formatDateTime: (value: string) => string
   formatTimeRange: (start: string, end: string) => string
 }) {
@@ -60,6 +68,9 @@ export function SchedulePanel({
             sessions={sessions}
             songsById={songsById}
             highlightedSongIds={highlightedSongIds}
+            participantsBySongId={participantsBySongId}
+            isAdmin={isAdmin}
+            onUpdate={onUpdate}
           />
         </CardContent>
       </Card>

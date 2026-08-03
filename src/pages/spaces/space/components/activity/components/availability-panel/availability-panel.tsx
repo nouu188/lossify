@@ -1,7 +1,7 @@
 import { type FormEvent, useMemo, useState } from "react"
 import type { CalendarEvent } from "@schedule-x/calendar"
 
-import { Plus, Trash2 } from "lucide-react"
+import { Clock3, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +18,11 @@ import {
   availabilityRemoved,
   availabilityUpdated,
 } from "@/features/space-planning/planning-slice"
-import { ActivityField, ActivityCalendar, toCalendarDate } from "@/pages/spaces/space/components/activity/shared"
+import {
+  ActivityField,
+  ActivityCalendar,
+  toCalendarDate,
+} from "@/pages/spaces/space/components/activity/shared"
 
 export interface AvailabilityFormValues {
   date: string
@@ -30,6 +34,61 @@ const initialForm: AvailabilityFormValues = {
   date: "2026-08-18",
   start: "18:00",
   end: "20:00",
+}
+
+function availabilityTimeRange(calendarEvent: CalendarEvent) {
+  const formatOptions: Intl.DateTimeFormatOptions = {
+    hour: "numeric",
+    minute: "2-digit",
+  }
+
+  return `${calendarEvent.start.toLocaleString("en-US", formatOptions)}–${calendarEvent.end.toLocaleString("en-US", formatOptions)}`
+}
+
+function AvailabilityBadge({
+  calendarEvent,
+}: {
+  calendarEvent: CalendarEvent
+}) {
+  const timeRange = availabilityTimeRange(calendarEvent)
+
+  return (
+    <div
+      className="availability-event-badge"
+      title={`Free time · ${timeRange}`}
+    >
+      <div className="min-w-0">
+        <p className="truncate font-semibold">Free time</p>
+        <p className="flex items-center gap-1 text-[11px] opacity-80">
+          <Clock3 className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{timeRange}</span>
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function MonthAvailabilityBadge({
+  calendarEvent,
+}: {
+  calendarEvent: CalendarEvent
+}) {
+  const timeRange = availabilityTimeRange(calendarEvent)
+
+  return (
+    <div
+      className="availability-event-badge availability-event-badge--month"
+      title={`Free time · ${timeRange}`}
+    >
+      <span className="font-medium">Free</span>
+      <span className="ml-auto text-[10px] opacity-75">{timeRange}</span>
+    </div>
+  )
+}
+
+const availabilityCalendarComponents = {
+  timeGridEvent: AvailabilityBadge,
+  monthGridEvent: MonthAvailabilityBadge,
 }
 
 export function AvailabilityPanel({
@@ -134,7 +193,11 @@ export function AvailabilityPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <ActivityCalendar events={events} initialDate="2026-08-11" />
+          <ActivityCalendar
+            events={events}
+            initialDate="2026-08-11"
+            customComponents={availabilityCalendarComponents}
+          />
         </CardContent>
       </Card>
       <div className="space-y-4">

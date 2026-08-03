@@ -2,7 +2,7 @@ import { useAppSelector } from "@/app/hooks"
 import { SpacePageHeader, useSpaceId } from "@/pages/spaces/space/shared"
 import {
   FinalizedLineupActions,
-  SpaceSongDetailSheet,
+  SpaceSongDetailDialog,
   SpaceSongsTable,
 } from "@/pages/spaces/space/components/finalized-songs/components"
 import { useParams } from "react-router-dom"
@@ -22,7 +22,7 @@ export function FinalizedSongsPage() {
         description="The finalized show lineup. Everyone can review it; only show managers can change songs, assignments, concepts, and order. Drag a song onto another row or concept to reposition it."
       />
       <SpaceSongsTable spaceId={spaceId} />
-      <SpaceSongDetailSheet spaceId={spaceId} spaceSongId={spaceSongId} />
+      <SpaceSongDetailDialog spaceId={spaceId} spaceSongId={spaceSongId} />
     </section>
   )
 }

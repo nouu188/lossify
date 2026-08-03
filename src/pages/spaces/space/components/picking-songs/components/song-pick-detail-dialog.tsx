@@ -6,23 +6,18 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { Assignment, RoleRequirement, SongPick } from "@/domain/models"
-import {
-  MUSICAL_ROLES,
-  type MusicalRole,
-} from "@/domain/roles"
+import { MUSICAL_ROLES, type MusicalRole } from "@/domain/roles"
 import { songUpdated } from "@/features/song-catalog/catalog-slice"
 import { songPickUpdated } from "@/features/song-picking/picking-slice"
-import {
-  selectAllAssignments,
-} from "@/features/space-planning/selectors"
+import { selectAllAssignments } from "@/features/space-planning/selectors"
 import {
   assignmentAdded,
   assignmentRemoved,
@@ -31,7 +26,7 @@ import {
 } from "@/features/space-planning/planning-slice"
 import { RoleAssignmentEditor } from "@/pages/spaces/space/components/finalized-songs/components"
 
-export function SongPickDetailSheet({
+export function SongPickDetailDialog({
   pick,
   open,
   onOpenChange,
@@ -113,7 +108,10 @@ export function SongPickDetailSheet({
 
   function updateRequiredRoles(nextRoles: RoleRequirement[]) {
     dispatch(
-      songPickUpdated({ id: currentPick.id, changes: { requiredRoles: nextRoles } })
+      songPickUpdated({
+        id: currentPick.id,
+        changes: { requiredRoles: nextRoles },
+      })
     )
     if (finalizedSong) {
       dispatch(
@@ -125,10 +123,7 @@ export function SongPickDetailSheet({
     }
   }
 
-  function updateRequirementRole(
-    requirementId: string,
-    nextRole: MusicalRole
-  ) {
+  function updateRequirementRole(requirementId: string, nextRole: MusicalRole) {
     updateRequiredRoles(
       requiredRoles.map((requirement) =>
         requirement.id === requirementId
@@ -139,7 +134,9 @@ export function SongPickDetailSheet({
     roleAssignments
       .filter((assignment) => assignment.roleRequirementId === requirementId)
       .forEach((assignment) =>
-        dispatch(assignmentUpdated({ id: assignment.id, changes: { role: nextRole } }))
+        dispatch(
+          assignmentUpdated({ id: assignment.id, changes: { role: nextRole } })
+        )
       )
   }
 
@@ -178,7 +175,8 @@ export function SongPickDetailSheet({
       return
     }
 
-    const [currentAssignment, ...duplicateAssignments] = assignmentsForRequirement
+    const [currentAssignment, ...duplicateAssignments] =
+      assignmentsForRequirement
     duplicateAssignments.forEach((assignment) =>
       dispatch(assignmentRemoved(assignment.id))
     )
@@ -208,24 +206,24 @@ export function SongPickDetailSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
-        <SheetHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl gap-5">
+        <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
             <div>
-              <SheetTitle>{song.title}</SheetTitle>
-              <SheetDescription>
+              <DialogTitle>{song.title}</DialogTitle>
+              <DialogDescription>
                 {isEditable
                   ? "Update this candidate before it moves into the finalized lineup."
                   : "Song candidates are read-only. A show manager maintains this pool."}
-              </SheetDescription>
+              </DialogDescription>
             </div>
             <Badge variant="outline">
               {currentPick.status === "selected" ? "Finalized" : "Open"}
             </Badge>
           </div>
-        </SheetHeader>
-        <div className="space-y-6 px-4 pb-4">
+        </DialogHeader>
+        <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Song title">
               <Input
@@ -315,7 +313,8 @@ export function SongPickDetailSheet({
             <div className="mt-3 divide-y rounded-lg border">
               {requiredRoles.map((requirement) => {
                 const assignmentsForRequirement = roleAssignments.filter(
-                  (assignment) => assignment.roleRequirementId === requirement.id
+                  (assignment) =>
+                    assignment.roleRequirementId === requirement.id
                 )
 
                 return (
@@ -347,7 +346,7 @@ export function SongPickDetailSheet({
             </div>
           </section>
         </div>
-        <SheetFooter className="border-t">
+        <DialogFooter className="border-t pt-4">
           <Button
             type="button"
             variant="outline"
@@ -361,9 +360,9 @@ export function SongPickDetailSheet({
               Save changes
             </Button>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

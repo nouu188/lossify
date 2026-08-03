@@ -81,7 +81,7 @@ Hero-scale typography is reserved for the public landing page. Application cards
 ### Shape And Elevation
 
 - Cards and framed product surfaces use a maximum 8px radius.
-- Popovers, menus, dialogs, and sheets follow the shadcn radius unless a smaller radius improves density.
+- Popovers, menus, and dialogs follow the shadcn radius unless a smaller radius improves density.
 - Pill shapes are reserved for Badges, compact segmented controls, and intentional marketing CTAs.
 - Default elevation is a border. Use shadows mainly for overlays and menus.
 - Do not nest cards inside cards.
@@ -102,7 +102,7 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 - Sidebar width: approximately 256px expanded and 48px collapsed.
 - Desktop sidebar is collapsible and persists its state.
-- Below tablet widths, navigation uses the shadcn Sheet behavior from Sidebar.
+- Below tablet widths, navigation opens in a compact shadcn Dialog from Sidebar.
 - Header height: approximately 56px with sidebar trigger, route context, search, notifications, theme, and user actions.
 - Main content maximum width: `max-w-7xl`.
 - Main page padding: 16px mobile, 24px tablet, 32px desktop.
@@ -118,12 +118,11 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 ## Component Conventions
 
-### Dialog, Drawer, And Sheet
+### Dialog And Drawer
 
-- Use Dialog for focused desktop creation and confirmation workflows.
-- Use Drawer or full-height Sheet for mobile forms and song detail.
-- Use Sheet for navigation and contextual panels attached to the viewport edge.
-- Song detail uses a routed Sheet so the selected song has a stable URL.
+- Use Dialog for focused creation, editing, detail, and navigation workflows.
+- Dialogs are centered, responsive, and scroll internally when their content exceeds the viewport.
+- Song detail uses a routed Dialog so the selected song has a stable URL.
 - Destructive confirmation uses an Alert Dialog, never a browser confirm prompt.
 
 ### Card And Table
@@ -216,9 +215,9 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 | Range            | Expected behavior                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------- |
-| Under 640px      | Single-column content, 16px page padding, 44px touch targets, full-height form/detail Sheet |
+| Under 640px      | Single-column content, 16px page padding, 44px touch targets, responsive form/detail Dialog |
 | 640-767px        | Wider single-column cards and compact two-column metrics where space permits                |
-| 768-1023px       | Sidebar becomes Sheet, two-column overview grids, compact filters                           |
+| 768-1023px       | Sidebar opens in a Dialog, two-column overview grids, compact filters                       |
 | 1024-1279px      | Persistent collapsible sidebar, multi-column spaces, hybrid song list                       |
 | 1280px and above | Full content width with stable sidebar and denser manager layouts                           |
 
@@ -232,7 +231,7 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 - Preserve visible shadcn focus rings.
 - All workflows must be keyboard operable.
-- Dialogs, Drawers, Sheets, Popovers, and menus use shadcn focus management.
+- Dialogs, Drawers, Popovers, and menus use shadcn focus management.
 - Inputs have programmatic labels and errors linked with accessible descriptions.
 - Icon buttons have accessible names.
 - Headings follow a logical document hierarchy.

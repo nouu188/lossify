@@ -35,7 +35,7 @@ import {
   selectSpaceSongs,
 } from "@/features/space-planning/selectors"
 import { songPickUpdated } from "@/features/song-picking/picking-slice"
-import { SongPickDetailSheet } from "@/pages/spaces/space/components/picking-songs/components"
+import { SongPickDetailDialog } from "@/pages/spaces/space/components/picking-songs/components"
 
 interface SongPickingTableProps {
   spaceId: string
@@ -381,7 +381,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
         </Table>
       </div>
       {pickToEdit && (
-        <SongPickDetailSheet
+        <SongPickDetailDialog
           pick={pickToEdit}
           open
           onOpenChange={(open) => !open && setPickToEdit(null)}

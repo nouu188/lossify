@@ -3,8 +3,15 @@ import { useMemo, useState } from "react"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useSpaceId } from "@/pages/spaces/space/shared"
-import { ActivityHeader } from "@/pages/spaces/space/components/activity/shared"
-import { AvailabilityPanel, PlanningPanel, SchedulePanel } from "@/pages/spaces/space/components/activity/components"
+import {
+  ActivityHeader,
+  type CalendarParticipant,
+} from "@/pages/spaces/space/components/activity/shared"
+import {
+  AvailabilityPanel,
+  PlanningPanel,
+  SchedulePanel,
+} from "@/pages/spaces/space/components/activity/components"
 import {
   rehearsalSessionAdded,
   rehearsalSessionRemoved,
@@ -80,6 +87,27 @@ export function ActivityPage() {
       ),
     [assignments, currentUserId]
   )
+  const calendarParticipantsBySongId = useMemo(() => {
+    const memberById = new Map(members.map((member) => [member.id, member]))
+    const participantsBySongId = new Map<string, CalendarParticipant[]>()
+
+    assignments.forEach((assignment) => {
+      const member = memberById.get(assignment.memberId)
+      if (!member) return
+
+      const participants =
+        participantsBySongId.get(assignment.spaceSongId) ?? []
+      participants.push({
+        id: assignment.memberId,
+        initials: member.initials,
+        name: member.name,
+        state: assignment.state,
+      })
+      participantsBySongId.set(assignment.spaceSongId, participants)
+    })
+
+    return participantsBySongId
+  }, [assignments, members])
   const ownSlots = availability.filter(
     (slot) => slot.memberId === currentUserId
   )
@@ -120,6 +148,12 @@ export function ActivityPage() {
             songsById={songTitleBySpaceSongId}
             isAdmin={role === "admin"}
             highlightedSongIds={assignedSongIds}
+            participantsBySongId={calendarParticipantsBySongId}
+            onUpdate={(session) =>
+              dispatch(
+                rehearsalSessionUpdated({ id: session.id, changes: session })
+              )
+            }
             formatDateTime={displayDateTime}
             formatTimeRange={displayTimeRange}
           />
@@ -155,6 +189,7 @@ export function ActivityPage() {
               onRemove={(id) => dispatch(rehearsalSessionRemoved(id))}
               formatDateTime={displayDateTime}
               formatTimeRange={displayTimeRange}
+              calendarParticipantsBySongId={calendarParticipantsBySongId}
             />
           </TabsContent>
         )}

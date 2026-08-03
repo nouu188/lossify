@@ -28,6 +28,7 @@ import {
 import type { RehearsalSession } from "@/domain/models"
 import {
   ActivityField,
+  type CalendarParticipant,
   PaginationControls,
   SongScheduleCalendar,
 } from "@/pages/spaces/space/components/activity/shared"
@@ -49,6 +50,7 @@ export function PlanningPanel({
   onRemove,
   formatDateTime,
   formatTimeRange,
+  calendarParticipantsBySongId,
 }: {
   spaceId: string
   sessions: RehearsalSession[]
@@ -64,6 +66,7 @@ export function PlanningPanel({
   onRemove: (id: string) => void
   formatDateTime: (value: string) => string
   formatTimeRange: (start: string, end: string) => string
+  calendarParticipantsBySongId: Map<string, CalendarParticipant[]>
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState({
@@ -511,6 +514,9 @@ export function PlanningPanel({
             sessions={sessions}
             songsById={songsById}
             highlightedSongIds={selectedSongHighlightIds}
+            participantsBySongId={calendarParticipantsBySongId}
+            isAdmin
+            onUpdate={onUpdate}
           />
         </CardContent>
       </Card>

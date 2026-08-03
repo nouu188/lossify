@@ -12,13 +12,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { songAdded } from "@/features/song-catalog/catalog-slice"
 import {
   sectionAdded,
@@ -132,15 +132,15 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
         </Button>
       </div>
 
-      <Sheet open={isConceptOpen} onOpenChange={setIsConceptOpen}>
-        <SheetContent className="w-full sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>Add concept</SheetTitle>
-            <SheetDescription>
+      <Dialog open={isConceptOpen} onOpenChange={setIsConceptOpen}>
+        <DialogContent className="max-w-lg gap-5">
+          <DialogHeader>
+            <DialogTitle>Add concept</DialogTitle>
+            <DialogDescription>
               Concepts group the finalized setlist into show segments.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="px-4 pb-4">
+            </DialogDescription>
+          </DialogHeader>
+          <div>
             <label>
               <span className="mb-1.5 block text-sm font-medium">
                 Concept name
@@ -152,7 +152,7 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
               />
             </label>
           </div>
-          <SheetFooter className="border-t">
+          <DialogFooter className="border-t pt-4">
             <Button
               type="button"
               variant="outline"
@@ -167,19 +167,19 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
             >
               Add concept
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Sheet open={isSongOpen} onOpenChange={setIsSongOpen}>
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>Add finalized song</SheetTitle>
-            <SheetDescription>
+      <Dialog open={isSongOpen} onOpenChange={setIsSongOpen}>
+        <DialogContent className="max-w-lg gap-5">
+          <DialogHeader>
+            <DialogTitle>Add finalized song</DialogTitle>
+            <DialogDescription>
               Add a song directly to a concept in the finalized lineup.
-            </SheetDescription>
-          </SheetHeader>
-          <div className="grid gap-4 px-4 pb-4">
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
             <label>
               <span className="mb-1.5 block text-sm font-medium">
                 Song title
@@ -241,7 +241,7 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
               />
             </label>
           </div>
-          <SheetFooter className="border-t">
+          <DialogFooter className="border-t pt-4">
             <Button
               type="button"
               variant="outline"
@@ -257,9 +257,9 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
               <Plus data-icon="inline-start" />
               Add finalized song
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

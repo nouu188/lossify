@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { SpacePageHeader, useSpaceId } from "@/pages/spaces/space/shared"
 import {
-  AddSongPickSheet,
+  AddSongPickDialog,
   SongPickingTable,
 } from "@/pages/spaces/space/components/picking-songs/components"
 
@@ -29,7 +29,7 @@ export function PickingSongsPage() {
         description="Review the proposed song pool in the same show-sheet format as the finalized lineup. Managers can plan roles and assignments before promotion."
       />
       <SongPickingTable spaceId={spaceId} />
-      <AddSongPickSheet
+      <AddSongPickDialog
         spaceId={spaceId}
         open={isAddSongOpen}
         onOpenChange={setIsAddSongOpen}

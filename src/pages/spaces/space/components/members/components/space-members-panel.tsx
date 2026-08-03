@@ -7,13 +7,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { Member } from "@/domain/models"
 import {
   MUSICAL_ROLES,
@@ -187,19 +187,19 @@ export function MemberRoleEditor({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg gap-5">
+        <DialogHeader>
+          <DialogTitle>
             {isEditing ? "Edit member roles" : "Add member"}
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             {isEditing
               ? "Update the roles this member can cover in the workspace."
               : "Choose a workspace member and assign their roles before adding them to this space."}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="space-y-5 px-4 pb-4">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-5">
           <div className="grid gap-1.5">
             <p className="text-sm font-medium">Member</p>
             {member ? (
@@ -308,7 +308,7 @@ export function MemberRoleEditor({
             </div>
           </fieldset>
         </div>
-        <SheetFooter className="-mx-0 border-t">
+        <DialogFooter className="border-t pt-4">
           <Button
             type="button"
             variant="outline"
@@ -323,8 +323,8 @@ export function MemberRoleEditor({
           >
             {isEditing ? "Save roles" : "Add member"}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

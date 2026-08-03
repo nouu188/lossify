@@ -16,13 +16,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { Assignment, RoleRequirement } from "@/domain/models"
 import {
   MUSICAL_ROLES,
@@ -51,15 +51,15 @@ interface SongDraft {
   toneChange: string
 }
 
-interface SpaceSongDetailSheetProps {
+interface SpaceSongDetailDialogProps {
   spaceId: string
   spaceSongId?: string
 }
 
-export function SpaceSongDetailSheet({
+export function SpaceSongDetailDialog({
   spaceId,
   spaceSongId,
-}: SpaceSongDetailSheetProps) {
+}: SpaceSongDetailDialogProps) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const role = useAppSelector((state) => state.session.role)
@@ -98,7 +98,7 @@ export function SpaceSongDetailSheet({
     (assignment) => assignment.spaceSongId === selectedSpaceSong.id
   )
 
-  function closeSheet() {
+  function closeDialog() {
     void navigate(`/app/spaces/${spaceId}/songs`)
   }
 
@@ -133,7 +133,7 @@ export function SpaceSongDetailSheet({
         },
       })
     )
-    closeSheet()
+    closeDialog()
   }
 
   function updateRequirementRole(
@@ -153,9 +153,13 @@ export function SpaceSongDetailSheet({
       })
     )
     songAssignments
-      .filter((assignment) => assignment.roleRequirementId === roleRequirementId)
+      .filter(
+        (assignment) => assignment.roleRequirementId === roleRequirementId
+      )
       .forEach((assignment) =>
-        dispatch(assignmentUpdated({ id: assignment.id, changes: { role: nextRole } }))
+        dispatch(
+          assignmentUpdated({ id: assignment.id, changes: { role: nextRole } })
+        )
       )
   }
 
@@ -185,7 +189,9 @@ export function SpaceSongDetailSheet({
 
   function removeRoleRequirement(roleRequirementId: string) {
     songAssignments
-      .filter((assignment) => assignment.roleRequirementId === roleRequirementId)
+      .filter(
+        (assignment) => assignment.roleRequirementId === roleRequirementId
+      )
       .forEach((assignment) => dispatch(assignmentRemoved(assignment.id)))
     dispatch(
       spaceSongUpdated({
@@ -241,25 +247,25 @@ export function SpaceSongDetailSheet({
   }
 
   return (
-    <Sheet open onOpenChange={(open) => !open && closeSheet()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-2xl">
-        <SheetHeader>
+    <Dialog open onOpenChange={(open) => !open && closeDialog()}>
+      <DialogContent className="max-w-2xl gap-5">
+        <DialogHeader>
           <div className="flex items-start justify-between gap-3 pr-8">
             <div>
-              <SheetTitle>{selectedSong.title}</SheetTitle>
-              <SheetDescription>
+              <DialogTitle>{selectedSong.title}</DialogTitle>
+              <DialogDescription>
                 {isEditable
                   ? "Manage the finalized show entry and its confirmed assignments."
                   : "Final songs are read-only. A show manager maintains this lineup."}
-              </SheetDescription>
+              </DialogDescription>
             </div>
             <Badge variant="outline">
               {SONG_STATUS_LABELS[selectedSpaceSong.status]}
             </Badge>
           </div>
-        </SheetHeader>
+        </DialogHeader>
 
-        <div className="space-y-6 px-4 pb-4">
+        <div className="space-y-6">
           <section className="grid gap-4 sm:grid-cols-2">
             <Field label="Song title">
               <Input
@@ -290,7 +296,9 @@ export function SpaceSongDetailSheet({
                 value={draft.toneChange}
                 placeholder="For example: D"
                 disabled={!isEditable}
-                onChange={(event) => updateDraft("toneChange", event.target.value)}
+                onChange={(event) =>
+                  updateDraft("toneChange", event.target.value)
+                }
               />
             </Field>
             <Field label="YouTube source" className="sm:col-span-2">
@@ -299,7 +307,9 @@ export function SpaceSongDetailSheet({
                   value={draft.youtubeUrl}
                   placeholder="Paste a YouTube link"
                   disabled={!isEditable}
-                  onChange={(event) => updateDraft("youtubeUrl", event.target.value)}
+                  onChange={(event) =>
+                    updateDraft("youtubeUrl", event.target.value)
+                  }
                 />
                 {selectedSong.youtubeUrl && (
                   <Button
@@ -344,7 +354,8 @@ export function SpaceSongDetailSheet({
             <div className="mt-3 divide-y rounded-lg border">
               {selectedSpaceSong.requiredRoles.map((requirement) => {
                 const roleAssignments = songAssignments.filter(
-                  (assignment) => assignment.roleRequirementId === requirement.id
+                  (assignment) =>
+                    assignment.roleRequirementId === requirement.id
                 )
 
                 return (
@@ -358,7 +369,11 @@ export function SpaceSongDetailSheet({
                       updateRequirementRole(requirement.id, nextRole)
                     }
                     onAssignmentChange={(memberId) =>
-                      updateRoleAssignment(requirement, roleAssignments, memberId)
+                      updateRoleAssignment(
+                        requirement,
+                        roleAssignments,
+                        memberId
+                      )
                     }
                     onRemoveRole={() => removeRoleRequirement(requirement.id)}
                   />
@@ -373,8 +388,8 @@ export function SpaceSongDetailSheet({
           </section>
         </div>
 
-        <SheetFooter className="border-t">
-          <Button type="button" variant="outline" onClick={closeSheet}>
+        <DialogFooter className="border-t pt-4">
+          <Button type="button" variant="outline" onClick={closeDialog}>
             Close
           </Button>
           {isEditable && (
@@ -383,9 +398,9 @@ export function SpaceSongDetailSheet({
               Save changes
             </Button>
           )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -425,19 +440,20 @@ export function RoleAssignmentEditor({
   const suggestedCandidates = rankedCandidates.filter((member) =>
     spaceMemberIds.includes(member.id)
   )
-  const visibleCandidates = (normalizedQuery
-    ? rankedCandidates.filter((member) => {
-        const searchableValue = [
-          member.name,
-          ...member.capabilities.map(
-            (capability) => MUSICAL_ROLE_LABELS[capability]
-          ),
-        ]
-          .join(" ")
-          .toLocaleLowerCase("vi")
-        return searchableValue.includes(normalizedQuery)
-      })
-    : suggestedCandidates
+  const visibleCandidates = (
+    normalizedQuery
+      ? rankedCandidates.filter((member) => {
+          const searchableValue = [
+            member.name,
+            ...member.capabilities.map(
+              (capability) => MUSICAL_ROLE_LABELS[capability]
+            ),
+          ]
+            .join(" ")
+            .toLocaleLowerCase("vi")
+          return searchableValue.includes(normalizedQuery)
+        })
+      : suggestedCandidates
   ).slice(0, normalizedQuery ? 8 : 3)
 
   useEffect(() => {
@@ -472,7 +488,9 @@ export function RoleAssignmentEditor({
       <div className="flex items-start justify-between gap-3">
         {isEditable ? (
           <label className="grid gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Role</span>
+            <span className="text-xs font-medium text-muted-foreground">
+              Role
+            </span>
             <Select
               value={requirement.role}
               onValueChange={(value) => {
@@ -507,7 +525,7 @@ export function RoleAssignmentEditor({
         <div ref={candidatePickerRef} className="relative">
           <div className="flex gap-2">
             <Input
-              value={isCandidateListOpen ? query : assignedMemberName ?? ""}
+              value={isCandidateListOpen ? query : (assignedMemberName ?? "")}
               placeholder={
                 assignedMemberName
                   ? "Search to change assignment"
@@ -533,81 +551,87 @@ export function RoleAssignmentEditor({
             </Button>
           </div>
           {isCandidateListOpen && (
-          <div
-            id={`candidate-list-${requirement.id}`}
-            className="animate-in fade-in-0 slide-in-from-top-1 absolute right-10 left-0 z-20 mt-2 grid max-h-80 gap-1 overflow-y-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-lg duration-150"
-          >
-            <div className="flex items-center justify-between gap-3 px-2 py-1 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {normalizedQuery ? "Matching members" : "Suggested members"}
-              </span>
-              <span>
-                {normalizedQuery ? "By role and search" : "Already in this space"}
-              </span>
-            </div>
-            <div className="grid gap-1">
-              {visibleCandidates.map((member) => {
-                const workload = allAssignments.filter(
-                  (assignment) => assignment.memberId === member.id
-                ).length
-                const capabilityLabels = member.capabilities
-                  .map((capability) => MUSICAL_ROLE_LABELS[capability])
-                  .join(" · ")
+            <div
+              id={`candidate-list-${requirement.id}`}
+              className="absolute right-10 left-0 z-20 mt-2 grid max-h-80 animate-in gap-1 overflow-y-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-lg duration-150 fade-in-0 slide-in-from-top-1"
+            >
+              <div className="flex items-center justify-between gap-3 px-2 py-1 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  {normalizedQuery ? "Matching members" : "Suggested members"}
+                </span>
+                <span>
+                  {normalizedQuery
+                    ? "By role and search"
+                    : "Already in this space"}
+                </span>
+              </div>
+              <div className="grid gap-1">
+                {visibleCandidates.map((member) => {
+                  const workload = allAssignments.filter(
+                    (assignment) => assignment.memberId === member.id
+                  ).length
+                  const capabilityLabels = member.capabilities
+                    .map((capability) => MUSICAL_ROLE_LABELS[capability])
+                    .join(" · ")
 
-                return (
-                  <Button
-                    key={member.id}
-                    type="button"
-                    variant="ghost"
-                    className="h-auto min-h-12 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
-                    onClick={() => {
-                      onAssignmentChange(member.id)
-                      setQuery("")
-                      setIsCandidateListOpen(false)
-                    }}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Avatar size="sm">
-                        <AvatarFallback>{member.name.charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">
-                          {member.name}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {capabilityLabels}
+                  return (
+                    <Button
+                      key={member.id}
+                      type="button"
+                      variant="ghost"
+                      className="h-auto min-h-12 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
+                      onClick={() => {
+                        onAssignmentChange(member.id)
+                        setQuery("")
+                        setIsCandidateListOpen(false)
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <Avatar size="sm">
+                          <AvatarFallback>
+                            {member.name.charAt(0)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {member.name}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {capabilityLabels}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {spaceMemberIds.includes(member.id)
-                        ? `In space · ${workload} songs`
-                        : `${workload} songs`}
-                    </span>
-                  </Button>
-                )
-              })}
-              {visibleCandidates.length === 0 && (
-                <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
-                  No available member matches this role.
-                </p>
-              )}
-              <div className="mx-2 border-t" />
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-auto min-h-11 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
-                onClick={() => {
-                  onAssignmentChange()
-                  setQuery("")
-                  setIsCandidateListOpen(false)
-                }}
-              >
-                <span className="text-sm font-medium">Unassigned</span>
-                <span className="text-xs text-muted-foreground">Clear member</span>
-              </Button>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {spaceMemberIds.includes(member.id)
+                          ? `In space · ${workload} songs`
+                          : `${workload} songs`}
+                      </span>
+                    </Button>
+                  )
+                })}
+                {visibleCandidates.length === 0 && (
+                  <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
+                    No available member matches this role.
+                  </p>
+                )}
+                <div className="mx-2 border-t" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 justify-between gap-3 px-2 py-2 text-left hover:bg-muted"
+                  onClick={() => {
+                    onAssignmentChange()
+                    setQuery("")
+                    setIsCandidateListOpen(false)
+                  }}
+                >
+                  <span className="text-sm font-medium">Unassigned</span>
+                  <span className="text-xs text-muted-foreground">
+                    Clear member
+                  </span>
+                </Button>
+              </div>
             </div>
-          </div>
           )}
         </div>
       )}

@@ -8,13 +8,13 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { songPickAdded } from "@/features/song-picking/picking-slice"
 import { songAdded } from "@/features/song-catalog/catalog-slice"
 import { createUniqueId } from "@/shared/lib/create-unique-id"
@@ -34,17 +34,17 @@ const addSongSchema = z.object({
 
 type AddSongValues = z.infer<typeof addSongSchema>
 
-interface AddSongPickSheetProps {
+interface AddSongPickDialogProps {
   spaceId: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function AddSongPickSheet({
+export function AddSongPickDialog({
   spaceId,
   open,
   onOpenChange,
-}: AddSongPickSheetProps) {
+}: AddSongPickDialogProps) {
   const dispatch = useAppDispatch()
   const currentUserId = useAppSelector((state) => state.session.currentUserId)
   const workspaceId = useAppSelector(
@@ -96,19 +96,16 @@ export function AddSongPickSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-lg">
-        <SheetHeader>
-          <SheetTitle>Propose a song</SheetTitle>
-          <SheetDescription>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg gap-5">
+        <DialogHeader>
+          <DialogTitle>Propose a song</DialogTitle>
+          <DialogDescription>
             Add a song to this space’s picking pool. A show manager can later
             finalize it into a concept.
-          </SheetDescription>
-        </SheetHeader>
-        <form
-          className="space-y-4 px-4 pb-4"
-          onSubmit={form.handleSubmit(submit)}
-        >
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={form.handleSubmit(submit)}>
           <FormField
             label="Song title"
             error={form.formState.errors.title?.message}
@@ -133,7 +130,7 @@ export function AddSongPickSheet({
           <FormField label="Tone" error={form.formState.errors.tone?.message}>
             <Input {...form.register("tone")} placeholder="For example: C" />
           </FormField>
-          <SheetFooter className="-mx-4 -mb-4 border-t">
+          <DialogFooter className="border-t pt-4">
             <Button
               type="button"
               variant="outline"
@@ -145,10 +142,10 @@ export function AddSongPickSheet({
               <Plus data-icon="inline-start" />
               Add to picking
             </Button>
-          </SheetFooter>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 
