@@ -4,6 +4,7 @@ import {
   Eye,
   PencilLine,
   Search,
+  Trash2,
   Undo2,
 } from "lucide-react"
 import { useState } from "react"
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Table,
   TableBody,
@@ -34,15 +36,20 @@ import {
 import type { Section, SongPick } from "@/domain/models"
 import type { MusicalRole } from "@/domain/roles"
 import {
+  assignmentRemoved,
   spaceSongAdded,
   spaceSongRemoved,
   spaceSongUpdated,
 } from "@/features/space-planning/planning-slice"
 import {
+  selectAllAssignments,
   selectAllSongs,
   selectSpaceSongs,
 } from "@/features/space-planning/selectors"
-import { songPickUpdated } from "@/features/song-picking/picking-slice"
+import {
+  songPickRemoved,
+  songPickUpdated,
+} from "@/features/song-picking/picking-slice"
 import { SongPickDetailDialog } from "@/pages/spaces/space/components/picking-songs/components"
 
 interface SongPickingTableProps {
@@ -77,6 +84,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
       .filter((pick) => pick?.spaceId === spaceId)
   )
   const songs = useAppSelector(selectAllSongs)
+  const assignments = useAppSelector(selectAllAssignments)
   const spaceSongs = useAppSelector((state) => selectSpaceSongs(state, spaceId))
   const sections = useAppSelector((state) =>
     state.planning.sections.ids
@@ -92,6 +100,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
     null
   )
   const [pickToEdit, setPickToEdit] = useState<SongPick | null>(null)
+  const [pickToDelete, setPickToDelete] = useState<SongPick | null>(null)
   const [songQuery, setSongQuery] = useState("")
   const orderedSections = sections.filter((section): section is Section =>
     Boolean(section)
@@ -146,6 +155,11 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
     })
 
     dispatch(songPickUpdated({ id: pick.id, changes: { status: "selected" } }))
+    toast.add({
+      type: "success",
+      title: "Song finalized",
+      description: `${songsById.get(pick.songId)?.title ?? "The song"} was added to the lineup.`,
+    })
   }
 
   function unfinalizeSong(pick: SongPick) {
@@ -183,6 +197,50 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
       })
     )
     setPickToUnfinalize(null)
+    toast.add({
+      type: "success",
+      title: "Song returned to picking",
+      description: `${songsById.get(pick.songId)?.title ?? "The song"} is open for picking again.`,
+    })
+  }
+
+  function deletePick(pick: SongPick) {
+    const spaceSongId = `space-song-${pick.id}`
+    const finalizedSong = spaceSongs.find(
+      (spaceSong) => spaceSong.id === spaceSongId
+    )
+
+    if (finalizedSong) {
+      const remainingSongs = spaceSongs.filter(
+        (spaceSong) => spaceSong.id !== spaceSongId
+      )
+      assignments
+        .filter((assignment) => assignment.spaceSongId === spaceSongId)
+        .forEach((assignment) => dispatch(assignmentRemoved(assignment.id)))
+      dispatch(spaceSongRemoved(spaceSongId))
+      orderedSections
+        .flatMap((section) =>
+          remainingSongs
+            .filter((spaceSong) => spaceSong.sectionId === section.id)
+            .sort((a, b) => a.order - b.order)
+        )
+        .forEach((spaceSong, index) => {
+          dispatch(
+            spaceSongUpdated({
+              id: spaceSong.id,
+              changes: { order: index + 1 },
+            })
+          )
+        })
+    }
+
+    dispatch(songPickRemoved(pick.id))
+    setPickToDelete(null)
+    toast.add({
+      type: "success",
+      title: "Song removed from picking",
+      description: `${songsById.get(pick.songId)?.title ?? "The song"} was removed from this space.`,
+    })
   }
 
   function renderPickAction(
@@ -204,11 +262,28 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
         {mobile && (isAdmin ? "Edit candidate" : "View candidate")}
       </Button>
     )
+    const deleteAction = isAdmin ? (
+      <Button
+        type="button"
+        size={mobile ? "default" : "icon-sm"}
+        className={
+          mobile
+            ? "w-full"
+            : "text-destructive hover:bg-destructive/10 hover:text-destructive"
+        }
+        variant="ghost"
+        aria-label={`Remove ${song?.title ?? "song"} from picking`}
+        title="Remove from picking"
+        onClick={() => setPickToDelete(pick)}
+      >
+        <Trash2 data-icon={mobile ? "inline-start" : undefined} />
+        {mobile && "Remove from picking"}
+      </Button>
+    ) : null
 
     if (pick.status === "selected") {
       return isAdmin ? (
         <div className={mobile ? "grid gap-2" : "flex justify-end gap-1"}>
-          {detailAction}
           <Button
             type="button"
             size={mobile ? "default" : "sm"}
@@ -218,7 +293,9 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
           >
             <Undo2 data-icon="inline-start" />
             Unfinalize
-          </Button>
+          </Button>          
+          {detailAction}
+          {deleteAction}
         </div>
       ) : (
         detailAction
@@ -268,6 +345,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
             Finalize
           </Button>
           {detailAction}
+          {deleteAction}
         </div>
       )
     }
@@ -466,6 +544,32 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
               }
             >
               Unfinalize song
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={Boolean(pickToDelete)}
+        onOpenChange={(open) => !open && setPickToDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this song from picking?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pickToDelete
+                ? `${songsById.get(pickToDelete.songId)?.title ?? "This song"} will be removed from this space’s picking pool. If it is finalized, its lineup entry and assignments will also be removed. The song stays in the catalog.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel render={<Button variant="outline" />}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              render={<Button variant="destructive" />}
+              onClick={() => pickToDelete && deletePick(pickToDelete)}
+            >
+              Remove song
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

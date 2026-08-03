@@ -6,6 +6,7 @@ import {
   Eye,
   GripVertical,
   PencilLine,
+  Trash2,
 } from "lucide-react"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
@@ -13,8 +14,19 @@ import { useNavigate } from "react-router-dom"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Table,
   TableBody,
@@ -33,20 +45,23 @@ import {
   selectSpaceSongs,
 } from "@/features/space-planning/selectors"
 import {
+  assignmentRemoved,
   sectionUpdated,
+  spaceSongRemoved,
   spaceSongUpdated,
 } from "@/features/space-planning/planning-slice"
 
-const roleColumns: { role: MusicalRole; label: string; className?: string }[] = [
-  { role: "vocal", label: "Vocal" },
-  { role: "rap", label: "Rap" },
-  { role: "guitar", label: "Guitar thùng" },
-  { role: "lead-guitar", label: "Guitar lead 1" },
-  { role: "guitar-2", label: "Guitar điện 2" },
-  { role: "keyboard", label: "Key" },
-  { role: "cajon", label: "Cajon" },
-  { role: "bass", label: "Bass" },
-]
+const roleColumns: { role: MusicalRole; label: string; className?: string }[] =
+  [
+    { role: "vocal", label: "Vocal" },
+    { role: "rap", label: "Rap" },
+    { role: "guitar", label: "Guitar thùng" },
+    { role: "lead-guitar", label: "Guitar lead 1" },
+    { role: "guitar-2", label: "Guitar điện 2" },
+    { role: "keyboard", label: "Key" },
+    { role: "cajon", label: "Cajon" },
+    { role: "bass", label: "Bass" },
+  ]
 
 interface SpaceSongsTableProps {
   spaceId: string
@@ -56,6 +71,7 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const [hasHorizontalScroll, setHasHorizontalScroll] = useState(false)
+  const [songToDelete, setSongToDelete] = useState<SpaceSong | null>(null)
   const spaceSongs = useAppSelector((state) => selectSpaceSongs(state, spaceId))
   const songs = useAppSelector(selectAllSongs)
   const members = useAppSelector(selectAllMembers)
@@ -66,8 +82,8 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
       .map((id) => state.planning.sections.entities[id])
       .filter((section) => section?.spaceId === spaceId)
   )
-  const orderedSections = sections.filter(
-    (section): section is Section => Boolean(section)
+  const orderedSections = sections.filter((section): section is Section =>
+    Boolean(section)
   )
 
   const songsById = new Map(songs.map((song) => [song.id, song]))
@@ -109,7 +125,9 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
       return
     }
 
-    const sourceIndex = sourceSongs.findIndex((song) => song.id === draggedSongId)
+    const sourceIndex = sourceSongs.findIndex(
+      (song) => song.id === draggedSongId
+    )
     if (sourceIndex < 0) {
       return
     }
@@ -118,11 +136,10 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
     const targetIndex = targetSongId
       ? targetSongs.findIndex((song) => song.id === targetSongId)
       : targetSongs.length
-    targetSongs.splice(
-      targetIndex < 0 ? targetSongs.length : targetIndex,
-      0,
-      { ...draggedSong, sectionId: targetSectionId }
-    )
+    targetSongs.splice(targetIndex < 0 ? targetSongs.length : targetIndex, 0, {
+      ...draggedSong,
+      sectionId: targetSectionId,
+    })
 
     orderedSections
       .flatMap((section) => songsBySection.get(section.id) ?? [])
@@ -134,6 +151,16 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
           })
         )
       })
+
+    const targetSection = orderedSections.find(
+      (section) => section.id === targetSectionId
+    )
+    const songTitle = songsById.get(draggedSong.songId)?.title ?? "Song"
+    toast.add({
+      type: "success",
+      title: "Song reordered",
+      description: `${songTitle} moved to ${targetSection?.name ?? "the lineup"}.`,
+    })
   }
 
   function shiftSong(songId: string, direction: -1 | 1) {
@@ -163,6 +190,31 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
     )
   }
 
+  function deleteSong(spaceSong: SpaceSong) {
+    const remainingSongs = spaceSongs.filter((song) => song.id !== spaceSong.id)
+    assignments
+      .filter((assignment) => assignment.spaceSongId === spaceSong.id)
+      .forEach((assignment) => dispatch(assignmentRemoved(assignment.id)))
+    dispatch(spaceSongRemoved(spaceSong.id))
+    orderedSections
+      .flatMap((section) =>
+        remainingSongs
+          .filter((song) => song.sectionId === section.id)
+          .sort((a, b) => a.order - b.order)
+      )
+      .forEach((song, index) => {
+        dispatch(
+          spaceSongUpdated({ id: song.id, changes: { order: index + 1 } })
+        )
+      })
+    setSongToDelete(null)
+    toast.add({
+      type: "success",
+      title: "Finalized song removed",
+      description: `${songsById.get(spaceSong.songId)?.title ?? "The song"} was removed from the lineup.`,
+    })
+  }
+
   return (
     <>
       <div className="space-y-5 md:hidden">
@@ -188,6 +240,7 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
                   }
                   onShift={(direction) => shiftSong(spaceSong.id, direction)}
                   onOpen={() => void navigate(spaceSong.id)}
+                  onDelete={() => setSongToDelete(spaceSong)}
                 />
               ))}
             </section>
@@ -201,50 +254,77 @@ export function SpaceSongsTable({ spaceId }: SpaceSongsTableProps) {
             setHasHorizontalScroll(event.currentTarget.scrollLeft > 0)
           }
         >
-        <TableHeader className="bg-muted">
-          <TableRow>
-            <TableHead className="w-14">STT</TableHead>
-            <TableHead className="sticky left-0 z-30 min-w-60 bg-muted">
-              Tên bài hát
-            </TableHead>
-            {roleColumns.map((column) => (
-              <TableHead key={column.role} className="min-w-36">
-                {column.label}
+          <TableHeader className="bg-muted">
+            <TableRow>
+              <TableHead className="w-14">STT</TableHead>
+              <TableHead className="sticky left-0 z-30 min-w-60 bg-muted">
+                Tên bài hát
               </TableHead>
-            ))}
-            <TableHead className="min-w-20">Tone</TableHead>
-            <TableHead className="min-w-28">Lên tone</TableHead>
-            <TableHead className="min-w-32">Source</TableHead>
-            <TableHead className="min-w-28">Status</TableHead>
-            <TableHead className="sticky right-0 z-30 w-14 bg-muted text-right">
-              <span className="sr-only">Song details</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {orderedSections.map((section) => {
-            const sectionSongs = spaceSongs.filter(
-              (spaceSong) => spaceSong.sectionId === section.id
-            )
+              {roleColumns.map((column) => (
+                <TableHead key={column.role} className="min-w-36">
+                  {column.label}
+                </TableHead>
+              ))}
+              <TableHead className="min-w-20">Tone</TableHead>
+              <TableHead className="min-w-28">Lên tone</TableHead>
+              <TableHead className="min-w-32">Source</TableHead>
+              <TableHead className="min-w-28">Status</TableHead>
+              <TableHead className="sticky right-0 z-30 w-24 bg-muted text-right">
+                Action
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {orderedSections.map((section) => {
+              const sectionSongs = spaceSongs.filter(
+                (spaceSong) => spaceSong.sectionId === section.id
+              )
 
-            return (
-              <SectionRows
-                key={section.id}
-                section={section}
-                spaceSongs={sectionSongs}
-                songsById={songsById}
-                membersById={membersById}
-                assignmentsBySpaceSongId={assignmentsBySpaceSongId}
-                isAdmin={isAdmin}
-                hasHorizontalScroll={hasHorizontalScroll}
-                onMoveSong={moveSong}
-                onOpen={(spaceSongId) => void navigate(spaceSongId)}
-              />
-            )
-          })}
-        </TableBody>
+              return (
+                <SectionRows
+                  key={section.id}
+                  section={section}
+                  spaceSongs={sectionSongs}
+                  songsById={songsById}
+                  membersById={membersById}
+                  assignmentsBySpaceSongId={assignmentsBySpaceSongId}
+                  isAdmin={isAdmin}
+                  hasHorizontalScroll={hasHorizontalScroll}
+                  onMoveSong={moveSong}
+                  onOpen={(spaceSongId) => void navigate(spaceSongId)}
+                  onDelete={setSongToDelete}
+                />
+              )
+            })}
+          </TableBody>
         </Table>
       </div>
+      <AlertDialog
+        open={Boolean(songToDelete)}
+        onOpenChange={(open) => !open && setSongToDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this finalized song?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {songToDelete
+                ? `${songsById.get(songToDelete.songId)?.title ?? "This song"} and its member assignments will be removed from the finalized lineup. The song stays in the catalog.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel render={<Button variant="outline" />}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              render={<Button variant="destructive" />}
+              onClick={() => songToDelete && deleteSong(songToDelete)}
+            >
+              Remove song
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
@@ -259,6 +339,7 @@ function MobileFinalSongCard({
   onMoveToConcept,
   onShift,
   onOpen,
+  onDelete,
 }: {
   spaceSong: SpaceSong
   song?: { title: string; artist: string; youtubeUrl?: string }
@@ -269,13 +350,16 @@ function MobileFinalSongCard({
   onMoveToConcept: (sectionId: string) => void
   onShift: (direction: -1 | 1) => void
   onOpen: () => void
+  onDelete: () => void
 }) {
   return (
     <Card>
       <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">#{spaceSong.order}</p>
-          <CardTitle className="mt-1 text-base">{song?.title ?? "Untitled song"}</CardTitle>
+          <CardTitle className="mt-1 text-base">
+            {song?.title ?? "Untitled song"}
+          </CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             {song?.artist ?? "Artist not set"}
           </p>
@@ -322,9 +406,25 @@ function MobileFinalSongCard({
             </Button>
           </div>
         )}
-        <Button type="button" className="w-full" variant="outline" onClick={onOpen}>
+        <Button
+          type="button"
+          className="w-full"
+          variant="outline"
+          onClick={onOpen}
+        >
           {isAdmin ? "Manage final song" : "View final song"}
         </Button>
+        {isAdmin && (
+          <Button
+            type="button"
+            className="w-full"
+            variant="destructive"
+            onClick={onDelete}
+          >
+            <Trash2 data-icon="inline-start" />
+            Remove song
+          </Button>
+        )}
       </CardContent>
     </Card>
   )
@@ -344,6 +444,7 @@ interface SectionRowsProps {
     targetSongId?: string
   ) => void
   onOpen: (spaceSongId: string) => void
+  onDelete: (spaceSong: SpaceSong) => void
 }
 
 function SectionRows({
@@ -356,19 +457,26 @@ function SectionRows({
   hasHorizontalScroll,
   onMoveSong,
   onOpen,
+  onDelete,
 }: SectionRowsProps) {
   const dispatch = useAppDispatch()
   const [isEditingConcept, setIsEditingConcept] = useState(false)
   const [conceptName, setConceptName] = useState(section.name)
 
   function saveConcept() {
+    const name = conceptName.trim() || section.name
     dispatch(
       sectionUpdated({
         id: section.id,
-        changes: { name: conceptName.trim() || section.name },
+        changes: { name },
       })
     )
     setIsEditingConcept(false)
+    toast.add({
+      type: "success",
+      title: "Concept updated",
+      description: `${name} was renamed.`,
+    })
   }
 
   return (
@@ -430,14 +538,15 @@ function SectionRows({
       </TableRow>
       {spaceSongs.map((spaceSong) => {
         const song = songsById.get(spaceSong.songId)
-        const rowAssignments =
-          assignmentsBySpaceSongId.get(spaceSong.id) ?? []
+        const rowAssignments = assignmentsBySpaceSongId.get(spaceSong.id) ?? []
 
         return (
           <TableRow
             key={spaceSong.id}
             draggable={isAdmin}
-            className={isAdmin ? "cursor-grab active:cursor-grabbing" : undefined}
+            className={
+              isAdmin ? "cursor-grab active:cursor-grabbing" : undefined
+            }
             onDragStart={(event) => {
               if (!isAdmin) {
                 return
@@ -467,7 +576,7 @@ function SectionRows({
             <TableCell className="sticky left-0 z-10 bg-card whitespace-normal">
               <button
                 type="button"
-                className="text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={() => onOpen(spaceSong.id)}
               >
                 {song?.title ?? "Untitled song"}
@@ -477,7 +586,10 @@ function SectionRows({
               </p>
             </TableCell>
             {roleColumns.map((column) => (
-              <TableCell key={column.role} className="max-w-40 whitespace-normal">
+              <TableCell
+                key={column.role}
+                className="max-w-40 whitespace-normal"
+              >
                 <RoleSummary
                   spaceSong={spaceSong}
                   role={column.role}
@@ -510,19 +622,36 @@ function SectionRows({
               )}
             </TableCell>
             <TableCell>
-              <Badge variant="outline">{SONG_STATUS_LABELS[spaceSong.status]}</Badge>
+              <Badge variant="outline">
+                {SONG_STATUS_LABELS[spaceSong.status]}
+              </Badge>
             </TableCell>
-            <TableCell className="sticky right-0 z-10 bg-card text-right">
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={`Open details for ${song?.title ?? "song"}`}
-                title={isAdmin ? "Manage final song" : "View final song"}
-                onClick={() => onOpen(spaceSong.id)}
-              >
-                {isAdmin ? <PencilLine /> : <Eye />}
-              </Button>
+            <TableCell className="sticky right-0 z-10 bg-card">
+              <div className="flex justify-end gap-1">
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Open details for ${song?.title ?? "song"}`}
+                  title={isAdmin ? "Manage final song" : "View final song"}
+                  onClick={() => onOpen(spaceSong.id)}
+                >
+                  {isAdmin ? <PencilLine /> : <Eye />}
+                </Button>
+                {isAdmin && (
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Remove ${song?.title ?? "song"}`}
+                    title="Remove finalized song"
+                    onClick={() => onDelete(spaceSong)}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
             </TableCell>
           </TableRow>
         )
@@ -552,20 +681,27 @@ function RoleSummary({
     return <span className="text-muted-foreground">—</span>
   }
 
-  const requirementIds = new Set(requirements.map((requirement) => requirement.id))
+  const requirementIds = new Set(
+    requirements.map((requirement) => requirement.id)
+  )
   const roleAssignments = assignments.filter((assignment) =>
     requirementIds.has(assignment.roleRequirementId)
   )
 
   if (roleAssignments.length === 0) {
-    return <span className="font-medium text-amber-700 dark:text-amber-300">Unassigned</span>
+    return (
+      <span className="font-medium text-amber-700 dark:text-amber-300">
+        Unassigned
+      </span>
+    )
   }
 
   return (
     <span className="text-xs">
       {roleAssignments
         .map((assignment) => {
-          const memberName = membersById.get(assignment.memberId)?.name ?? "Unknown"
+          const memberName =
+            membersById.get(assignment.memberId)?.name ?? "Unknown"
           return assignment.state === "suggested"
             ? `${memberName} (suggested)`
             : memberName

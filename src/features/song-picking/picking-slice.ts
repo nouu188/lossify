@@ -17,10 +17,12 @@ const pickingSlice = createSlice({
   initialState,
   reducers: {
     songPickAdded: songPicksAdapter.addOne,
+    songPickRemoved: songPicksAdapter.removeOne,
     songPickUpdated: songPicksAdapter.updateOne,
   },
 })
 
-export const { songPickAdded, songPickUpdated } = pickingSlice.actions
+export const { songPickAdded, songPickRemoved, songPickUpdated } =
+  pickingSlice.actions
 export const pickingReducer = pickingSlice.reducer
 export const songPickAdapterSelectors = songPicksAdapter.getSelectors()

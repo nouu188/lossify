@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Select,
   SelectContent,
@@ -70,6 +71,11 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
     )
     setConceptName("")
     setIsConceptOpen(false)
+    toast.add({
+      type: "success",
+      title: "Concept created",
+      description: `${name} is ready for finalized songs.`,
+    })
   }
 
   function addSong() {
@@ -112,6 +118,11 @@ export function FinalizedLineupActions({ spaceId }: { spaceId: string }) {
     setSongTone("")
     setTargetSectionId("")
     setIsSongOpen(false)
+    toast.add({
+      type: "success",
+      title: "Finalized song added",
+      description: `${title} was added to the lineup.`,
+    })
   }
 
   return (

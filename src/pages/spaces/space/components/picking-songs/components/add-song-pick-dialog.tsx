@@ -7,6 +7,7 @@ import { z } from "zod"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Dialog,
   DialogContent,
@@ -93,6 +94,11 @@ export function AddSongPickDialog({
     )
     form.reset()
     onOpenChange(false)
+    toast.add({
+      type: "success",
+      title: "Song proposed",
+      description: `${values.title} was added to the picking pool.`,
+    })
   }
 
   return (

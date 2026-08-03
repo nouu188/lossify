@@ -203,7 +203,7 @@ export function PlanningPanel({
                             .join(", ")}
                         </p>
                       ) : (
-                        <p className="mt-2 text-xs text-warning-foreground">
+                        <p className="mt-2 text-xs text-warning-text">
                           No time on the selected date
                         </p>
                       )}

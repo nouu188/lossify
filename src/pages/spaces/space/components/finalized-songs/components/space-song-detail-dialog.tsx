@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Select,
   SelectContent,
@@ -133,6 +134,11 @@ export function SpaceSongDetailDialog({
         },
       })
     )
+    toast.add({
+      type: "success",
+      title: "Finalized song updated",
+      description: `${selectedSong.title} was saved.`,
+    })
     closeDialog()
   }
 
@@ -161,6 +167,11 @@ export function SpaceSongDetailDialog({
           assignmentUpdated({ id: assignment.id, changes: { role: nextRole } })
         )
       )
+    toast.add({
+      type: "success",
+      title: "Role updated",
+      description: "The role and its assignments were updated.",
+    })
   }
 
   function addRoleRequirement() {
@@ -185,6 +196,11 @@ export function SpaceSongDetailDialog({
         },
       })
     )
+    toast.add({
+      type: "success",
+      title: "Role added",
+      description: "A new vocal role is ready to assign.",
+    })
   }
 
   function removeRoleRequirement(roleRequirementId: string) {
@@ -203,6 +219,11 @@ export function SpaceSongDetailDialog({
         },
       })
     )
+    toast.add({
+      type: "success",
+      title: "Role removed",
+      description: "The role and its assignments were removed.",
+    })
   }
 
   function updateRoleAssignment(
@@ -214,6 +235,13 @@ export function SpaceSongDetailDialog({
       roleAssignments.forEach((assignment) =>
         dispatch(assignmentRemoved(assignment.id))
       )
+      if (roleAssignments.length > 0) {
+        toast.add({
+          type: "success",
+          title: "Assignment removed",
+          description: "The member is no longer assigned.",
+        })
+      }
       return
     }
 
@@ -229,6 +257,11 @@ export function SpaceSongDetailDialog({
           changes: { memberId, role: requirement.role, state: "confirmed" },
         })
       )
+      toast.add({
+        type: "success",
+        title: "Assignment updated",
+        description: "The member assignment was updated.",
+      })
       return
     }
 
@@ -244,6 +277,11 @@ export function SpaceSongDetailDialog({
         createdAt: selectedSpaceSong.updatedAt,
       })
     )
+    toast.add({
+      type: "success",
+      title: "Member assigned",
+      description: "The role is now assigned to a member.",
+    })
   }
 
   return (

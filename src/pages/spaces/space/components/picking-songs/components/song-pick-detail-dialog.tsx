@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { toast } from "@/components/ui/toast"
 import {
   Dialog,
   DialogContent,
@@ -103,6 +104,11 @@ export function SongPickDetailDialog({
         })
       )
     }
+    toast.add({
+      type: "success",
+      title: "Song candidate updated",
+      description: `${song.title} was saved.`,
+    })
     onOpenChange(false)
   }
 
@@ -121,6 +127,11 @@ export function SongPickDetailDialog({
         })
       )
     }
+    toast.add({
+      type: "success",
+      title: "Role updated",
+      description: "The role and its assignments were updated.",
+    })
   }
 
   function updateRequirementRole(requirementId: string, nextRole: MusicalRole) {
@@ -152,6 +163,11 @@ export function SongPickDetailDialog({
       ...requiredRoles,
       { id: requirementId, role: MUSICAL_ROLES[0] },
     ])
+    toast.add({
+      type: "success",
+      title: "Role added",
+      description: "A new role is ready to assign.",
+    })
   }
 
   function removeRoleRequirement(requirementId: string) {
@@ -161,6 +177,11 @@ export function SongPickDetailDialog({
     updateRequiredRoles(
       requiredRoles.filter((requirement) => requirement.id !== requirementId)
     )
+    toast.add({
+      type: "success",
+      title: "Role removed",
+      description: "The role and its assignments were removed.",
+    })
   }
 
   function updateRoleAssignment(
@@ -172,6 +193,13 @@ export function SongPickDetailDialog({
       assignmentsForRequirement.forEach((assignment) =>
         dispatch(assignmentRemoved(assignment.id))
       )
+      if (assignmentsForRequirement.length > 0) {
+        toast.add({
+          type: "success",
+          title: "Assignment removed",
+          description: "The member is no longer assigned.",
+        })
+      }
       return
     }
 
@@ -188,6 +216,11 @@ export function SongPickDetailDialog({
           changes: { memberId, role: requirement.role, state: "confirmed" },
         })
       )
+      toast.add({
+        type: "success",
+        title: "Assignment updated",
+        description: "The member assignment was updated.",
+      })
       return
     }
 
@@ -203,6 +236,11 @@ export function SongPickDetailDialog({
         createdAt: currentPick.updatedAt,
       })
     )
+    toast.add({
+      type: "success",
+      title: "Member assigned",
+      description: "The role is now assigned to a member.",
+    })
   }
 
   return (
