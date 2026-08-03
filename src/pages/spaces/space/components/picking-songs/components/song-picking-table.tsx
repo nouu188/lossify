@@ -1,4 +1,11 @@
-import { CirclePlus, ExternalLink, Eye, PencilLine, Undo2 } from "lucide-react"
+import {
+  CirclePlus,
+  ExternalLink,
+  Eye,
+  PencilLine,
+  Search,
+  Undo2,
+} from "lucide-react"
 import { useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
@@ -15,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import {
   Table,
   TableBody,
@@ -52,6 +60,14 @@ const roleColumns: { role: MusicalRole; label: string }[] = [
   { role: "bass", label: "Bass" },
 ]
 
+function normalizeSongTitle(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .toLocaleLowerCase("vi")
+}
+
 export function SongPickingTable({ spaceId }: SongPickingTableProps) {
   const dispatch = useAppDispatch()
   const role = useAppSelector((state) => state.session.role)
@@ -76,8 +92,15 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
     null
   )
   const [pickToEdit, setPickToEdit] = useState<SongPick | null>(null)
+  const [songQuery, setSongQuery] = useState("")
   const orderedSections = sections.filter((section): section is Section =>
     Boolean(section)
+  )
+  const normalizedSongQuery = normalizeSongTitle(songQuery.trim())
+  const filteredPicks = picks.filter((pick) =>
+    normalizeSongTitle(songsById.get(pick.songId)?.title ?? "").includes(
+      normalizedSongQuery
+    )
   )
 
   function moveToFinalSongs(pick: SongPick, targetSectionId: string) {
@@ -254,8 +277,21 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
 
   return (
     <>
+      <div className="relative max-w-sm">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <Input
+          value={songQuery}
+          onChange={(event) => setSongQuery(event.target.value)}
+          className="pl-8"
+          placeholder="Search by song name"
+          aria-label="Search songs by name"
+        />
+      </div>
       <div className="space-y-3 md:hidden">
-        {picks.map((pick, index) => {
+        {filteredPicks.map((pick, index) => {
           const song = songsById.get(pick.songId)
 
           return (
@@ -290,6 +326,15 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
             </Card>
           )
         })}
+        {!filteredPicks.length && (
+          <div className="rounded-lg border border-dashed px-4 py-10 text-center">
+            <Search className="mx-auto size-5 text-muted-foreground" />
+            <p className="mt-3 text-sm font-medium">No songs found</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try a different song name.
+            </p>
+          </div>
+        )}
       </div>
       <div className="hidden w-full max-w-full min-w-0 overflow-hidden rounded-lg border bg-card md:block">
         <Table className="min-w-[1900px]">
@@ -314,7 +359,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {picks.map((pick, index) => {
+            {filteredPicks.map((pick, index) => {
               const song = songsById.get(pick.songId)
 
               return (
@@ -377,6 +422,16 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
                 </TableRow>
               )
             })}
+            {!filteredPicks.length && (
+              <TableRow>
+                <TableCell
+                  colSpan={15}
+                  className="h-32 text-center text-muted-foreground"
+                >
+                  No songs match your search.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </div>

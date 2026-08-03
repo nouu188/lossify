@@ -1,4 +1,4 @@
-import { Check, PencilLine, UsersRound } from "lucide-react"
+import { Check, PencilLine, Search, UsersRound } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
@@ -6,6 +6,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import {
   Dialog,
   DialogContent,
@@ -24,6 +32,16 @@ import { memberUpdated } from "@/features/members/members-slice"
 import { spaceUpdated } from "@/features/spaces/spaces-slice"
 import { selectAllMembers } from "@/features/space-planning/selectors"
 
+const MEMBERS_PER_PAGE = 8
+
+function normalizeSearchValue(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .toLocaleLowerCase("vi")
+}
+
 export function MembersList({
   spaceId,
   isAdmin,
@@ -40,6 +58,28 @@ export function MembersList({
   const members = allMembers.filter((member) =>
     space?.memberIds.includes(member.id)
   )
+  const [query, setQuery] = useState("")
+  const [page, setPage] = useState(1)
+  const normalizedQuery = normalizeSearchValue(query.trim())
+  const filteredMembers = members.filter((member) => {
+    const searchableValue = [
+      member.name,
+      member.category,
+      ...member.capabilities.map((role) => MUSICAL_ROLE_LABELS[role]),
+    ].join(" ")
+
+    return normalizeSearchValue(searchableValue).includes(normalizedQuery)
+  })
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filteredMembers.length / MEMBERS_PER_PAGE)
+  )
+  const currentPage = Math.min(page, pageCount)
+  const pageStart = (currentPage - 1) * MEMBERS_PER_PAGE
+  const visibleMembers = filteredMembers.slice(
+    pageStart,
+    pageStart + MEMBERS_PER_PAGE
+  )
 
   if (!space) {
     return <p className="text-sm text-muted-foreground">Space not found.</p>
@@ -48,49 +88,130 @@ export function MembersList({
   return (
     <>
       {members.length ? (
-        <div className="divide-y rounded-lg border">
-          {members.map((member) => (
-            <div
-              key={member.id}
-              className="flex flex-wrap items-center justify-between gap-4 px-4 py-3"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <Avatar className="size-9">
-                  <AvatarFallback>{member.initials}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{member.name}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground capitalize">
-                    {member.category}
-                  </p>
-                </div>
+        <div className="space-y-4">
+          <div className="relative max-w-sm">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setPage(1)
+              }}
+              className="pl-8"
+              placeholder="Search members or roles"
+              aria-label="Search members"
+            />
+          </div>
+
+          {visibleMembers.length ? (
+            <>
+              <div className="divide-y rounded-lg border">
+                {visibleMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex flex-wrap items-center justify-between gap-4 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar className="size-9">
+                        <AvatarFallback>{member.initials}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {member.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground capitalize">
+                          {member.category}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-wrap justify-start gap-1.5 md:justify-end">
+                      {member.capabilities.length ? (
+                        member.capabilities.map((memberRole) => (
+                          <Badge key={memberRole} variant="outline">
+                            {MUSICAL_ROLE_LABELS[memberRole]}
+                          </Badge>
+                        ))
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          No roles assigned
+                        </span>
+                      )}
+                    </div>
+                    {isAdmin && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onEditMember(member.id)}
+                      >
+                        <PencilLine data-icon="inline-start" />
+                        Edit roles
+                      </Button>
+                    )}
+                  </div>
+                ))}
               </div>
-              <div className="flex min-w-0 flex-1 flex-wrap justify-start gap-1.5 md:justify-end">
-                {member.capabilities.length ? (
-                  member.capabilities.map((memberRole) => (
-                    <Badge key={memberRole} variant="outline">
-                      {MUSICAL_ROLE_LABELS[memberRole]}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    No roles assigned
-                  </span>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Showing {pageStart + 1}–
+                  {Math.min(pageStart + MEMBERS_PER_PAGE, filteredMembers.length)} of{" "}
+                  {filteredMembers.length} members
+                </p>
+                {pageCount > 1 && (
+                  <Pagination className="mx-0 w-auto sm:justify-end">
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          disabled={currentPage === 1}
+                          onClick={() => setPage(currentPage - 1)}
+                        />
+                      </PaginationItem>
+                      {Array.from({ length: pageCount }, (_, index) => {
+                        const pageNumber = index + 1
+                        return (
+                          <PaginationItem key={pageNumber}>
+                            <PaginationLink
+                              isActive={pageNumber === currentPage}
+                              aria-label={`Go to page ${pageNumber}`}
+                              onClick={() => setPage(pageNumber)}
+                            >
+                              {pageNumber}
+                            </PaginationLink>
+                          </PaginationItem>
+                        )
+                      })}
+                      <PaginationItem>
+                        <PaginationNext
+                          disabled={currentPage === pageCount}
+                          onClick={() => setPage(currentPage + 1)}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
                 )}
               </div>
-              {isAdmin && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onEditMember(member.id)}
-                >
-                  <PencilLine data-icon="inline-start" />
-                  Edit roles
-                </Button>
-              )}
+            </>
+          ) : (
+            <div className="rounded-lg border border-dashed px-4 py-10 text-center">
+              <Search className="mx-auto size-5 text-muted-foreground" />
+              <p className="mt-3 text-sm font-medium">No members found</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Try a different name, category, or role.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3"
+                onClick={() => setQuery("")}
+              >
+                Clear search
+              </Button>
             </div>
-          ))}
+          )}
         </div>
       ) : (
         <div className="rounded-lg border border-dashed px-4 py-10 text-center">
