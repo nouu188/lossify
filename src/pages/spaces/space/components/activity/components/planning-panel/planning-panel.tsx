@@ -29,8 +29,8 @@ import type { RehearsalSession } from "@/domain/models"
 import {
   ActivityField,
   PaginationControls,
-} from "@/pages/spaces/space/activity/shared/activity-ui"
-import { SongScheduleCalendar } from "@/pages/spaces/space/activity/shared/song-schedule-calendar"
+  SongScheduleCalendar,
+} from "@/pages/spaces/space/components/activity/shared"
 
 const rehearsalsPerPage = 3
 

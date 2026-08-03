@@ -2,10 +2,11 @@ import { Plus } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { SpacePageHeader } from "@/pages/spaces/space/components/space-page-header"
-import { useSpaceId } from "@/pages/spaces/space/hooks/use-space-id"
-import { AddSongPickSheet } from "@/pages/spaces/space/picking-songs/components/add-song-pick-sheet"
-import { SongPickingTable } from "@/pages/spaces/space/picking-songs/components/song-picking-table"
+import { SpacePageHeader, useSpaceId } from "@/pages/spaces/space/shared"
+import {
+  AddSongPickSheet,
+  SongPickingTable,
+} from "@/pages/spaces/space/components/picking-songs/components"
 
 export function PickingSongsPage() {
   const spaceId = useSpaceId()

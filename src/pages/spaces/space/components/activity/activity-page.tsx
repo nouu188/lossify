@@ -2,11 +2,9 @@ import { useMemo, useState } from "react"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { useSpaceId } from "@/pages/spaces/space/hooks/use-space-id"
-import { ActivityHeader } from "@/pages/spaces/space/activity/shared/activity-header"
-import { AvailabilityPanel } from "@/pages/spaces/space/activity/availability-panel/availability-panel"
-import { PlanningPanel } from "@/pages/spaces/space/activity/planning-panel/planning-panel"
-import { SchedulePanel } from "@/pages/spaces/space/activity/schedule-panel/schedule-panel"
+import { useSpaceId } from "@/pages/spaces/space/shared"
+import { ActivityHeader } from "@/pages/spaces/space/components/activity/shared"
+import { AvailabilityPanel, PlanningPanel, SchedulePanel } from "@/pages/spaces/space/components/activity/components"
 import {
   rehearsalSessionAdded,
   rehearsalSessionRemoved,

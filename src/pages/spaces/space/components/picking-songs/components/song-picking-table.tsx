@@ -35,7 +35,7 @@ import {
   selectSpaceSongs,
 } from "@/features/space-planning/selectors"
 import { songPickUpdated } from "@/features/song-picking/picking-slice"
-import { SongPickDetailSheet } from "@/pages/spaces/space/picking-songs/components/song-pick-detail-sheet"
+import { SongPickDetailSheet } from "@/pages/spaces/space/components/picking-songs/components"
 
 interface SongPickingTableProps {
   spaceId: string

@@ -5,7 +5,7 @@ import {
   selectSpaceSongs,
   selectSongsMissingInformation,
 } from "@/features/space-planning/selectors"
-import { useSpaceId } from "@/pages/spaces/space/hooks/use-space-id"
+import { useSpaceId } from "@/pages/spaces/space/shared"
 
 export function SpaceOverviewPage() {
   const spaceId = useSpaceId()

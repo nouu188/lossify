@@ -2,8 +2,7 @@ import { useMemo } from "react"
 import type { CalendarEvent } from "@schedule-x/calendar"
 
 import type { RehearsalSession } from "@/domain/models"
-import { ActivityCalendar } from "@/pages/spaces/space/activity/shared/activity-calendar"
-import { toCalendarDate } from "@/pages/spaces/space/activity/shared/calendar-utils"
+import { ActivityCalendar, toCalendarDate } from "@/pages/spaces/space/components/activity/shared"
 
 const initialCalendarDate = "2026-08-11"
 

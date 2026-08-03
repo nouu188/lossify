@@ -3,12 +3,11 @@ import { useState } from "react"
 
 import { useAppSelector } from "@/app/hooks"
 import { Button } from "@/components/ui/button"
-import { SpacePageHeader } from "@/pages/spaces/space/components/space-page-header"
-import { useSpaceId } from "@/pages/spaces/space/hooks/use-space-id"
+import { SpacePageHeader, useSpaceId } from "@/pages/spaces/space/shared"
 import {
   MemberRoleEditor,
   MembersList,
-} from "@/pages/spaces/space/members/components/space-members-panel"
+} from "@/pages/spaces/space/components/members/components"
 import { selectAllMembers } from "@/features/space-planning/selectors"
 
 export function MembersPage() {

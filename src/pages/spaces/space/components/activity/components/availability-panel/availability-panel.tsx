@@ -18,9 +18,7 @@ import {
   availabilityRemoved,
   availabilityUpdated,
 } from "@/features/space-planning/planning-slice"
-import { ActivityField } from "@/pages/spaces/space/activity/shared/activity-ui"
-import { ActivityCalendar } from "@/pages/spaces/space/activity/shared/activity-calendar"
-import { toCalendarDate } from "@/pages/spaces/space/activity/shared/calendar-utils"
+import { ActivityField, ActivityCalendar, toCalendarDate } from "@/pages/spaces/space/components/activity/shared"
 
 export interface AvailabilityFormValues {
   date: string

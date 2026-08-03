@@ -9,8 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import type { RehearsalSession } from "@/domain/models"
-import { SongScheduleCalendar } from "@/pages/spaces/space/activity/shared/song-schedule-calendar"
-import { ActivityMetric } from "@/pages/spaces/space/activity/shared/activity-ui"
+import { SongScheduleCalendar, ActivityMetric } from "@/pages/spaces/space/components/activity/shared"
 
 export function SchedulePanel({
   sessions,

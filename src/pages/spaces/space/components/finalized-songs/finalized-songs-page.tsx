@@ -1,9 +1,10 @@
 import { useAppSelector } from "@/app/hooks"
-import { SpacePageHeader } from "@/pages/spaces/space/components/space-page-header"
-import { useSpaceId } from "@/pages/spaces/space/hooks/use-space-id"
-import { FinalizedLineupActions } from "@/pages/spaces/space/finalized-songs/components/finalized-lineup-actions"
-import { SpaceSongDetailSheet } from "@/pages/spaces/space/finalized-songs/components/space-song-detail-sheet"
-import { SpaceSongsTable } from "@/pages/spaces/space/finalized-songs/components/space-songs-table"
+import { SpacePageHeader, useSpaceId } from "@/pages/spaces/space/shared"
+import {
+  FinalizedLineupActions,
+  SpaceSongDetailSheet,
+  SpaceSongsTable,
+} from "@/pages/spaces/space/components/finalized-songs/components"
 import { useParams } from "react-router-dom"
 
 export function FinalizedSongsPage() {

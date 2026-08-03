@@ -29,7 +29,7 @@ import {
   assignmentUpdated,
   spaceSongUpdated,
 } from "@/features/space-planning/planning-slice"
-import { RoleAssignmentEditor } from "@/pages/spaces/space/finalized-songs/components/space-song-detail-sheet"
+import { RoleAssignmentEditor } from "@/pages/spaces/space/components/finalized-songs/components"
 
 export function SongPickDetailSheet({
   pick,
