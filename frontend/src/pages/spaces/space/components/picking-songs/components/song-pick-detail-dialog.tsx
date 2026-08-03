@@ -256,7 +256,9 @@ export function SongPickDetailDialog({
                   : "Song candidates are read-only. A show manager maintains this pool."}
               </DialogDescription>
             </div>
-            <Badge variant="outline">
+            <Badge
+              variant={currentPick.status === "selected" ? "success" : "info"}
+            >
               {currentPick.status === "selected" ? "Finalized" : "Open"}
             </Badge>
           </div>

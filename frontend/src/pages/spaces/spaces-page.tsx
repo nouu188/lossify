@@ -12,7 +12,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { SPACE_STATUS_LABELS } from "@/domain/statuses"
+import { SpectrumRail } from "@/components/shared/spectrum-rail"
+import {
+  SPACE_STATUS_LABELS,
+  SPACE_STATUS_RAIL,
+  SPACE_STATUS_VARIANTS,
+} from "@/domain/statuses"
 import {
   selectAllSpaces,
   selectAllSpaceSongs,
@@ -24,25 +29,28 @@ export function SpacesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="motion-rise">
         <h1 className="text-2xl font-semibold tracking-normal">Spaces</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Lossless Music Club
         </p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="motion-rise-group grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {spaces.map((space) => {
           const songCount = spaceSongs.filter(
             (plannedSong) => plannedSong.spaceId === space.id
           ).length
 
           return (
-            <Card key={space.id} className="overflow-hidden">
-              <div className="h-1 bg-brand" />
+            <Card key={space.id} data-interactive className="overflow-hidden">
+              <SpectrumRail color={SPACE_STATUS_RAIL[space.status]} />
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="text-base">{space.name}</CardTitle>
-                  <Badge variant="outline">
+                  <Badge variant={SPACE_STATUS_VARIANTS[space.status]}>
+                    {space.status === "ready" && (
+                      <span className="live-dot size-1.5" aria-hidden="true" />
+                    )}
                     {SPACE_STATUS_LABELS[space.status]}
                   </Badge>
                 </div>

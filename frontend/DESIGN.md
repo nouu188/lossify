@@ -3,7 +3,7 @@
 Status: Provisional foundation approved for implementation  
 Product: Lossify  
 Initial workspace: Lossless Music Club  
-Last updated: August 2, 2026
+Last updated: August 3, 2026
 
 This document is the source of truth for Lossify UI and UX decisions. Meaningful changes to layout, visual language, forms, interaction patterns, responsive behavior, or accessibility must be reflected here.
 
@@ -12,13 +12,16 @@ This document is the source of truth for Lossify UI and UX decisions. Meaningful
 Lossify retains the useful conventions from the repository's original design analysis:
 
 - Inter is the application typeface.
-- Primary actions use near-black with white text.
+- Primary actions use the indigo `primary` with light text.
 - Canvas and operational surfaces stay neutral and restrained.
 - Mint green is a sparse brand accent, not a general background color.
 - Borders and subtle surface changes provide most visual separation.
 - Marketing screens may be spacious; application screens are denser and optimized for scanning.
-- Motion is brief and functional, generally 150-200ms.
+- Motion is brief and functional. Entry and state changes run 140-320ms; the
+  spectrum rail's one-shot meter settle runs 620ms.
 - UI text uses normal letter spacing. Do not use negative tracking.
+- Numeric cells, counts, and times use tabular figures so values do not reflow
+  as they change.
 
 The original document-site-specific patterns are not carried forward. Lossify does not use a documentation table of contents, decorative code surfaces, or gradient hero artwork.
 
@@ -46,19 +49,31 @@ The default neutral shadcn theme remains the base.
 - `card`: repeated records and framed tools.
 - `muted`: quiet sections, inactive controls, and secondary surfaces.
 - `muted-foreground`: supporting text and metadata.
-- `primary`: near-black primary commands.
+- `primary`: indigo primary commands.
 - `secondary`: lower-emphasis actions and grouped controls.
 - `destructive`: removal, irreversible actions, and blocking validation.
-- `brand`: mint green based on the previous `{colors.brand-green}` value `#00d4a4`.
+- `brand`: mint green, `oklch(0.68 0.14 168)` in light and `oklch(0.78 0.13 168)` in dark, carrying the original `#00d4a4` intent.
 - `success`: confirmed, complete, and ready states.
 - `warning`: missing information and work requiring attention.
 - `info`: submitted, suggested, or informational states.
 
+`brand` is deliberately not an alias of `primary`. Primary issues commands; brand marks the live, ready, or confirmed signal.
+
+Each status family has a `-foreground` pair for solid fills and a `-text` token (`success-text`, `warning-text`, `info-text`, `brand-text`, `destructive-text`) for label text on a tinted background. Tinted status badges use the `-text` token so they meet contrast in both themes.
+
 Mint usage must stay sparse. Appropriate uses include a slim active accent, confirmed indicator, selected brand moment, or landing-page callout. Do not cover large application regions in mint.
 
-Do not add arbitrary inline colors. Add or reuse semantic CSS variables in `src/index.css`.
+### Spectrum
 
-Status must always include text or an icon in addition to color.
+`--spectrum-1` through `--spectrum-8` are the single accent palette. Hues sweep the wheel in equalizer order so any two stops read as neighbours rather than unrelated accents. The spectrum is the only source for:
+
+- `--chart-1` through `--chart-5`, which alias spectrum stops.
+- Per-song calendar colors in day, week, and month views.
+- Spectrum rail colors for space status, overview metrics, and landing stages.
+
+Do not introduce a second palette for charts, calendars, or accents. Do not add arbitrary inline colors. Add or reuse semantic CSS variables in `src/index.css`.
+
+Status must always include text or an icon in addition to color. Status appearance is mapped centrally in `src/domain/statuses.ts` (`SPACE_STATUS_VARIANTS`, `SONG_STATUS_VARIANTS`, `SONG_PICK_STATUS_VARIANTS`, `SPACE_STATUS_RAIL`) so every surface renders the same state the same way.
 
 ### Typography
 
@@ -86,6 +101,38 @@ Hero-scale typography is reserved for the public landing page. Application cards
 - Default elevation is a border. Use shadows mainly for overlays and menus.
 - Do not nest cards inside cards.
 - Do not turn full page sections into floating cards.
+
+### Motion
+
+Motion tokens live in `src/index.css` and are used through Tailwind utilities such as `duration-(--duration-base)` and `ease-(--ease-signal)`.
+
+| Token              | Value                            | Use                                     |
+| ------------------ | -------------------------------- | --------------------------------------- |
+| `--duration-fast`  | 140ms                            | Hover and focus color changes           |
+| `--duration-base`  | 200ms                            | State changes, card lift, tab indicator |
+| `--duration-slow`  | 320ms                            | Content entry                           |
+| `--duration-meter` | 620ms                            | Spectrum rail settle, one shot only     |
+| `--ease-signal`    | `cubic-bezier(0.16, 1, 0.3, 1)`  | Entry and indicator movement            |
+| `--ease-standard`  | `cubic-bezier(0.32, 0.72, 0, 1)` | Hover and state changes                 |
+
+Rules:
+
+- Motion reports state. It never runs as decoration.
+- Nothing loops except `.live-dot`, which is reserved for a space in the `ready` state.
+- Content entry uses `.motion-rise` for a single element or `.motion-rise-group` on a container to stagger its direct children at 45ms intervals. Do not stagger past roughly five items.
+- Entry animation belongs to route and list content, not to the persistent shell.
+- Indicators grow from their origin rather than appearing, so a change of selection reads as movement.
+- `prefers-reduced-motion: reduce` is enforced globally at the bottom of `src/index.css`. Do not reintroduce per-component motion that bypasses it.
+
+### Spectrum Rail
+
+The spectrum rail is Lossify's signature accent: a segmented level meter rendered by `SpectrumRail` in `src/components/shared/spectrum-rail.tsx`.
+
+- It marks the live subject of a surface: a space card, the current space header, an overview metric, a landing stage.
+- Its color always comes from a spectrum stop or a status token, never from a literal color.
+- It is decorative and `aria-hidden`. Whatever it encodes is also stated in nearby text.
+- Placed as the first child of a Card, it sits flush with the top edge automatically.
+- Do not use more than one rail per surface, and do not use it as a general divider.
 
 ## Layout Conventions
 
@@ -144,6 +191,9 @@ Hero-scale typography is reserved for the public landing page. Application cards
 ### Badges And Status
 
 - Badges display compact states such as Draft, Suggested, Confirmed, or Missing source.
+- Status badges use the `success`, `warning`, `info`, or `brand` variant from the central maps in `src/domain/statuses.ts`. Do not choose a variant inline per call site.
+- `outline` is the correct variant for a state that carries no urgency, such as Draft, and for badges that are not status at all.
+- Reserve the solid `default` variant for emphasis, not for status; a solid badge reads as a command.
 - Use semantic wording and an icon where recognition benefits.
 - Avoid using badges for normal descriptive text.
 
@@ -171,6 +221,8 @@ Hero-scale typography is reserved for the public landing page. Application cards
 
 ## Form Conventions
 
+- Text inputs, date and time inputs, selects, and default buttons are all 32px tall with an 8px radius and the same horizontal padding, so any row mixing them lines up. `Input` and `SelectTrigger` deliberately carry identical size, radius, border, and surface classes; change them together.
+- Native date and time fields are normalized in `src/index.css`. WebKit gives them an intrinsic height and an inner margin that would otherwise make them taller than a neighbouring Select.
 - Labels appear above controls.
 - Required fields use schema validation and accessible required semantics.
 - Do not rely only on an asterisk; required behavior should be clear from context or supporting text.
@@ -204,8 +256,16 @@ Hero-scale typography is reserved for the public landing page. Application cards
 - `Activity` is the scheduling workspace for a Space. Its default subtab is `Song schedule`; every member can see the full song plan, with sessions for their assigned songs distinctly identified.
 - Members also have a `My availability` subtab where they add and remove personal free-time slots. Availability is framed as a commitment, not a tentative calendar event.
 - Admins receive the same two subtabs plus `Plan sessions`. Before creating or adjusting a session, this view shows the confirmed performers for the selected song and their submitted availability on the selected date.
-- Availability check also retains a space-level `Waiting for availability` section, listing members who have not submitted any free time at all. Keep it separate from the selected-date availability result so changing a song does not create misleading empty space or visual churn.
-- A song may have multiple rehearsal sessions. Show its session list immediately below the admin scheduling form, with clear per-session adjustment and removal actions; adding a session must not overwrite an earlier one.
+- `Plan sessions` has one context header holding the song and the date. These two values own every panel below them, so they lead the view and never sit inside the scheduling form. The header states how many performers are confirmed and how many shared time on the selected date.
+- Panels below the header read as evidence then action: who is free on the left, the scheduling form on the right, the rehearsal list and calendar full width beneath.
+- The form offers the computed windows where every confirmed performer with submitted time is free, as applyable suggestions beside the time inputs. Suggestions never submit on their own; they fill the start and end fields and the manager still confirms. When no window exists, say whether nobody shared time or the shared time does not overlap.
+- Availability check also retains a space-level `Waiting for availability` list of members who have not submitted any free time at all. It is date-independent and space-wide, so it is its own card rather than a divided region of the per-date result.
+- A song may have multiple rehearsal sessions; adding one must never overwrite an earlier one. Show one rehearsal list with a `This song` / `All songs` scope toggle and a single paginator. Do not render the same session in two lists with different actions.
+- A song's rehearsals are a sequence, so they render as one chronological timeline, never as one card per session. `All songs` groups the timeline under a song heading with that song's rehearsal count; `This song` shows the timeline alone because the context header already names the song.
+- `All songs` paginates over songs, not sessions, so a song's timeline is never split across two pages.
+- A song carries the same spectrum color everywhere in Activity. The calendar badge and the timeline marker both derive it from `songSpectrumColor` in `activity/shared/song-color.ts`; do not compute a song color anywhere else.
+- The session currently being edited is marked in the list, and the form names the song it is editing. Adjusting a session that belongs to another song changes the song in the context header; say so rather than implying the context is preserved.
+- Removing the session under edit must clear the editing state so the form cannot save into a deleted record.
 - Use Schedule-X's responsive day, week, and month views for calendar browsing. Day and week grids show the full 24-hour day and use their own scroll area, keeping calendar navigation independent from the application page. Free availability is not draggable in this prototype; managers adjust unified sessions through the explicit scheduling form so the participant and time decision stays clear.
 - Calendar labels always include the song and session state. Use the product timezone explicitly and display it near scheduling controls.
 - Each scheduled-song event is a compact badge with a stable song-specific color in day, week, and month views. Use an outline, rather than replacing that song color, to indicate a member’s assigned songs or the admin’s currently selected song.
@@ -257,8 +317,11 @@ Before a phase is complete, confirm:
 - Desktop, tablet, and mobile layouts remain usable.
 - Text and controls do not overlap.
 - Keyboard focus is visible and ordered correctly.
+- The current navigation item and the current tab are both visibly marked.
 - Loading and empty states preserve layout.
 - Role-aware actions have clear labels.
-- Statuses use text in addition to color.
-- New semantic colors are defined centrally.
+- Statuses use text in addition to color, and take their variant from `src/domain/statuses.ts`.
+- New semantic colors are defined centrally. Accent colors come from the spectrum.
+- New motion uses the motion tokens and survives `prefers-reduced-motion: reduce`.
+- Controls that are not implemented yet say so rather than silently doing nothing.
 - Meaningful convention changes are reflected in this file.

@@ -20,6 +20,14 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Status variants. Tinted fill plus a matching border so the badge stays
+        // legible in both themes; the label always carries the meaning too.
+        success:
+          "border-success/25 bg-success/12 text-success-text dark:bg-success/20",
+        warning:
+          "border-warning/30 bg-warning/15 text-warning-text dark:bg-warning/20",
+        info: "border-info/25 bg-info/12 text-info-text dark:bg-info/20",
+        brand: "border-brand/30 bg-brand/15 text-brand-text dark:bg-brand/20",
       },
     },
     defaultVariants: {

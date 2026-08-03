@@ -101,6 +101,7 @@ export function AppSidebar() {
             <SidebarMenuButton
               render={<NavLink to="/app/profile" />}
               tooltip="Profile and settings"
+              isActive={location.pathname.startsWith("/app/profile")}
             >
               <Settings />
               <span>Profile</span>
@@ -115,7 +116,10 @@ export function AppSidebar() {
             <p className="truncate text-xs font-medium">
               {currentUser?.name ?? "Lossless member"}
             </p>
-            <Badge variant="outline" className="mt-1 capitalize">
+            <Badge
+              variant={role === "admin" ? "info" : "outline"}
+              className="mt-1 capitalize"
+            >
               {role}
             </Badge>
           </div>
@@ -124,11 +128,12 @@ export function AppSidebar() {
             size="xs"
             variant="ghost"
             className="group-data-[collapsible=icon]:hidden"
+            aria-label={`Preview as ${role === "admin" ? "member" : "admin"}`}
             onClick={() =>
               dispatch(switchMockRole(role === "admin" ? "member" : "admin"))
             }
           >
-            Switch
+            Switch role
           </Button>
         </div>
       </SidebarFooter>

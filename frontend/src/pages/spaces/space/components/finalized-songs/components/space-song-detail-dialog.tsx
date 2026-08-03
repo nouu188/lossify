@@ -30,7 +30,7 @@ import {
   MUSICAL_ROLE_LABELS,
   type MusicalRole,
 } from "@/domain/roles"
-import { SONG_STATUS_LABELS } from "@/domain/statuses"
+import { SONG_STATUS_LABELS, SONG_STATUS_VARIANTS } from "@/domain/statuses"
 import {
   assignmentAdded,
   assignmentRemoved,
@@ -297,7 +297,7 @@ export function SpaceSongDetailDialog({
                   : "Final songs are read-only. A show manager maintains this lineup."}
               </DialogDescription>
             </div>
-            <Badge variant="outline">
+            <Badge variant={SONG_STATUS_VARIANTS[selectedSpaceSong.status]}>
               {SONG_STATUS_LABELS[selectedSpaceSong.status]}
             </Badge>
           </div>

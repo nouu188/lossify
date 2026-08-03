@@ -6,6 +6,11 @@ import { ThemeToggle } from "@/components/shared/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 const routeLabels: Record<string, string> = {
   spaces: "Spaces",
@@ -38,17 +43,42 @@ export function AppHeader() {
           <p className="truncate text-xs text-muted-foreground">Lossless</p>
         )}
       </div>
-      <Button type="button" variant="ghost" size="icon" aria-label="Search">
-        <Search />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label="Notifications"
-      >
-        <Bell />
-      </Button>
+      {/* Both are not built yet. Say so in the tooltip instead of letting a
+          live-looking control do nothing when pressed. */}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled
+              focusableWhenDisabled
+              aria-label="Search"
+            >
+              <Search />
+            </Button>
+          }
+        />
+        <TooltipContent>Search is not available yet</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled
+              focusableWhenDisabled
+              aria-label="Notifications"
+            >
+              <Bell />
+            </Button>
+          }
+        />
+        <TooltipContent>Notifications are not available yet</TooltipContent>
+      </Tooltip>
       <ThemeToggle />
     </header>
   )

@@ -103,6 +103,9 @@ backend.
 - Lossify will not store user passwords.
 - A user record should retain the stable Google identity identifier together
   with the email and profile information needed by Lossify.
+- For the MVP, joining a workspace is invitation-only. A workspace admin
+  invites the member's Google email; there is no public joining or join-request
+  flow.
 
 ### Roles and permissions
 
@@ -129,9 +132,15 @@ Permission rules agreed so far:
 
 - Only workspace admins can create spaces.
 - A workspace admin is implicitly an admin of every space.
+- A workspace admin can view and administer every space without requiring an
+  explicit `space_members` record.
+- Regular workspace members can view a space only when they have a
+  `space_members` record for it.
 - A workspace member may be made an admin of selected spaces.
 - The creator of a space becomes its first space admin.
 - A space admin may add existing workspace members to that space.
+- Space membership is admin-managed; regular members cannot join a space by
+  themselves.
 - A space admin cannot invite users into the workspace or grant workspace
   admin access.
 - There is no separate workspace owner role.
@@ -154,8 +163,11 @@ picking -> finalized
   unfinalization.
 - Unfinalizing removes finalized placement information and returns the record
   to picking.
-- Additional lifecycle states such as rejected or archived are not yet
-  confirmed.
+- The initial lifecycle has only `picking` and `finalized` states. Removed,
+  rejected, withdrawn, and archived are not lifecycle states for now.
+- The same catalog song can appear at most once in a space.
+- Adding a new catalog song directly to the finalized lineup creates the
+  catalog record and finalized `space_songs` record in one transaction.
 
 ### Roles and assignments
 
@@ -165,6 +177,10 @@ picking -> finalized
   many-to-many assignment table linking members to that role.
 - Duplicate assignment of the same member to the same song role must be
   prevented.
+- Only space admins and implicit workspace admins manage required roles and
+  performer assignments.
+- An assigned performer must be a member of the space.
+- Member capabilities are informational and do not restrict assignments.
 
 Conceptually:
 
@@ -174,6 +190,46 @@ space_song
        -> space_song_role_assignments
             -> workspace_member
 ```
+
+### Concepts and lineup ordering
+
+- Space admins can create, rename, reorder, and delete concepts.
+- Concept names must be unique within a space after trimming and
+  case-normalization.
+- A concept can be deleted only when it contains no finalized songs.
+- Before deleting a populated concept, an admin must move its songs to another
+  concept or return them to picking.
+- Deleting a concept must never cascade into deleting songs, roles,
+  assignments, or rehearsal sessions.
+- A space may temporarily have no concepts, but a song cannot be finalized
+  without selecting a concept.
+- Concept and finalized-song reordering must be performed transactionally so
+  positions remain valid and unique.
+
+### Availability and rehearsals
+
+- Members manage only their own availability slots.
+- Space admins and implicit workspace admins can view availability for all
+  space members.
+- Rehearsal participants are derived from the song's current assignments for
+  the MVP; participant snapshots are not stored.
+
+### MVP scope limits
+
+- Notifications, archival states, participant snapshots, and complex retention
+  policies are deferred until after the MVP.
+- Use straightforward foreign keys, uniqueness constraints, and timestamps;
+  add more elaborate history or retention behavior only when the product needs
+  it.
+
+Deferred does not mean discarded. The following ideas remain recorded for a
+later product phase:
+
+- rejected, withdrawn, or archived song states;
+- explicit rehearsal-participant snapshots;
+- in-app or external notifications;
+- soft deletion and longer-term audit-retention rules;
+- public workspace discovery or member join requests.
 
 ## Draft Entity Inventory
 
@@ -194,8 +250,10 @@ The working schema is expected to include:
 - `space_song_role_assignments`: one or more members assigned to a role.
 - `availability_slots`: member availability commitments for a space.
 - `rehearsal_sessions`: scheduled or confirmed rehearsals for a space song.
-- `rehearsal_participants`: explicit participants for a rehearsal session.
 - `activity_logs`: important mutations for audit and activity display.
+
+A future schema may add `rehearsal_participants`, `notifications`, and archival
+metadata when their deferred workflows are introduced.
 
 Names and exact columns remain draft until the outstanding behavior is
 confirmed.
@@ -207,6 +265,7 @@ confirmed.
 - A member can have at most one membership record per space.
 - Records connected through a space must belong to the same workspace.
 - A space song's finalized position must be unique within its space.
+- A catalog song can have at most one `space_songs` record in a given space.
 - A finalized space song must have a section and position.
 - A picking space song must not occupy a finalized lineup position.
 - A song role can have multiple members, but the same member cannot be
@@ -217,33 +276,8 @@ confirmed.
 
 ## Topics Still to Discuss
 
-1. Space visibility: whether every workspace member can view every space or
-   only spaces where they have a `space_members` record.
-2. Workspace joining: invitation-only, admin-created membership, or request to
-   join.
-3. Workspace admin management: who can promote another admin when there is no
+1. Workspace admin management: who can promote another admin when there is no
    separate owner role.
-4. Space membership: whether members can join a visible space themselves or
-   must be added by an admin.
-5. Song catalog editing: whether a space admin can edit shared catalog metadata
+2. Song catalog editing: whether a space admin can edit shared catalog metadata
    that may affect the same song in other spaces.
-6. Duplicate songs: whether the same catalog song may be added to one space
-   more than once.
-7. Song lifecycle: whether picking/finalized is sufficient or whether rejected,
-   withdrawn, or archived states are needed.
-8. Concept lifecycle: renaming, reordering, deletion, and what happens to songs
-   in a deleted concept.
-9. Assignment permissions: whether members may assign themselves or only space
-   admins manage assignments.
-10. Availability privacy: whether all members can see everyone's availability
-    or only admins can.
-11. Rehearsal participants: whether participants are snapshotted when a session
-    is created or always derived from current song assignments.
-12. Deletion and retention: hard deletion, soft deletion, audit retention, and
-    workspace deletion behavior.
-13. Notifications: which actions should create in-app or external
-    notifications.
-14. Google access: whether any Google account is allowed or access is limited
-    by invitation or email domain.
-15. ORM and migration tooling for the NestJS backend.
-
+3. ORM and migration tooling for the NestJS backend.

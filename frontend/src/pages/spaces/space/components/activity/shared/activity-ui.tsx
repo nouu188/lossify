@@ -1,21 +1,26 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { SpectrumRail } from "@/components/shared/spectrum-rail"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
 export function ActivityMetric({
   label,
   value,
+  accent = "var(--spectrum-1)",
 }: {
   label: string
   value: number
+  /** Spectrum stop for the rail. Defaults to the indigo signal stop. */
+  accent?: string
 }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="overflow-hidden">
+      <SpectrumRail color={accent} bars={16} />
       <CardContent>
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl font-semibold">{value}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
       </CardContent>
     </Card>
   )

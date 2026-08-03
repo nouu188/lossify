@@ -10,7 +10,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <Provider store={store}>
       <ThemeProvider storageKey="Lossify.theme">
-        <TooltipProvider>{children}</TooltipProvider>
+        {/* A short delay keeps tooltips from flashing while the pointer crosses
+            a toolbar on its way somewhere else. */}
+        <TooltipProvider delay={350}>{children}</TooltipProvider>
         <Toaster />
       </ThemeProvider>
     </Provider>

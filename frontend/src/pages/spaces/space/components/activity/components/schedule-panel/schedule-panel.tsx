@@ -89,9 +89,7 @@ export function SchedulePanel({
                 {formatTimeRange(session.start, session.end)}
               </p>
             </div>
-            <Badge
-              variant={session.state === "confirmed" ? "default" : "outline"}
-            >
+            <Badge variant={session.state === "confirmed" ? "success" : "info"}>
               {session.state === "confirmed" ? "Confirmed" : "Scheduled"}
             </Badge>
           </div>

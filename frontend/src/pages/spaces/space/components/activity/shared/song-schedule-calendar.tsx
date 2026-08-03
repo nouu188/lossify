@@ -24,6 +24,7 @@ import type { RehearsalSession } from "@/domain/models"
 import { cn } from "@/lib/utils"
 import {
   ActivityCalendar,
+  songToneFor,
   toCalendarDate,
 } from "@/pages/spaces/space/components/activity/shared"
 
@@ -70,15 +71,6 @@ function sessionTimeRange(calendarEvent: SongCalendarEvent) {
   }
 
   return `${calendarEvent.start.toLocaleString("en-US", formatOptions)}–${calendarEvent.end.toLocaleString("en-US", formatOptions)}`
-}
-
-function songToneFor(spaceSongId: string) {
-  return (
-    [...spaceSongId].reduce(
-      (sum, character) => sum + character.charCodeAt(0),
-      0
-    ) % 8
-  )
 }
 
 function SongScheduleBadge({
@@ -178,9 +170,7 @@ function SessionDetailDialog({
                     </span>
                     <Badge
                       variant={
-                        participant.state === "confirmed"
-                          ? "default"
-                          : "outline"
+                        participant.state === "confirmed" ? "success" : "info"
                       }
                     >
                       {participant.state === "confirmed"

@@ -2,10 +2,14 @@ import { CalendarDays, MapPin } from "lucide-react"
 import { NavLink, Outlet, useParams } from "react-router-dom"
 
 import { useAppSelector } from "@/app/hooks"
+import { SpectrumRail } from "@/components/shared/spectrum-rail"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import { SPACE_STATUS_LABELS } from "@/domain/statuses"
+import {
+  SPACE_STATUS_LABELS,
+  SPACE_STATUS_RAIL,
+  SPACE_STATUS_VARIANTS,
+} from "@/domain/statuses"
+import { cn } from "@/lib/utils"
 
 const tabs = [
   { label: "Overview", path: "overview" },
@@ -25,10 +29,20 @@ export function SpaceLayout() {
 
   return (
     <div className="space-y-6">
-      <section>
+      <section className="motion-rise">
+        <SpectrumRail
+          color={SPACE_STATUS_RAIL[space.status]}
+          bars={40}
+          className="mb-5"
+        />
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <Badge variant="outline">{SPACE_STATUS_LABELS[space.status]}</Badge>
+            <Badge variant={SPACE_STATUS_VARIANTS[space.status]}>
+              {space.status === "ready" && (
+                <span className="live-dot size-1.5" aria-hidden="true" />
+              )}
+              {SPACE_STATUS_LABELS[space.status]}
+            </Badge>
             <h1 className="mt-3 text-2xl font-semibold tracking-normal">
               {space.name}
             </h1>
@@ -47,21 +61,31 @@ export function SpaceLayout() {
             </p>
           </div>
         </div>
+        {/* The underline grows from the center on activation, so switching
+            sections reads as the indicator moving rather than blinking. */}
         <nav
-          className="mt-6 flex gap-1 overflow-x-auto"
+          className="mt-6 flex gap-1 overflow-x-auto border-b"
           aria-label="Space sections"
         >
           {tabs.map((tab) => (
-            <Button
+            <NavLink
               key={tab.path}
-              variant="ghost"
-              render={<NavLink to={tab.path} />}
+              to={tab.path}
+              className={({ isActive }) =>
+                cn(
+                  "relative shrink-0 rounded-t-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast) outline-none",
+                  "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:origin-center after:scale-x-0 after:bg-primary after:transition-transform after:duration-(--duration-base) after:ease-(--ease-signal) after:content-['']",
+                  "focus-visible:ring-3 focus-visible:ring-ring/50",
+                  isActive
+                    ? "text-foreground after:scale-x-100"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                )
+              }
             >
               {tab.label}
-            </Button>
+            </NavLink>
           ))}
         </nav>
-        <Separator />
       </section>
       <Outlet />
     </div>

@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/table"
 import type { Assignment, Member, Section, SpaceSong } from "@/domain/models"
 import type { MusicalRole } from "@/domain/roles"
-import { SONG_STATUS_LABELS } from "@/domain/statuses"
+import { SONG_STATUS_LABELS, SONG_STATUS_VARIANTS } from "@/domain/statuses"
 import {
   selectAllAssignments,
   selectAllMembers,
@@ -364,7 +364,9 @@ function MobileFinalSongCard({
             {song?.artist ?? "Artist not set"}
           </p>
         </div>
-        <Badge variant="outline">{SONG_STATUS_LABELS[spaceSong.status]}</Badge>
+        <Badge variant={SONG_STATUS_VARIANTS[spaceSong.status]}>
+          {SONG_STATUS_LABELS[spaceSong.status]}
+        </Badge>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -622,7 +624,7 @@ function SectionRows({
               )}
             </TableCell>
             <TableCell>
-              <Badge variant="outline">
+              <Badge variant={SONG_STATUS_VARIANTS[spaceSong.status]}>
                 {SONG_STATUS_LABELS[spaceSong.status]}
               </Badge>
             </TableCell>
@@ -689,11 +691,7 @@ function RoleSummary({
   )
 
   if (roleAssignments.length === 0) {
-    return (
-      <span className="font-medium text-amber-700 dark:text-amber-300">
-        Unassigned
-      </span>
-    )
+    return <span className="font-medium text-warning-text">Unassigned</span>
   }
 
   return (

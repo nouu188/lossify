@@ -21,19 +21,31 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-spectrum-1: var(--spectrum-1);
+  --color-spectrum-2: var(--spectrum-2);
+  --color-spectrum-3: var(--spectrum-3);
+  --color-spectrum-4: var(--spectrum-4);
+  --color-spectrum-5: var(--spectrum-5);
+  --color-spectrum-6: var(--spectrum-6);
+  --color-spectrum-7: var(--spectrum-7);
+  --color-spectrum-8: var(--spectrum-8);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-text: var(--brand-text);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-success-text: var(--success-text);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-text: var(--warning-text);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-info-text: var(--info-text);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -55,6 +67,15 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Motion. `signal` is the level-meter curve used by the spectrum rail and
+     content entry; `standard` is the flat curve for hover and state changes. */
+  --ease-signal: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --duration-meter: 620ms;
 }
 
 :root {
@@ -77,21 +98,41 @@
   --border: oklch(0.865 0.018 264);
   --input: oklch(0.815 0.025 264);
   --ring: oklch(0.55 0.18 264);
-  --chart-1: oklch(0.55 0.18 264);
-  --chart-2: oklch(0.58 0.14 180);
-  --chart-3: oklch(0.64 0.16 55);
-  --chart-4: oklch(0.58 0.17 315);
-  --chart-5: oklch(0.48 0.12 225);
   --radius: 0.5rem;
-  --brand: var(--primary);
-  --brand-foreground: var(--primary-foreground);
+
+  /* One spectrum drives charts, schedule song colors, and the rail. Hues sweep
+     the wheel in equalizer order so any two stops read as neighbours rather
+     than as unrelated accents. */
+  --spectrum-1: oklch(0.55 0.18 264);
+  --spectrum-2: oklch(0.6 0.14 168);
+  --spectrum-3: oklch(0.66 0.15 80);
+  --spectrum-4: oklch(0.58 0.17 315);
+  --spectrum-5: oklch(0.55 0.14 240);
+  --spectrum-6: oklch(0.6 0.17 27);
+  --spectrum-7: oklch(0.57 0.13 145);
+  --spectrum-8: oklch(0.58 0.11 205);
+
+  --chart-1: var(--spectrum-1);
+  --chart-2: var(--spectrum-2);
+  --chart-3: var(--spectrum-3);
+  --chart-4: var(--spectrum-4);
+  --chart-5: var(--spectrum-5);
+
+  /* Mint is the brand accent and is deliberately NOT primary: primary commands,
+     brand marks the live/confirmed signal. Matches the original #00d4a4 intent. */
+  --brand: oklch(0.68 0.14 168);
+  --brand-foreground: oklch(0.21 0.04 168);
+  --brand-text: oklch(0.5 0.11 168);
   --success: oklch(0.5 0.14 155);
   --success-foreground: oklch(0.99 0.005 155);
+  --success-text: oklch(0.45 0.12 155);
   --warning: oklch(0.72 0.15 80);
   --warning-foreground: oklch(0.25 0.04 80);
   --warning-text: oklch(0.47 0.11 80);
   --info: oklch(0.52 0.15 245);
   --info-foreground: oklch(0.99 0.005 245);
+  --info-text: oklch(0.48 0.14 245);
+  --destructive-text: oklch(0.5 0.19 27);
   --sidebar: oklch(0.965 0.014 264);
   --sidebar-foreground: oklch(0.205 0.025 264);
   --sidebar-primary: oklch(0.47 0.19 264);
@@ -122,20 +163,35 @@
   --border: oklch(0.38 0.022 264);
   --input: oklch(0.31 0.024 264);
   --ring: oklch(0.74 0.14 264);
-  --brand: var(--primary);
-  --brand-foreground: var(--primary-foreground);
+
+  --spectrum-1: oklch(0.74 0.14 264);
+  --spectrum-2: oklch(0.76 0.13 168);
+  --spectrum-3: oklch(0.8 0.14 80);
+  --spectrum-4: oklch(0.75 0.14 315);
+  --spectrum-5: oklch(0.72 0.12 240);
+  --spectrum-6: oklch(0.72 0.15 27);
+  --spectrum-7: oklch(0.74 0.12 145);
+  --spectrum-8: oklch(0.73 0.1 205);
+
+  --chart-1: var(--spectrum-1);
+  --chart-2: var(--spectrum-2);
+  --chart-3: var(--spectrum-3);
+  --chart-4: var(--spectrum-4);
+  --chart-5: var(--spectrum-5);
+
+  --brand: oklch(0.78 0.13 168);
+  --brand-foreground: oklch(0.19 0.03 168);
+  --brand-text: oklch(0.82 0.12 168);
   --success: oklch(0.7 0.14 155);
   --success-foreground: oklch(0.18 0.025 155);
+  --success-text: oklch(0.78 0.13 155);
   --warning: oklch(0.78 0.15 80);
   --warning-foreground: oklch(0.22 0.035 80);
   --warning-text: oklch(0.8 0.14 80);
   --info: oklch(0.72 0.13 245);
   --info-foreground: oklch(0.18 0.025 245);
-  --chart-1: oklch(0.74 0.14 264);
-  --chart-2: oklch(0.74 0.12 180);
-  --chart-3: oklch(0.8 0.14 80);
-  --chart-4: oklch(0.74 0.14 315);
-  --chart-5: oklch(0.68 0.11 225);
+  --info-text: oklch(0.78 0.12 245);
+  --destructive-text: oklch(0.75 0.16 27);
   --sidebar: oklch(0.195 0.018 264);
   --sidebar-foreground: oklch(0.96 0.008 264);
   --sidebar-primary: oklch(0.74 0.14 264);
@@ -155,6 +211,185 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Counts, order numbers, tones, and times must not reflow while they change. */
+  th,
+  td,
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* WebKit gives date and time fields an intrinsic height and an inner margin,
+     which makes them taller than a Select or a text Input on the same row.
+     Neutralize both so every control in a form line matches. */
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    min-height: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="datetime-local"]::-webkit-date-and-time-value {
+    margin: 0;
+    min-height: 0;
+    text-align: start;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0.25rem;
+    padding: 0;
+    opacity: 0.55;
+    cursor: pointer;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator:hover,
+  input[type="time"]::-webkit-calendar-picker-indicator:hover,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
+  .dark input[type="date"]::-webkit-calendar-picker-indicator,
+  .dark input[type="time"]::-webkit-calendar-picker-indicator,
+  .dark input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Motion
+   One curve for entry (`--ease-signal`, a level meter settling) and one for
+   state changes. Nothing loops except `.live-dot`, which is reserved for a
+   space that is actively running.
+   --------------------------------------------------------------------------- */
+
+@keyframes lossify-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lossify-signal-rise {
+  from {
+    transform: scaleY(0.12);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lossify-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--brand), transparent 40%);
+  }
+  50% {
+    opacity: 0.75;
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--brand), transparent 100%);
+  }
+}
+
+/* Content entry. `--rise-index` staggers siblings without per-element classes. */
+.motion-rise {
+  animation: lossify-fade-rise var(--duration-slow) var(--ease-signal) backwards;
+  animation-delay: calc(var(--rise-index, 0) * 45ms);
+}
+
+.motion-rise-group > * {
+  animation: lossify-fade-rise var(--duration-slow) var(--ease-signal) backwards;
+}
+
+.motion-rise-group > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.motion-rise-group > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+.motion-rise-group > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+.motion-rise-group > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+.motion-rise-group > *:nth-child(5) {
+  animation-delay: 180ms;
+}
+.motion-rise-group > *:nth-child(n + 6) {
+  animation-delay: 225ms;
+}
+
+.live-dot {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--brand);
+  animation: lossify-live-pulse 2.4s var(--ease-standard) infinite;
+}
+
+/* ---------------------------------------------------------------------------
+   Spectrum rail — the signature element.
+   A segmented level meter that encodes state by color. Used on space cards, the
+   active space tab, and the active sidebar item so one motif ties the shell
+   together.
+   --------------------------------------------------------------------------- */
+
+.spectrum-rail {
+  --rail-color: var(--brand);
+  display: flex;
+  height: 3px;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.spectrum-rail > i {
+  flex: 1 1 0;
+  min-width: 0;
+  transform-origin: bottom;
+  border-radius: 1px;
+  background: var(--rail-color);
+  animation: lossify-signal-rise var(--duration-meter) var(--ease-signal)
+    backwards;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+/* Bars fade toward the tail so the rail reads as a decaying level, not a block
+   of color. Keeps a full-width accent from shouting. */
+.spectrum-rail > i:nth-child(4n + 1) {
+  opacity: 1;
+  animation-delay: 0ms;
+}
+.spectrum-rail > i:nth-child(4n + 2) {
+  opacity: 0.72;
+  animation-delay: 60ms;
+}
+.spectrum-rail > i:nth-child(4n + 3) {
+  opacity: 0.5;
+  animation-delay: 30ms;
+}
+.spectrum-rail > i:nth-child(4n + 4) {
+  opacity: 0.34;
+  animation-delay: 90ms;
+}
+
+.group\/card:hover .spectrum-rail > i,
+.spectrum-rail:hover > i {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-rise,
+  .motion-rise-group > *,
+  .spectrum-rail > i,
+  .live-dot {
+    animation: none !important;
   }
 }
 
@@ -180,7 +415,7 @@
 }
 
 .schedule-event-badge {
-  --schedule-song-color: var(--schedule-song-color-0);
+  --schedule-song-color: var(--spectrum-1);
   position: relative;
   z-index: 2;
   display: flex;
@@ -308,34 +543,49 @@
   font-size: 0.6875rem;
 }
 
+/* Song colors come from the shared spectrum so a song's calendar color, its
+   chart color, and the rail color are the same eight stops. */
 .schedule-event-badge--0 {
-  --schedule-song-color: oklch(0.64 0.14 240);
+  --schedule-song-color: var(--spectrum-1);
 }
 
 .schedule-event-badge--1 {
-  --schedule-song-color: oklch(0.68 0.13 162);
+  --schedule-song-color: var(--spectrum-2);
 }
 
 .schedule-event-badge--2 {
-  --schedule-song-color: oklch(0.64 0.16 30);
+  --schedule-song-color: var(--spectrum-3);
 }
 
 .schedule-event-badge--3 {
-  --schedule-song-color: oklch(0.67 0.13 300);
+  --schedule-song-color: var(--spectrum-4);
 }
 
 .schedule-event-badge--4 {
-  --schedule-song-color: oklch(0.68 0.14 70);
+  --schedule-song-color: var(--spectrum-5);
 }
 
 .schedule-event-badge--5 {
-  --schedule-song-color: oklch(0.61 0.11 205);
+  --schedule-song-color: var(--spectrum-6);
 }
 
 .schedule-event-badge--6 {
-  --schedule-song-color: oklch(0.59 0.13 145);
+  --schedule-song-color: var(--spectrum-7);
 }
 
 .schedule-event-badge--7 {
-  --schedule-song-color: oklch(0.58 0.15 335);
+  --schedule-song-color: var(--spectrum-8);
+}
+
+/* DESIGN.md requires reduced-motion preferences to disable non-essential
+   motion. This is the single enforcement point for the whole application. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

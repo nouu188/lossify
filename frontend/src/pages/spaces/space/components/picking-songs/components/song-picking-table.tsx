@@ -293,7 +293,7 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
           >
             <Undo2 data-icon="inline-start" />
             Unfinalize
-          </Button>          
+          </Button>
           {detailAction}
           {deleteAction}
         </div>
@@ -384,7 +384,9 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
                     {song?.artist ?? "Artist not set"}
                   </p>
                 </div>
-                <Badge variant="outline">
+                <Badge
+                  variant={pick.status === "selected" ? "success" : "info"}
+                >
                   {pick.status === "selected" ? "Finalized" : "Open"}
                 </Badge>
               </CardHeader>
@@ -490,7 +492,9 @@ export function SongPickingTable({ spaceId }: SongPickingTableProps) {
                     )}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline">
+                    <Badge
+                      variant={pick.status === "selected" ? "success" : "info"}
+                    >
                       {pick.status === "selected" ? "Finalized" : "Open"}
                     </Badge>
                   </TableCell>
