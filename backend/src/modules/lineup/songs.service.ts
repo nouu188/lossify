@@ -12,7 +12,7 @@ import {
 import type { FieldError } from '../../common/app-error';
 import { stripSongsFromRehearsals } from '../../common/data-cleanup';
 import { lockSpace } from '../../common/db-locks';
-import { asJson, parseParts } from '../../common/json-columns';
+import { asJson, parseCues, parseParts } from '../../common/json-columns';
 import { assertRoom } from '../../common/limits';
 import { SONG_INCLUDE, toSongDto } from '../../common/mappers';
 import type { SongRow } from '../../common/mappers';
@@ -29,6 +29,7 @@ import type {
   DeleteSongResultDto,
   LineupSection,
   SetCuesInput,
+  SongCue,
   SongDto,
   SongPart,
   UndoInput,
@@ -297,17 +298,36 @@ export class SongsService {
     input: SetCuesInput,
   ): Promise<SongDto> {
     const access = await this.access.space(ctx.viewer.userId, spaceId);
-    const cues = input.cues
-      .map((c) => ({ ...c, id: c.id ?? randomUUID() }))
-      .sort((a, b) => a.atSec - b.atSec);
-    const written = await this.prisma.spaceSong.updateMany({
-      where: { id: songId, spaceId },
-      data: { cues: asJson(cues) },
-    });
-    if (written.count === 0) throw notFound(because('song/not-here'));
-    const song = await this.prisma.spaceSong.findUniqueOrThrow({
-      where: { id: songId },
-      include: SONG_INCLUDE,
+    const song = await this.prisma.$transaction(async (tx) => {
+      await lockSpace(tx, spaceId);
+      const current = await tx.spaceSong.findFirst({
+        where: { id: songId, spaceId },
+        select: { cues: true },
+      });
+      if (!current) throw notFound(because('song/not-here'));
+      const before = new Map(
+        parseCues(current.cues).map((c) => [c.id, c.memberIds]),
+      );
+      const inShow = await tx.spaceMember.findMany({
+        where: { spaceId },
+        select: { memberId: true },
+      });
+      const isInShow = new Set(inShow.map((m) => m.memberId));
+      const cues: SongCue[] = input.cues
+        .map(({ id = randomUUID(), memberIds, ...cue }) => ({
+          ...cue,
+          id,
+          // Somebody may have left while a page still showed them there. The rest of the list counts all the same.
+          memberIds: (memberIds ?? before.get(id) ?? []).filter((m) =>
+            isInShow.has(m),
+          ),
+        }))
+        .sort((a, b) => a.atSec - b.atSec);
+      return tx.spaceSong.update({
+        where: { id: songId },
+        data: { cues: asJson(cues) },
+        include: SONG_INCLUDE,
+      });
     });
     this.publishUpdated(ctx, access, songId);
     return toSongDto(song);
@@ -504,17 +524,17 @@ async function bringSongBack(
   });
   const roleOf = new Map(inClub.map((m) => [m.id, m.role]));
   const stillHere = (id: string | null) => (id && roleOf.has(id) ? id : null);
+  const withoutLeft = <T extends { memberIds: string[] }>(places: T[]): T[] =>
+    places.map((place) => ({
+      ...place,
+      memberIds: place.memberIds.filter((id) => now.has(id) && !hasLeft(id)),
+    }));
   await tx.spaceSong.create({
     data: {
       ...song,
       cover: song.cover === null ? undefined : asJson(song.cover),
-      cues: asJson(song.cues),
-      parts: asJson(
-        parseParts(song.parts).map((part) => ({
-          ...part,
-          memberIds: part.memberIds.filter((id) => now.has(id) && !hasLeft(id)),
-        })),
-      ),
+      cues: asJson(withoutLeft(parseCues(song.cues))),
+      parts: asJson(withoutLeft(parseParts(song.parts))),
       proposedById: stillHere(song.proposedById),
       updatedById: stillHere(song.updatedById),
       // A form that was open all the time is out of date.

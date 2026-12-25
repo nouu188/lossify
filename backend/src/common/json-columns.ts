@@ -28,7 +28,13 @@ const partsSchema = z.array(
   }),
 );
 const cuesSchema = z.array(
-  z.object({ id: z.string(), label: z.string(), atSec: z.number() }),
+  z.object({
+    id: z.string(),
+    label: z.string(),
+    atSec: z.number(),
+    // Stored before people could be on a stretch: nobody.
+    memberIds: z.array(z.string()).default([]),
+  }),
 );
 const stringsSchema = z.array(z.string());
 const writersSchema = z.array(

@@ -1,5 +1,5 @@
 import type { MemberDto, SongPart, SpaceMemberDto } from "@/contracts/api"
-import { byName, canPlayPart, sameName } from "@/contracts/logic"
+import { byName, canPlayPart, isVoicePart, sameName } from "@/contracts/logic"
 
 type Parts = Pick<SongPart, "name" | "memberIds">[]
 type Player = Pick<SpaceMemberDto, "memberId" | "name" | "capabilities">
@@ -75,6 +75,34 @@ export function groupPeople(
       people: free.filter((p) => p.canPlay && p.alsoOn.length > 0),
     },
     { kind: "others", people: free.filter((p) => !p.canPlay) },
+  ]
+  return groups.filter((group) => group.people.length > 0)
+}
+
+/**
+ * For a stretch of the recording: those on it, then who is in the song, singers first, then the rest of the show. Nobody has
+ * to be able to play a verse.
+ */
+export function groupForStretch(
+  members: Player[],
+  songParts: Parts,
+  onStretch: string[]
+): PeopleGroup[] {
+  const sings = (person: RankedPerson) => person.alsoOn.some(isVoicePart)
+  const people = rankPeople({ members, part: "", songParts, songs: [] }).sort(
+    (a, b) => Number(sings(b)) - Number(sings(a)) || byName(a, b)
+  )
+  const isOn = (p: RankedPerson) => onStretch.includes(p.memberId)
+  const groups: PeopleGroup[] = [
+    { kind: "onPart", people: people.filter(isOn) },
+    {
+      kind: "inSong",
+      people: people.filter((p) => !isOn(p) && p.alsoOn.length > 0),
+    },
+    {
+      kind: "others",
+      people: people.filter((p) => !isOn(p) && p.alsoOn.length === 0),
+    },
   ]
   return groups.filter((group) => group.people.length > 0)
 }

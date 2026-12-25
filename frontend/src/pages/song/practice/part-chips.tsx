@@ -1,20 +1,29 @@
 import { useEffect, useRef } from "react"
 
+import type { SpaceMemberDto } from "@/contracts/api"
+import { shortNames } from "@/lib/names"
 import { cn } from "@/lib/utils"
 import type { Section } from "@/pages/song/practice/loop"
 import { useTexts } from "@/texts"
 
-/** The marked parts of the song: one tap jumps there. */
+/** So many names fit beside the part. The rest is a number, and all of them are in the panel for marking. */
+const NAMES = 2
+
+/** The marked parts of the song, and who sings them: one tap jumps there. */
 export function PartChips({
   sections,
+  members,
+  meId,
   current,
   onPick,
 }: {
   sections: Section[]
+  members: SpaceMemberDto[]
+  meId: string | null
   current: Section | undefined
   onPick: (section: Section) => void
 }) {
-  const { practice } = useTexts("show")
+  const t = useTexts("show")
   const list = useRef<HTMLUListElement>(null)
   const currentId = current?.id
   // On a phone the row is longer than the screen: keep the part being played in view, without moving the page.
@@ -30,7 +39,7 @@ export function PartChips({
   return (
     <ul
       ref={list}
-      aria-label={practice.parts}
+      aria-label={t.practice.parts}
       className="relative -mx-5 scrollbar-none flex gap-1.5 overflow-x-auto scroll-smooth px-5 @2xl:mx-0 @2xl:flex-wrap @2xl:px-0"
     >
       {sections.map((section) => (
@@ -47,9 +56,23 @@ export function PartChips({
             )}
           >
             {section.label}
+            <Names names={shortNames(t, members, section.memberIds, meId)} />
           </button>
         </li>
       ))}
     </ul>
+  )
+}
+
+function Names({ names }: { names: string[] }) {
+  if (names.length === 0) return null
+  const more = names.length > NAMES ? ` +${names.length - NAMES}` : ""
+  return (
+    <>
+      {" "}
+      <span className="font-normal">
+        {names.slice(0, NAMES).join(", ") + more}
+      </span>
+    </>
   )
 }

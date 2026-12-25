@@ -21,6 +21,7 @@ import { mergePeople } from "@/lib/merge-people"
 import { isSecondClick } from "@/lib/second-click"
 import {
   clubPlayers,
+  groupForStretch,
   groupPeople,
   rankPeople,
   type PeopleGroup,
@@ -47,6 +48,7 @@ export function PeoplePicker({
   onNewcomer,
   onRemovePart,
   oneTap = false,
+  isStretch = false,
   members,
   without,
   songs,
@@ -66,6 +68,8 @@ export function PeoplePicker({
   onRemovePart?: () => void
   /** While nobody is on the part, a tap on a name is the final choice and closes the list. */
   oneTap?: boolean
+  /** It is about a stretch of the recording, "Verse 2", which anybody in the show can take. */
+  isStretch?: boolean
   members: SpaceMemberDto[]
   /** Whose place this is about: offered neither from the show nor from the club. */
   without?: string
@@ -106,9 +110,14 @@ export function PeoplePicker({
 
   const start = () => {
     const others = members.filter((m) => m.memberId !== without)
-    const ranked = rankPeople({ members: others, part, songParts, songs })
+    const groups = isStretch
+      ? groupForStretch(others, songParts, value)
+      : groupPeople(
+          rankPeople({ members: others, part, songParts, songs }),
+          value
+        )
     setQuery("")
-    setOpened({ value, groups: groupPeople(ranked, value) })
+    setOpened({ value, groups })
     setTicks({ before: value, after: value })
     setSeveral(false)
   }
@@ -142,7 +151,17 @@ export function PeoplePicker({
       onOpenChange={(next, { reason }) => changeOpen(next, reason)}
     >
       <PopoverTrigger render={trigger}>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-2">
+      <PopoverContent
+        align="start"
+        // The video is over the stretches, and nothing may cover it: beside them, wherever there is room.
+        side={isStretch ? "inline-end" : "bottom"}
+        collisionAvoidance={
+          isStretch
+            ? { side: "flip", align: "shift", fallbackAxisSide: "end" }
+            : undefined
+        }
+        className="w-80 p-2"
+      >
         <PopoverTitle className="px-2 pt-1 font-semibold">
           {words.whoIsOn({ part })}
         </PopoverTitle>
@@ -190,15 +209,19 @@ export function PeoplePicker({
               <GroupTitle>{words.groups[group.kind]}</GroupTitle>
               <ul>
                 {group.people.map((person) => {
+                  const member = members.find(
+                    (m) => m.memberId === person.memberId
+                  )
                   const label = (
                     <PersonLabel
                       name={person.name}
                       isMe={person.memberId === meId}
-                      avatarUrl={
-                        members.find((m) => m.memberId === person.memberId)
-                          ?.avatarUrl
+                      avatarUrl={member?.avatarUrl}
+                      detail={
+                        isStretch
+                          ? partsOf(person, member)
+                          : detailOf(words, person)
                       }
-                      detail={detailOf(words, person)}
                     />
                   )
                   return (
@@ -235,20 +258,23 @@ export function PeoplePicker({
               <p className="text-muted-foreground">
                 {query ? words.noSuchName : words.onlyFromShow}
               </p>
-              <Button
-                variant="outline"
-                size="sm"
-                nativeButton={false}
-                // Closed first, so what is ticked is reported before the page changes.
-                render={
-                  <Link
-                    to={`/app/shows/${spaceId}/people`}
-                    onClick={() => changeOpen(false)}
-                  />
-                }
-              >
-                {words.addToShow}
-              </Button>
+              {/* Everybody can share out the stretches, but only admins add people. */}
+              {!isStretch && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  nativeButton={false}
+                  // Closed first, so what is ticked is reported before the page changes.
+                  render={
+                    <Link
+                      to={`/app/shows/${spaceId}/people`}
+                      onClick={() => changeOpen(false)}
+                    />
+                  }
+                >
+                  {words.addToShow}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -337,6 +363,13 @@ const detailOf = (words: Words, { alsoOn, songs }: RankedPerson): string =>
     alsoOn,
     songs,
   })
+
+/** What they do in this song, or else what they can do. */
+const partsOf = (
+  { alsoOn }: RankedPerson,
+  member: SpaceMemberDto | undefined
+): string =>
+  (alsoOn.length > 0 ? alsoOn : (member?.capabilities ?? [])).join(", ")
 
 /** One tap puts them in the show and on the part. */
 function ClubPlayers({

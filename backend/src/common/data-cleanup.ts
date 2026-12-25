@@ -5,13 +5,14 @@ import type { Tx } from '../database/prisma.service';
 import type { RehearsalReply } from '../generated/prisma/client';
 import {
   asJson,
+  parseCues,
   parseParts,
   parseStringArray,
   parseWriters,
 } from './json-columns';
 
 /**
- * Strips a person from every song part in the given shows (default: every show of their club) and
+ * Strips a person from every song part and stretch of a recording in the given shows (default: every show of their club) and
  * deletes what they said there (song takes, rehearsal replies, which times suit them, what they bring). A thing that nobody
  * brings any more keeps its row: the undo of a removal puts the person back on it. A time they suggested stays too: others may
  * have answered it.
@@ -58,15 +59,20 @@ export async function stripMemberFromSpaces(
 
   const songs = await tx.spaceSong.findMany({
     where: inTargets,
-    select: { id: true, spaceId: true, parts: true },
+    select: { id: true, spaceId: true, parts: true, cues: true },
   });
   const affected = new Set(withTakes.map((s) => s.spaceId));
   for (const song of songs) {
-    const result = stripMemberFromParts(parseParts(song.parts), memberId);
-    if (!result.changed) continue;
+    const parts = stripMemberFromParts(parseParts(song.parts), memberId);
+    const cues = stripMemberFromParts(parseCues(song.cues), memberId);
+    if (!parts.changed && !cues.changed) continue;
     await tx.spaceSong.update({
       where: { id: song.id },
-      data: { parts: asJson(result.parts), version: { increment: 1 } },
+      data: {
+        parts: asJson(parts.parts),
+        cues: asJson(cues.parts),
+        version: { increment: 1 },
+      },
     });
     affected.add(song.spaceId);
   }

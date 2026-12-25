@@ -30,7 +30,7 @@ const PER_PERSON = 100;
 
 export type TimeAndPlace = Pick<Rehearsal, 'startsAt' | 'endsAt' | 'location'>;
 
-/** Where somebody stood on a part: `index` is their place among the people on it. */
+/** Where somebody stood on a part, or on a stretch of the recording: `index` is their place among the people on it. */
 export interface PartPlace {
   songId: string;
   partId: string;
@@ -65,6 +65,8 @@ export interface UndoData {
     role: string;
     createdAt: Date;
     places: PartPlace[];
+    /** On stretches of the recordings. */
+    stretches: PartPlace[];
     takes: SongTake[];
     replies: (RehearsalReply & { rehearsal: TimeAndPlace })[];
     removedAt: Date;

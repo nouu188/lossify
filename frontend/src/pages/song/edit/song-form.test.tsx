@@ -22,8 +22,15 @@ afterEach(() => {
   window.sessionStorage.clear()
 })
 
-function setup({ askDiscard = false, canCast = true } = {}) {
-  const song = makeSong()
+function setup({
+  askDiscard = false,
+  canCast = true,
+  ...changes
+}: {
+  askDiscard?: boolean
+  canCast?: boolean
+} & Partial<SongDto> = {}) {
+  const song = makeSong(changes)
   const callbacks = {
     onDirtyChange: vi.fn(),
     onSaved: vi.fn(),
@@ -251,6 +258,21 @@ describe("SongForm", () => {
     save()
     expect(await screen.findByText("Enter a part name")).toBeInTheDocument()
   })
+})
+
+it("says that the marked parts go with the recording, before it is saved", () => {
+  const recordingUrl = "https://youtu.be/dQw4w9WgXcQ"
+  const warning = /the marked parts of this song are deleted/
+  setup({
+    recordingUrl,
+    cues: [{ id: "a", label: "Verse", atSec: 15, memberIds: [AN] }],
+  })
+  const link = screen.getByPlaceholderText(/^YouTube, Spotify/)
+  expect(screen.queryByText(warning)).toBeNull()
+  fireEvent.change(link, { target: { value: "https://youtu.be/9bZkp7q19f0" } })
+  expect(screen.getByText(warning)).toBeInTheDocument()
+  fireEvent.change(link, { target: { value: recordingUrl } })
+  expect(screen.queryByText(warning)).toBeNull()
 })
 
 it("has its labels and errors in Vietnamese, and reads the tempo out in full", async () => {

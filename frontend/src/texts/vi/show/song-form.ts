@@ -7,6 +7,7 @@ export const songForm: ShowTexts["songForm"] = {
   artist: "Nghệ sĩ",
   recording: "Bản thu để tập theo",
   recordingLike: "Link YouTube, Spotify hoặc SoundCloud",
+  losesParts: "Đổi bản thu thì các đoạn đã chia trong bài này sẽ bị xóa.",
   ourKey: "Tông khi diễn",
   keyChange: "Tông sau khi chuyển",
   recordingKey: "Tông của bản thu",

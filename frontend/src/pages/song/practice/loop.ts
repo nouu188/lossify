@@ -9,6 +9,8 @@ export interface Section {
   label: string
   start: number
   end: number
+  /** Who sings or plays here. */
+  memberIds: string[]
 }
 
 /** `end` is null while someone has chosen where to start but not yet where to stop. */
@@ -25,6 +27,7 @@ export function sectionsOf(cues: SongCue[], duration: number): Section[] {
     label: cue.label,
     start: cue.atSec,
     end: cues[i + 1]?.atSec ?? Math.max(duration, cue.atSec + MIN_LOOP_SEC),
+    memberIds: cue.memberIds,
   }))
 }
 

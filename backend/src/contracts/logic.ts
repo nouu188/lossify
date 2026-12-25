@@ -259,7 +259,11 @@ export function pruneLineup(lineup: LineupSection[], existingSongIds: Set<string
 /* Parts and called people                                                    */
 /* ------------------------------------------------------------------------- */
 
-export function stripMemberFromParts(parts: SongPart[], memberId: string): { parts: SongPart[]; changed: boolean } {
+/** Takes somebody off the parts of a song, or off the stretches of its recording. */
+export function stripMemberFromParts<T extends Pick<SongPart, "memberIds">>(
+  parts: T[],
+  memberId: string,
+): { parts: T[]; changed: boolean } {
   let changed = false
   const next = parts.map((p) => {
     if (!p.memberIds.includes(memberId)) return p

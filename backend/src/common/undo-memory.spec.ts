@@ -7,6 +7,7 @@ const lost: UndoData['removed-person'] = {
   role: 'member',
   createdAt: new Date(0),
   places: [],
+  stretches: [],
   takes: [],
   replies: [],
   removedAt: new Date(0),

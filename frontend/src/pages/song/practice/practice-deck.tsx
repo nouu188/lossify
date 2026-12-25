@@ -30,7 +30,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { SongDto } from "@/contracts/api"
+import type { SongDto, SpaceMemberDto } from "@/contracts/api"
 import { parseRecording } from "@/contracts/links"
 import { useDockCovers } from "@/features/pictures/dock-context"
 import { formatLength } from "@/lib/duration"
@@ -82,6 +82,8 @@ export interface RecordingControl {
 export function PracticeDeck({
   ref,
   song,
+  members,
+  meId,
   heading,
   onAddRecording,
   onPlay,
@@ -90,6 +92,9 @@ export function PracticeDeck({
 }: {
   ref?: Ref<RecordingControl>
   song: SongDto
+  /** The people of the show: they share out the marked parts. */
+  members: SpaceMemberDto[]
+  meId: string | null
   heading: ReactNode
   onAddRecording?: () => void
   /** The recording begins to play: whatever else sounds has to stop. */
@@ -120,6 +125,8 @@ export function PracticeDeck({
   const current = media ? sectionAt(sections, transport.time) : undefined
   const canPractise = isYouTube && !problem
   const loading = isYouTube && opened && !media
+  // Who sings what is settled without playing it. A new part needs the spot that is being played.
+  const canMark = media !== null || sections.length > 0
 
   const open = (at = startAt) => {
     onPlay?.()
@@ -310,6 +317,8 @@ export function PracticeDeck({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-5 @4xl:px-10 @4xl:py-6">
           <PartChips
             sections={sections}
+            members={members}
+            meId={meId}
             current={current}
             onPick={(section) => jump(section.start)}
           />
@@ -393,13 +402,18 @@ export function PracticeDeck({
               onClear={() => setLoop(null)}
             />
           )}
-          {marking && media ? (
-            <MarkParts song={song} now={transport.now} />
+          {marking && canMark ? (
+            <MarkParts
+              song={song}
+              members={members}
+              meId={meId}
+              now={media ? transport.now : null}
+            />
           ) : (
             sections.length === 0 &&
             media && <p className="text-center text-sm">{practice.markWhy}</p>
           )}
-          {media && (
+          {canMark && (
             <div className="flex flex-wrap justify-center gap-x-2">
               <Button
                 variant="ink-ghost"
@@ -411,15 +425,17 @@ export function PracticeDeck({
                 <Flag data-icon="inline-start" aria-hidden="true" />
                 {marking ? practice.marked : practice.mark}
               </Button>
-              <TapButton
-                variant="ink-ghost"
-                size="sm"
-                onTempo={(tempo) => {
-                  setTapped(true)
-                  onTap(tempo)
-                }}
-                className="h-auto min-h-8 max-w-full whitespace-normal"
-              />
+              {media && (
+                <TapButton
+                  variant="ink-ghost"
+                  size="sm"
+                  onTempo={(tempo) => {
+                    setTapped(true)
+                    onTap(tempo)
+                  }}
+                  className="h-auto min-h-8 max-w-full whitespace-normal"
+                />
+              )}
             </div>
           )}
           {tapped && (

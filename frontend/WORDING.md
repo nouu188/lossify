@@ -392,6 +392,7 @@ One thing has one word, on every page, button, message, history line, server err
 | Metronome; Slower, Faster, Speed | Máy đếm nhịp; Chậm hơn, Nhanh hơn, Tốc độ | |
 | Repeat, To here, Stop repeating | Lặp lại, Hết đoạn, Dừng lặp | “Đến đây” alone is “come here”. The button is 84 px wide on a phone |
 | Parts of the song | Các đoạn: Intro, Verse, Pre-chorus, Điệp khúc, Bridge, Solo, Outro | Chord sites mix them in the same way |
+| Mark parts and people; Add people | Chia đoạn và chọn người; Thêm người | Who sings a stretch stands behind its name without a dash: **Verse** An (bạn), Ngân. Short names there, whole ones where two people of the show share them |
 | Vocals, Backing vocals (were: Vocal, Backing vocal), Rap, Acoustic guitar, Electric guitar, Bass, Keyboard, Drums, Cajon, Violin | Hát chính, Hát bè, Rap, Guitar acoustic, Guitar điện, Bass, Keyboard, Trống, Cajon, Violin | Set when a club starts, in its language. Never translate names a club has stored; only the button in Club settings does (B 1). It also knows the singular that clubs started earlier still have, and Undo gives exactly that back |
 | in a row | liền: “hát liền 4 bài” | |
 

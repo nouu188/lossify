@@ -7,6 +7,7 @@ import {
   givenName,
   memberName,
   nameApart,
+  shortNames,
 } from "@/lib/names"
 import { vi } from "@/test/languages"
 import { en } from "@/test/setup-texts"
@@ -114,4 +115,24 @@ it("names the admins of a show whom the reader can ask", () => {
   expect(adminsBut("Minh An", people)).toEqual(["Tam Lê", "Chu Lê Đức Anh"])
   expect(adminsBut("Tam Lê", people)).toEqual(["Chu Lê Đức Anh"])
   expect(adminsBut(null, [])).toEqual([])
+})
+
+describe("shortNames", () => {
+  const people = [
+    { memberId: "1", name: "Lê Minh An" },
+    { memberId: "2", name: "Trần Kim Ngân" },
+    { memberId: "3", name: "Phạm Thảo Ngân" },
+  ]
+  it("are what friends say, and whole where two people share that", () => {
+    expect(shortNames(vi.core, people, ["1", "2"], "1")).toEqual([
+      "An (bạn)",
+      "Trần Kim Ngân",
+    ])
+  })
+
+  it("say so for somebody who is not in the show any more", () => {
+    expect(shortNames(en.core, people, ["9"], null)).toEqual([
+      en.core.shared.someoneWhoLeft,
+    ])
+  })
 })

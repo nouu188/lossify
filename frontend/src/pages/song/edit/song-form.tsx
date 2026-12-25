@@ -274,6 +274,9 @@ export function SongForm({
           type="url"
           placeholder={words.recordingLike}
         />
+        {song.cues.length > 0 && (
+          <LostParts form={form} recordingUrl={song.recordingUrl} />
+        )}
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
           <TextField
             form={form}
@@ -449,6 +452,23 @@ function TextField({
       />
       <FieldError id={`${id}-error`} message={message} />
     </div>
+  )
+}
+
+/** The marked parts are times in this one recording. Said before it is saved: nothing brings them back. */
+function LostParts({
+  form: { control },
+  recordingUrl,
+}: {
+  form: UseFormReturn<UpdateSongInput>
+  recordingUrl: string | null
+}) {
+  const words = useTexts("show").songForm
+  const typed = useWatch({ control, name: "recordingUrl" })
+  return (
+    <p role="status" className="-mt-3 text-sm text-pretty empty:hidden">
+      {(typed || null) !== recordingUrl && words.losesParts}
+    </p>
   )
 }
 

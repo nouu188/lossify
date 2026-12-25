@@ -586,6 +586,8 @@ export interface SongCue {
   id: string
   label: string
   atSec: number
+  /** Who sings or plays from here to the next one. People of the show. It puts nobody on a part of the song. */
+  memberIds: string[]
 }
 
 /** One person's own word on a song: a like while it is an idea, readiness and a comfortable key once they are on it. */
@@ -670,13 +672,15 @@ export const createSongSchema = z.object({
 })
 export type CreateSongInput = z.infer<typeof createSongSchema>
 
+const peopleOfPart = z
+  .array(idSchema)
+  .max(LIMITS.membersPerPart, { error: why("person/max", { max: LIMITS.membersPerPart }) })
+  .refine((ids) => new Set(ids).size === ids.length, { error: why("person/twice") })
+
 export const songPartInputSchema = z.object({
   id: idSchema.optional(),
   name: partName,
-  memberIds: z
-    .array(idSchema)
-    .max(LIMITS.membersPerPart, { error: why("person/max", { max: LIMITS.membersPerPart }) })
-    .refine((ids) => new Set(ids).size === ids.length, { error: why("person/twice") }),
+  memberIds: peopleOfPart,
 })
 export type SongPartInput = z.infer<typeof songPartInputSchema>
 
@@ -711,7 +715,7 @@ export const updateMySongSchema = z
   .refine((v) => Object.values(v).some((x) => x !== undefined), { error: "Nothing to update" })
 export type UpdateMySongInput = z.infer<typeof updateMySongSchema>
 
-/** PUT /spaces/:id/songs/:songId/cues — anyone in the show may mark the song up. */
+/** PUT /spaces/:id/songs/:songId/cues — anyone in the show may mark the song up, and say who sings what there. */
 export const setCuesSchema = z.object({
   cues: z
     .array(
@@ -719,6 +723,8 @@ export const setCuesSchema = z.object({
         id: idSchema.optional(),
         label: requiredLine(LIMITS.cueLabelMax, "marker-name"),
         atSec: z.number().min(0).max(LIMITS.songMaxSeconds),
+        /** Whoever is not in the show is left out. Omitted = as it is, for pages that were open before this existed. */
+        memberIds: peopleOfPart.optional(),
       }),
     )
     .max(LIMITS.cuesPerSong, { error: why("marker/max", { max: LIMITS.cuesPerSong }) }),

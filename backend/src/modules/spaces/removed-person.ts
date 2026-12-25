@@ -1,7 +1,7 @@
 import { recordEvent } from '../../common/club-history';
 import { putReplyBack } from '../../common/data-cleanup';
 import { saveGear, whoCanComeBack } from '../../common/gear-store';
-import { asJson, parseParts } from '../../common/json-columns';
+import { asJson, parseCues, parseParts } from '../../common/json-columns';
 import type { Viewer } from '../../common/request-context';
 import { isMoved } from '../../common/undo-memory';
 import type { PartPlace, UndoData } from '../../common/undo-memory';
@@ -25,7 +25,7 @@ export async function whatIsLost(
 ): Promise<RemovedPerson> {
   const songs = await tx.spaceSong.findMany({
     where: { spaceId },
-    select: { id: true, parts: true },
+    select: { id: true, parts: true, cues: true },
   });
   return {
     role,
@@ -33,6 +33,10 @@ export async function whatIsLost(
     createdAt,
     places: placesOf(
       songs.map((s) => ({ id: s.id, parts: parseParts(s.parts) })),
+      memberId,
+    ),
+    stretches: placesOf(
+      songs.map((s) => ({ id: s.id, parts: parseCues(s.cues) })),
       memberId,
     ),
     takes: await tx.songTake.findMany({
@@ -121,25 +125,34 @@ async function bringBackPlaces(
 ): Promise<{ changed: boolean; skipped: number }> {
   const songs = await tx.spaceSong.findMany({
     where: { spaceId },
-    select: { id: true, parts: true },
+    select: { id: true, parts: true, cues: true },
   });
   const songById = new Map(songs.map((s) => [s.id, s]));
   let changed = false;
   let skipped = 0;
-  for (const songId of new Set(lost.places.map((p) => p.songId))) {
+  const all = [...lost.places, ...lost.stretches];
+  for (const songId of new Set(all.map((p) => p.songId))) {
     const song = songById.get(songId);
+    const ofSong = (p: PartPlace) => p.songId === songId;
+    const places = lost.places.filter(ofSong);
     if (!song) {
-      skipped++;
+      if (places.length > 0) skipped++;
       continue;
     }
-    const places = lost.places.filter((p) => p.songId === songId);
-    const result = putBack(parseParts(song.parts), places, memberId, max);
-    if (result.missed) skipped++;
-    if (!result.changed) continue;
+    const parts = putBack(parseParts(song.parts), places, memberId, max);
+    const stretches = lost.stretches.filter(ofSong);
+    const cues = putBack(parseCues(song.cues), stretches, memberId, max);
+    // A stretch can be gone with its recording. That is no place in the song which they have lost.
+    if (parts.missed) skipped++;
+    if (!parts.changed && !cues.changed) continue;
     changed = true;
     await tx.spaceSong.update({
       where: { id: songId },
-      data: { parts: asJson(result.parts), version: { increment: 1 } },
+      data: {
+        parts: asJson(parts.parts),
+        cues: asJson(cues.parts),
+        version: { increment: 1 },
+      },
     });
   }
   return { changed, skipped };
@@ -238,9 +251,12 @@ async function bringBackGear(
   return skipped;
 }
 
-/** Every part this person is on, and where they stand among the people on it. */
+/** What somebody can stand on: a part of a song, or a stretch of its recording. */
+type Spot = Pick<SongPart, 'id' | 'memberIds'>;
+
+/** Every part, or stretch of a recording, that this person is on, and where they stand among the people on it. */
 export function placesOf(
-  songs: { id: string; parts: SongPart[] }[],
+  songs: { id: string; parts: Spot[] }[],
   memberId: string,
 ): PartPlace[] {
   return songs.flatMap((song) =>
@@ -255,12 +271,12 @@ export function placesOf(
  * Puts the person back on the parts of one song that still exist, at their old position. Whoever took over stays.
  * `max`: how many people a part can have with them. `missed`: a part is gone, or full by now.
  */
-export function putBack(
-  parts: SongPart[],
+export function putBack<T extends Spot>(
+  parts: T[],
   places: PartPlace[],
   memberId: string,
   max: number = LIMITS.membersPerPart,
-): { parts: SongPart[]; changed: boolean; missed: boolean } {
+): { parts: T[]; changed: boolean; missed: boolean } {
   const placeOf = new Map(places.map((place) => [place.partId, place]));
   let changed = false;
   let found = 0;

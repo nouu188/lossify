@@ -10,9 +10,9 @@ import {
 } from "@/pages/song/practice/loop"
 
 const cues = [
-  { id: "1", label: "Intro", atSec: 0 },
-  { id: "2", label: "Verse", atSec: 15 },
-  { id: "3", label: "Chorus", atSec: 45 },
+  { id: "1", label: "Intro", atSec: 0, memberIds: [] },
+  { id: "2", label: "Verse", atSec: 15, memberIds: [] },
+  { id: "3", label: "Chorus", atSec: 45, memberIds: [] },
 ]
 const sections = sectionsOf(cues, 80)
 

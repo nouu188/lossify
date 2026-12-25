@@ -59,9 +59,9 @@ export const practice = {
 
   parts: "Parts of the song",
   markWhy:
-    "Mark the verse and chorus once, then everyone can jump to them and repeat them.",
-  mark: "Mark parts of the song",
-  marked: "Done marking",
+    "Mark the verse and chorus once, then everyone can jump to them, repeat them and see who sings what.",
+  mark: "Mark parts and people",
+  marked: "Done",
   /** `strong` sets the question in bold. */
   markHere: ({ strong }: { strong: Wrap }): ReactNode =>
     say`${strong("Which part starts here?")} Everyone in the show can see the parts you mark.`,
@@ -77,6 +77,18 @@ export const practice = {
   ],
   otherName: "Another name",
   addPart: "Mark",
+  /** Instead of the names to choose from, while nothing plays. */
+  playToMark: "Play the song to mark more parts.",
+  /** The button beside a marked part that opens the list of people. */
+  peopleOf: ({
+    part,
+    time,
+    isEmpty,
+  }: {
+    part: string
+    time: string
+    isEmpty: boolean
+  }) => `${isEmpty ? "Add people to" : "Change who is on"} ${part} at ${time}`,
   removePart: ({ part, time }: { part: string; time: string }) =>
     `Remove ${part} at ${time}`,
   removedPart: ({ part }: { part: string }) => `Removed “${part}”`,

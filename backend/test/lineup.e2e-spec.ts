@@ -633,7 +633,7 @@ describe('lineup (e2e)', () => {
         }),
       );
       await http(app, mem).put(`${url}/cues`, {
-        cues: [{ label: 'Chorus', atSec: 42 }],
+        cues: [{ label: 'Chorus', atSec: 42, memberIds: [outsider.id] }],
       });
       await http(app, out).patch(`${url}/me`, { readiness: 'ready' });
       await http(app, mgr).patch(`${url}/me`, { liked: true, tone: 'Em' });
@@ -652,7 +652,7 @@ describe('lineup (e2e)', () => {
         tempo: 58,
         meter: '12/8',
         cover: { ink: 'plum', motif: 'lotus' },
-        cues: [{ label: 'Chorus' }],
+        cues: [{ label: 'Chorus', memberIds: [outsider.id] }],
         parts: [{ memberIds: [outsider.id, manager.id] }, { memberIds: [] }],
       });
       expect(before.takes).toHaveLength(2);
@@ -693,6 +693,7 @@ describe('lineup (e2e)', () => {
         { name: 'Vocals', memberIds: [manager.id] },
         { name: 'Bass', memberIds: [] },
       ]);
+      expect(restored.body.cues).toMatchObject([{ memberIds: [] }]);
       expect(restored.body.takes).toEqual([
         { memberId: manager.id, liked: true, readiness: null, tone: 'Em' },
       ]);
@@ -1205,6 +1206,60 @@ describe('lineup (e2e)', () => {
       expect(
         (await http(app, out).put(`${url}/cues`, { cues: [] })).status,
       ).toBe(404);
+    });
+
+    it('people on a marked section: only from the show, kept by pages that do not know them, gone and back with the person', async () => {
+      const show = await newShow();
+      const song = (await propose(mem, show.id, 'Shared out')).body.song;
+      const url = songUrl(show.id, song.id);
+      const cuesOf = (body: unknown) =>
+        (body as SongDto).cues.map((cue) => [cue.label, cue.memberIds]);
+      const put = (cues: object[]) =>
+        http(app, mem).put(`${url}/cues`, { cues });
+      const set = await put([
+        { label: 'Verse', atSec: 10, memberIds: [member.id] },
+        {
+          label: 'Chorus',
+          atSec: 40,
+          // Not in the show.
+          memberIds: [manager.id, outsider.id, member.id],
+        },
+        { label: 'Outro', atSec: 90 },
+      ]);
+      expect(set.status).toBe(200);
+      const shared = [
+        ['Verse', [member.id]],
+        ['Chorus', [manager.id, member.id]],
+        ['Outro', []],
+      ];
+      expect(cuesOf(set.body)).toEqual(shared);
+      const { cues } = set.body as SongDto;
+      const old = await put(
+        cues.map(({ id, label, atSec }) => ({ id, label, atSec })),
+      );
+      expect(cuesOf(old.body)).toEqual(shared);
+      const twice = { ...cues[0], memberIds: [member.id, member.id] };
+      expect((await put([twice])).status).toBe(422);
+
+      const place = `/api/spaces/${show.id}/members/${member.id}`;
+      const read = async () =>
+        (
+          (await http(app, mgr).get(`/api/spaces/${show.id}/songs`))
+            .body as SongDto[]
+        )[0];
+      const removed = await http(app, mgr).delete(place);
+      expect(removed.status).toBe(200);
+      expect(cuesOf(await read())).toEqual([
+        ['Verse', []],
+        ['Chorus', [manager.id]],
+        ['Outro', []],
+      ]);
+      const { undoId } = removed.body as { undoId: string };
+      const back = await http(app, mgr).post(`${place}/restore`, { undoId });
+      expect(back.body).toMatchObject({ skippedSongs: 0 });
+      expect(cuesOf(await read())).toEqual(shared);
+      // It is a note about the recording: nobody is on a part of the song because of it.
+      expect((await read()).parts).toEqual(song.parts);
     });
 
     it('the proposer edits and removes their own idea, but not its cast and not once it is in the lineup', async () => {

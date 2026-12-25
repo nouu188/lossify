@@ -102,6 +102,28 @@ export function memberName(
   return member?.name ?? t.shared.someoneWhoLeft
 }
 
+/**
+ * For a narrow place: what friends call the people of a show, "An, Ngân". Where two of them share that, the whole names. The
+ * reader is marked.
+ */
+export function shortNames(
+  t: Texts,
+  members: readonly { memberId: string; name: string }[],
+  ids: readonly string[],
+  meId: string | null
+): string[] {
+  return ids.map((id) => {
+    const name = memberName(t, members, id)
+    const short = givenName(name)
+    const isClear =
+      members.some((m) => m.memberId === id) &&
+      !members.some(
+        (m) => m.memberId !== id && sameName(givenName(m.name), short)
+      )
+    return `${isClear ? short : name}${id === meId ? ` ${t.common.you}` : ""}`
+  })
+}
+
 /** Whom a member can ask in a show: its admins, without the reader. */
 export const adminsBut = (
   meId: string | null,

@@ -213,6 +213,7 @@ describe('Access (e2e)', () => {
         role: 'member',
         createdAt: new Date(),
         places: [],
+        stretches: [],
         takes: [],
         replies: [],
         removedAt: new Date(),

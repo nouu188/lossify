@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { MemberDto } from "@/contracts/api"
 import {
   clubPlayers,
+  groupForStretch,
   groupPeople,
   rankPeople,
   suggestPeople,
@@ -89,6 +90,23 @@ describe("groupPeople", () => {
       ["canPlay", ["an", "lan"]],
       ["inSong", ["hathu"]],
       ["others", ["minh", "zed"]],
+    ])
+  })
+})
+
+describe("groupForStretch", () => {
+  it("offers the singers of the song first, then its players, then the rest of the show", () => {
+    const songParts = [
+      part("Bass", "an"),
+      part("Backing vocals", "minh", "lan"),
+    ]
+    const groups = groupForStretch(members, songParts, ["lan"])
+    expect(
+      groups.map((g) => [g.kind, g.people.map((p) => p.memberId)])
+    ).toEqual([
+      ["onPart", ["lan"]],
+      ["inSong", ["minh", "an"]],
+      ["others", ["dung", "hathu", "zed"]],
     ])
   })
 })

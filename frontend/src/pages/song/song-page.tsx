@@ -199,6 +199,8 @@ function Song({
       <PracticeDeck
         ref={recording}
         song={song}
+        members={members}
+        meId={meId}
         onAddRecording={canEdit ? edit : undefined}
         onPlay={() => metronome.current?.stop()}
         onTap={takeTap}

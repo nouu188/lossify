@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Provider } from "react-redux"
+import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { store } from "@/app/store"
 import { PracticeDeck } from "@/pages/song/practice/practice-deck"
-import { makeSong } from "@/pages/song/song.fixture"
+import { AN, makeSong, MEMBERS, NGOC } from "@/pages/song/song.fixture"
 import { inVietnamese } from "@/test/languages"
 
 /** What YouTube's player tells the page, sent by the test. */
@@ -73,15 +74,19 @@ afterEach(() => {
 })
 
 const song = makeSong({ recordingUrl: "https://youtu.be/dQw4w9WgXcQ" })
-const show = () =>
+const show = (shown = song) =>
   render(
     <Provider store={store}>
-      <PracticeDeck
-        song={song}
-        heading={<h1>{song.title}</h1>}
-        onTap={() => {}}
-        tapResult={null}
-      />
+      <MemoryRouter>
+        <PracticeDeck
+          song={shown}
+          members={MEMBERS}
+          meId={AN}
+          heading={<h1>{song.title}</h1>}
+          onTap={() => {}}
+          tapResult={null}
+        />
+      </MemoryRouter>
     </Provider>
   )
 const start = () =>
@@ -91,6 +96,28 @@ const report = (state: number) =>
   act(() => events.onStateChange({ data: state }))
 
 describe("PracticeDeck", () => {
+  it("says who sings a part where one jumps to it, and lets people be chosen before it plays", () => {
+    const cue = { label: "Verse", atSec: 15 }
+    show({
+      ...song,
+      cues: [
+        { ...cue, id: "a", memberIds: [NGOC] },
+        { ...cue, id: "b", label: "Chorus", memberIds: [AN, NGOC, "gone"] },
+        { ...cue, id: "c", label: "Outro", memberIds: [] },
+      ],
+    })
+    expect(screen.getByRole("button", { name: "Verse Ngọc" })).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Chorus An (you), Ngọc +1" })
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark parts and people" })
+    )
+    expect(
+      screen.getByRole("button", { name: "Add people to Outro at 0:15" })
+    ).toBeVisible()
+  })
+
   it("says that it is loading until the player is ready", async () => {
     show()
     await start()

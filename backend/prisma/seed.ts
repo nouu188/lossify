@@ -29,6 +29,7 @@ import {
   calledMemberIds,
   gearKey,
   lineupNumbers,
+  isVoicePart,
   songDedupeKey,
   todayYmd,
   zonedParts,
@@ -513,12 +514,26 @@ const SHOW_TEMPOS: Record<string, { tempo: number; meter?: Meter }> = {
   'Đi Để Trở Về': { tempo: 126, meter: '4/4' },
   'Thanh Xuân': { tempo: 96 },
 };
-const cuesOf = (title: string): SongCue[] =>
-  (RECORDINGS[title]?.cues ?? []).map(([label, atSec]) => ({
+/** The singers take turns on the verses and sing the rest together. Nobody sings the intro, a solo and the outro. */
+const cuesOf = (title: string, parts: SongPart[]): SongCue[] => {
+  const singers = [
+    ...new Set(
+      parts.filter((p) => isVoicePart(p.name)).flatMap((p) => p.memberIds),
+    ),
+  ];
+  const singersOf = (label: string) => {
+    if ([cue.intro, cue.solo, cue.outro].includes(label)) return [];
+    if (!label.startsWith(cue.verse)) return singers;
+    const turn = label.endsWith('2') ? 1 : 0;
+    return singers.length > 0 ? [singers[turn % singers.length]] : [];
+  };
+  return (RECORDINGS[title]?.cues ?? []).map(([label, atSec]) => ({
     id: randomUUID(),
     label,
     atSec,
+    memberIds: singersOf(label),
   }));
+};
 
 /** Lineup songs of shows 2 and 3 get three generated parts each (people chosen by capability, PRNG). */
 const GENERIC_PARTS: Part[] = [
@@ -918,7 +933,9 @@ async function seedShow(
         recordingUrl: song.spec.recording ?? null,
         durationSec: RECORDINGS[song.spec.title]?.sec ?? null,
         recordingTone: RECORDINGS[song.spec.title]?.tone ?? null,
-        cues: json(song.spec.recording ? cuesOf(song.spec.title) : []),
+        cues: json(
+          song.spec.recording ? cuesOf(song.spec.title, song.parts) : [],
+        ),
         chartUrl: song.spec.chart
           ? `https://docs.google.com/document/d/${song.id.replace(/-/g, '').slice(0, 33)}`
           : null,

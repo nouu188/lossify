@@ -338,7 +338,8 @@ model SpaceSong {
   /// Where to listen: any link; YouTube, SoundCloud and Spotify play inside the app (contracts/links.ts).
   recordingUrl  String?
   durationSec   Int?
-  /// Json SongCue[] = [{ id, label, atSec }], ascending. Belongs to recordingUrl; cleared when that changes.
+  /// Json SongCue[] = [{ id, label, atSec, memberIds[] }], ascending. Belongs to recordingUrl; cleared when that changes.
+  /// Older rows have no memberIds: nobody.
   cues          Json       @default("[]")
   /// Key of the recording, next to `tone` (the show key).
   recordingTone String?

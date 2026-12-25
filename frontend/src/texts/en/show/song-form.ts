@@ -9,6 +9,9 @@ export const songForm = {
   artist: "Artist",
   recording: "Recording to practise with",
   recordingLike: "YouTube, Spotify or SoundCloud link",
+  /** Under the link, once it is another one. */
+  losesParts:
+    "With another recording, the marked parts of this song are deleted.",
   ourKey: "Our key",
   keyChange: "Changes to",
   recordingKey: "Key of the recording",

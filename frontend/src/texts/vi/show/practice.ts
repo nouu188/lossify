@@ -56,9 +56,9 @@ export const practice: ShowTexts["practice"] = {
 
   parts: "Các đoạn",
   markWhy:
-    "Chia đoạn một lần là ai cũng tua thẳng đến Verse hay Điệp khúc và lặp lại được.",
-  mark: "Chia đoạn",
-  marked: "Chia xong",
+    "Chia đoạn một lần là ai cũng tua thẳng đến Verse hay Điệp khúc, lặp lại được và biết đoạn nào của ai.",
+  mark: "Chia đoạn và chọn người",
+  marked: "Xong",
   markHere: ({ strong }) =>
     say`${strong("Đoạn nào bắt đầu ở đây?")} Mọi người trong chương trình đều thấy các đoạn bạn chia.`,
   partNames: [
@@ -72,6 +72,9 @@ export const practice: ShowTexts["practice"] = {
   ],
   otherName: "Tên khác",
   addPart: "Thêm",
+  playToMark: "Phát bài để chia thêm đoạn.",
+  peopleOf: ({ part, time, isEmpty }) =>
+    `${isEmpty ? "Thêm" : "Đổi"} người nhận ${part} ở ${time}`,
   removePart: ({ part, time }) => `Bỏ ${part} ở ${time}`,
   removedPart: ({ part }) => `Đã bỏ đoạn “${part}”`,
   partsNotSaved: "Chưa lưu được các đoạn.",
