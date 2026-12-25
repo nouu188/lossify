@@ -1,169 +1,64 @@
-# Lossify Backend Architecture
+# Backend architecture
 
-Status: accepted starting structure
+Controller → service → pure logic (`src/contracts/logic.ts`) → Prisma. No repositories, no ports.
 
-Lossify is a feature-first NestJS modular monolith. It runs as one application,
-uses one PostgreSQL database, and keeps business capabilities behind explicit
-Nest module boundaries.
+## Modules
 
-This is deliberately a lightweight architecture. It does not introduce CQRS,
-event sourcing, microservices, generic CRUD layers, or separate domain and
-persistence objects where the business logic does not justify them.
+| Module | Folder | Role |
+|---|---|---|
+| system | `modules/system` | `GET /api/health`: can the database be written? |
+| identity | `modules/identity` | Google and developer sign-in, sessions, sign out here or everywhere, the language somebody chose (`PATCH /api/me`), daily clean-up of old sessions, clubs and accounts nobody uses, requests to join, old club history, and the notes on answers 30 days after the rehearsal, `GET /api/me` |
+| realtime | `modules/realtime` | One SSE stream per tab (`GET /api/events?workspaceId=`), in-memory hub. At most 10 streams per person; a stream ends with its session |
+| workspaces | `modules/workspaces` | Starting and deleting a club, its settings, invite link and members, a person's answer to an invitation by email, the link for public posts and the requests to join that come with it, and its history for club admins |
+| spaces | `modules/spaces` | Shows and show people |
+| lineup | `modules/lineup` | Songs, sections, the setlist (`Space.lineup`), parts, likes, readiness, own keys, markers in a recording |
+| scheduling | `modules/scheduling` | Rehearsals and replies, free time, Home, private calendar feed (`GET /api/calendar/:token.ics`) |
+| music | `modules/music` | Song search (club songs and the iTunes catalogue) and title lookup for YouTube, SoundCloud and Spotify links |
+| pictures | `modules/pictures` | Pictures of a show in Google Drive: albums made from pasted links, with an undo that takes back one change and nothing else (`take-back.ts`). With a key it lists a shared folder through Google's official interface, with the outside client of `music` |
+| gear | `modules/gear` | What has to be brought to a show and who brings it. The list is made from the setlist at every read (`common/gear-list.ts`), which Home, the overview and the calendar feed use too; writing is in `common/gear-store.ts` |
+| insights | `modules/insights` | Overview and charts for admins. Counts only the shows and people that `AccessService.insights` lets the caller see. Reads only |
+| ai | `modules/ai` | Lossify AI: streaming chat, lookups, suggestions a person applies. See its own `README.md` |
 
-## Module map
+`music`, `pictures` and `ai` are the only modules that call other servers. `music` calls four fixed public addresses without a key, with a 3 s timeout, and never sends anything about a person. `pictures` calls one fixed address of Google (`drive-api.ts`) and only with `GOOGLE_DRIVE_API_KEY`; it asks about the folder of an album that is in the database, never about an id from a request. It waits 5 s for a whole folder, leaves Google alone for a minute after silence, an answer that broke off, 429 or 5xx, and keeps no answer: people who ask at the same moment share one. Whatever goes wrong there is no error for the page but `{ show: "google" }`, Google's own view. `ai` does nothing without `ANTHROPIC_API_KEY`. The app works without any of them.
 
-```text
-src/
-├── main.ts
-├── app.module.ts
-└── modules/
-    ├── system/       application status and operational endpoints
-    ├── identity/     Google identity and global users
-    ├── workspaces/   workspaces, memberships, invitations, access rules
-    ├── catalog/      songs, musical roles, member capabilities
-    ├── spaces/       shows/events and explicit space participation
-    ├── lineup/       concepts, space songs, roles, performer assignments
-    ├── scheduling/   availability and rehearsal sessions
-    └── activity/     important mutation history
+Shared code lives in `src/common` (global `CommonModule`): `AccessService` (every authorization check), `AppError` and the RFC 9457 filter, `ZodPipe`, `texts.ts` (the few texts the server writes itself), Json column parsers, mappers from rows to DTOs, data-cleanup helpers for removals, `UndoMemory` (what a removal from a show, a replaced rehearsal answer, a deleted song, putting free time back, a change of pictures or of the things to bring took away, for 15 minutes and only in memory), `endAiChats`, `assertRoom` (how much a club can hold), `logSecurity`, `recordEvent` (one line in the club's history), and `lockSpace` / `lockMember` / `lockUser` / `lockClub` (no-ops on SQLite).
+
+## Request flow
+
+1. Express middleware (`app.setup.ts`): trace id, security headers, `no-store` for API answers, the built page when `WEB_DIR` is set (`page.ts`, which writes the name of the club into the page of a link that works, for the preview in a chat: `common/page-card.ts`), cookies, CORS allow-list, origin check for POST/PUT/PATCH/DELETE, JSON body of at most 100 kB.
+2. Global guards: `SessionGuard` resolves the cookie into `req.viewer` and enforces sign-in unless the route is `@Public()`. `UserThrottlerGuard` limits requests per person, or per address without a session (`common/rate-limits.ts`): per route, for everything together, and for writes. `FairShareInterceptor` then lets four requests of one person run at a time.
+3. Pipes: `Body$(schema)` / `Query$(schema)` validate with the contract zod schemas (422 with field paths). `IdParam` answers 404 for malformed ids.
+4. The service asks `AccessService` for permission, then does every read-modify-write in one `prisma.$transaction(async (tx) => …)`. Never await a timer, a network call or a file inside it: all queries share one connection.
+5. After the transaction commits, the service calls `realtime.publish(...)` for each kind of thing that changed. Never before commit. A change of free time names the shows of that person (`showIds`), so that only their admins hear of it.
+6. Errors leave through `ProblemDetailsFilter` as `application/problem+json`.
+
+## Texts
+
+People read Vietnamese or English, and the page knows which. So the server sends no sentences to show, only what happened:
+
+```ts
+throw new AppError(409, 'limit/reached', because('club/max-shows', { max: LIMITS.showsPerClub }));
+// { …, "reason": "club/max-shows", "values": { "max": 100 }, "detail": "A club can hold 100 shows. Delete an old one first." }
 ```
 
-The module map follows business capabilities, not database tables. A module may
-own several related tables.
+- `contracts/problem-words.ts` has every reason with its values and its English sentence. `detail` is made from it, for logs, tests and other clients. The page has the sentences for people (`frontend/src/texts/*/core/problems.ts`).
+- **A new refusal:** add the reason with its English sentence to `contracts/problem-words.ts`, run `scripts/sync-contracts.sh`, throw it with `because(…)`. `tsc` in `frontend/` then asks for the Vietnamese. Values are names, numbers and days, never a finished text.
+- A schema says `why('field/missing', { field: 'venue' })` as its message; `ZodPipe` and `fieldError` turn that into `reason`, `values` and `message`. `englishOf(message)` opens it for a script or for the model behind Lossify AI.
+- Every refusal has a reason: `AppError` and `fieldError` do not take a finished sentence, and the e2e helper `http()` fails when the API refuses without one. `frontend/src/lib/problem.test.ts` goes through all reasons in both languages.
+- What the server has to write itself is in `common/texts.ts`, in both languages: the calendar feed, the first parts of a club, the first section of a show and the suggestions of Lossify AI. `textsFor(user.language)`; null means Vietnamese. When a club or show is made, the page also says which language is on the screen. Names that are stored stay as they are, with one exception that a club admin asks for: `POST /api/workspaces/:id/parts/names` gives the first parts of a club (`DEFAULT_PARTS`) the names of the other language in its list, in what people can play, in every song and in what is to be brought to a show, in one transaction (`part-names.service.ts`). It also knows the names that the first parts had before (`FORMER_PART_NAMES`: “Vocal” is now “Vocals” in a new club). The answer names the way back for each of them (`undoable`), so that Undo gives exactly the old names. Each changed song gets a new version. Renaming one part in the settings only changes the list. Who can take a part (`canPlayPart` in `contracts/logic.ts`) does not depend on the language either: “Hát chính” fits “Hát bè” as “Vocals” fits “Backing vocals”. One stored name is not a name: `FORMER_MEMBER` in `contracts/constants.ts`, which the page says in the language of the reader.
 
-## Internal module shape
+## Conventions
 
-Folders are added when the module gains real code; empty architectural folders
-are not committed only to make the tree look complete.
-
-```text
-modules/lineup/
-├── lineup.module.ts
-├── lineup.controller.ts
-├── lineup.facade.ts              # only when another module needs it
-├── dto/
-│   ├── propose-song.request.dto.ts
-│   └── space-song.response.dto.ts
-├── application/
-│   ├── propose-song.use-case.ts
-│   ├── finalize-song.use-case.ts
-│   ├── reorder-lineup.use-case.ts
-│   └── ports/
-│       └── lineup.repository.ts
-├── domain/
-│   ├── lineup.policy.ts
-│   └── lineup.errors.ts
-└── infrastructure/
-    └── persistence/
-        ├── postgres-lineup.repository.ts
-        └── records/
-```
-
-### Responsibilities
-
-- Controllers translate HTTP input into application calls and return response
-  DTOs. They do not contain business workflows or persistence queries.
-- Request and response DTOs define the public API contract. Persistence records
-  are never returned directly.
-- Application use cases own workflows and transaction boundaries. Prefer one
-  focused class for each important mutation.
-- Domain policies contain business rules that can run without NestJS, HTTP, or
-  database access.
-- Application ports describe persistence or external capabilities only when a
-  useful abstraction exists.
-- Infrastructure implements ports and contains ORM/query-specific code.
-- A facade is a deliberately small public API for another business module. It
-  is not required when a module has no consumers.
-
-## Dependency rules
-
-Inside a module, dependencies point inward:
-
-```text
-controller -> application -> domain
-                         -> port <- infrastructure implementation
-```
-
-Across modules:
-
-1. Import the owning Nest module.
-2. Depend only on a provider explicitly exported by that module.
-3. Never import another module's controller, persistence record, repository
-   implementation, or internal use case.
-4. Do not solve circular dependencies by routinely adding `forwardRef()`.
-   Reconsider module ownership or introduce a narrow facade instead.
-5. Keep synchronous provider calls for the initial monolith. Add events only
-   when a real independent reaction, such as notification delivery, exists.
-
-## Data ownership
-
-| Module | Owned tables |
-| --- | --- |
-| identity | `users` |
-| workspaces | `workspaces`, `workspace_members`, `workspace_invitations` |
-| catalog | `songs`, `musical_roles`, `member_capabilities` |
-| spaces | `spaces`, `space_members` |
-| lineup | `sections`, `space_songs`, `space_song_roles`, `space_song_role_assignments` |
-| scheduling | `availability_slots`, `rehearsal_sessions` |
-| activity | `activity_logs` |
-
-Table ownership means that only the owning module writes the table directly.
-Cross-module reads should go through the owner's facade or a purpose-built
-read service. A transaction that spans capabilities is coordinated by the use
-case that owns the user action, using explicitly exposed module operations.
-
-## Cross-cutting code
-
-When required, top-level technical folders may be introduced:
-
-```text
-src/
-├── config/       validated environment and feature configuration
-├── database/     connection setup, migrations, and seeds
-└── common/       small framework-wide guards, filters, decorators, and types
-```
-
-`common` must not become a home for business rules or miscellaneous utilities.
-If code uses the language of workspaces, songs, spaces, or rehearsals, it belongs
-to that business module.
-
-## Implementation conventions
-
-- Use `*.module.ts`, `*.controller.ts`, `*.use-case.ts`, `*.policy.ts`,
-  `*.repository.ts`, and `*.dto.ts` suffixes consistently.
-- Use constructor injection; do not instantiate repositories or services inside
-  controllers and use cases.
-- Use migrations for every schema change and disable automatic schema
-  synchronization outside disposable local databases.
-- Keep authorization resource-aware. Workspace and space roles are scoped, so
-  a global role decorator alone is insufficient.
-- Validate tenant ownership in application queries and reinforce it with the
-  composite database constraints documented in `DATABASE.md`.
-- Keep multi-row state changes atomic, especially invitation acceptance, space
-  creation, lineup finalization/reordering, assignment replacement, and
-  availability merging.
-- Place unit specifications beside the class they test. Keep database
-  integration and HTTP end-to-end tests under `test/`.
-
-## Deliberately deferred
-
-- CQRS command and query buses
-- asynchronous domain-event infrastructure
-- event sourcing
-- microservices
-- Redis and distributed caching
-- generic base controllers, services, or repositories
-- a separate domain representation for every persistence record
-
-These choices can be revisited when observed product complexity requires them;
-they are not prerequisites for a well-structured modular monolith.
-
-## Reference implementations
-
-- NestJS feature modules and provider encapsulation:
-  <https://docs.nestjs.com/modules>
-- Brocoders NestJS boilerplate:
-  <https://github.com/brocoders/nestjs-boilerplate>
-- Domain-Driven Hexagon:
-  <https://github.com/Sairyss/domain-driven-hexagon>
-- NestJS DDD modular monolith:
-  <https://github.com/andrea-acampora/nestjs-ddd-devops>
+- Contracts are read-only copies of `contracts/*.ts` (`api`, `ai`, `constants`, `language`, `links`, `logic`, `problem-words`, `problems`), made by `scripts/sync-contracts.sh`.
+- Type-only imports for anything used in a decorated signature (`isolatedModules` + `emitDecoratorMetadata`).
+- Json columns are written only from `logic.ts` helpers or validated DTOs (`asJson`), and read through the parsers in `common/json-columns.ts`.
+- What a DTO holds depends on who asks (emails, rehearsal answers, invite link). The mappers take the viewer, so a new endpoint cannot forget it.
+- What a club admin should be able to look up later is written with `recordEvent(tx, …)` in the transaction of the change, only when something is really different. Kinds: `CLUB_EVENT_GROUPS`. No email address, no invite code, nothing a member wrote. Pass somebody it is about as `person`, never as `subject`: that leaves out whoever never signed in, and lets the clean-up find the name when the account goes.
+- A show is over for its own admins a day after it began. One limit, in three shapes: `isOverForAdmins` (`contracts/logic.ts`, for the pages too), `notOver()` as a filter for shows, and `AccessService.planner` for a route that is only for planning (403 `show/over`). Never write the date comparison again.
+- A change that takes a right away (a lower role, a show somebody is no longer in) does four things: `endAiChats(tx, …)` and, for the invitations this person sent, `lowerInvitationsOf(…)` or `lowerInvitationsToShows(…)` in the transaction, and after the commit `hub.disconnectMember(…)` and `logSecurity(…)`. A new date that makes a show over, or no longer over, for its admins does the first (only when it is over) and the third.
+- Something that a person says about themselves and an admin may write for them (parts, a rehearsal answer, whether they can bring something) keeps who wrote it. The person's own save clears that. `choseParts(person)` answers whether parts are their own choice.
+- Two links open `/join/:code`. The code of the invite link lets people in (`POST /join/:code`), the one for public posts lets them ask (`POST /join/:code/request`); `GET /join/:code` says which it is (`ask`). Each of the two answers the other code with the 404 of an unknown one. One exception: with the code for public posts, `POST /join/:code` still opens a place that the club keeps for this address.
+- A new way into a club calls `takePlace` or `noteJoined`: the line in the history, and no request is left. A new way out that an admin takes calls `keepFromAsking`. What a request holds is read only for club admins (`JoinRequestsService.list`), and its event `join-requests` reaches nobody else.
+- Free time has one address for everybody, the person themselves too: `workspaces/:workspaceId/members/:memberId/availability`. `AccessService.freeTimeOf` decides who may read and change it. `availability/changes` takes hours, not blocks: `{ add, remove }`, first `remove`, then `add`, all of it in one transaction or nothing. The same request twice changes nothing more, so it can be sent again after a lost answer. A time that is over is refused for everybody (422 `slot/in-past`). Every change goes through `AvailabilityService.write`, which notes in the same transaction what a helper changed (`free-time-help.ts`, invariant 12 in `DATABASE.md`). It reads the right in there too: the ids of helpers are in Json without a foreign key, so nothing else would stop somebody who has just left from being noted. `availability/agree` has no person in the address, because nobody agrees for somebody else. `availability/put-back` takes back what helpers changed and answers with an `undoId`; `availability/restore` makes the same changes again, with the names of those who made them. Both are such changes too (`apply`).
+- An undo that the database cannot answer: `undo.keep(…)` after the commit, `undo.use(…)` around the transaction that brings it back, `undo.forget(…)` wherever the person (also from one show, by themselves), the show or the club goes, and `undo.outdate(…)` when the person has changed their own word since: bringing the old one back is then a 409. When an undo belongs to one person and holds words of others, as for things to bring, `keep` takes their ids as well (`about`), so that `forget` finds them. `undo.outdateGear(…)` ends those of a club whose parts got other names, because they would bring back a thing under its old one. Any other answer inside `use` ends the undo as well, except `limit/reached`: somebody can make room. It leaves alone what the person changed about themselves, so their own undo still works. Full means full for the one who made the changes: their own oldest undo goes. One process only, like the live updates.
+- A new route needs a row in `test/access.e2e-spec.ts`. The test fails when a route has none.

@@ -1,362 +1,251 @@
-# Lossify Frontend Design Conventions
-
-Status: Provisional foundation approved for implementation  
-Product: Lossify  
-Initial workspace: Lossless Music Club  
-Last updated: August 3, 2026
-
-This document is the source of truth for Lossify UI and UX decisions. Meaningful changes to layout, visual language, forms, interaction patterns, responsive behavior, or accessibility must be reflected here.
-
-## Visual Foundation
-
-Lossify retains the useful conventions from the repository's original design analysis:
-
-- Inter is the application typeface.
-- Primary actions use the indigo `primary` with light text.
-- Canvas and operational surfaces stay neutral and restrained.
-- Mint green is a sparse brand accent, not a general background color.
-- Borders and subtle surface changes provide most visual separation.
-- Marketing screens may be spacious; application screens are denser and optimized for scanning.
-- Motion is brief, functional, and timed to a beat. Every duration is a
-  subdivision of `--beat`, 500ms at 120 BPM, so animations resolve together
-  rather than drifting.
-- UI text uses normal letter spacing. Do not use negative tracking.
-- Numeric cells, counts, and times use tabular figures so values do not reflow
-  as they change.
-
-The original document-site-specific patterns are not carried forward. Lossify does not use a documentation table of contents, decorative code surfaces, or gradient hero artwork.
-
-## Product Design Principles
-
-1. Use shadcn/ui primitives before creating custom controls.
-2. Prefer clear operational workflows over decorative presentation.
-3. Do not reproduce Google Sheets. Preserve its scanability while improving structure and task focus.
-4. Keep manager views information-dense without making member workflows intimidating.
-5. Use progressive disclosure for notes, activity, assignment details, and destructive actions.
-6. Keep primary actions visible and label ambiguous icon actions with tooltips.
-7. Use cards for repeated records, tables for high-density comparison, and drawers for contextual detail.
-8. Communicate incomplete information as actionable status, not merely as color.
-9. Keep domain language consistent: Workspace, Space, Song, Space Song, Member, Assignment.
-10. Avoid premature visual abstraction. Product components compose shadcn primitives.
-
-## Design Tokens
-
-### Color
-
-The default neutral shadcn theme remains the base.
-
-- `background`: application canvas.
-- `foreground`: primary text and high-emphasis icons.
-- `card`: repeated records and framed tools.
-- `muted`: quiet sections, inactive controls, and secondary surfaces.
-- `muted-foreground`: supporting text and metadata.
-- `primary`: indigo primary commands.
-- `secondary`: lower-emphasis actions and grouped controls.
-- `destructive`: removal, irreversible actions, and blocking validation.
-- `brand`: mint green, `oklch(0.68 0.14 168)` in light and `oklch(0.78 0.13 168)` in dark, carrying the original `#00d4a4` intent.
-- `success`: confirmed, complete, and ready states.
-- `warning`: missing information and work requiring attention.
-- `info`: submitted, suggested, or informational states.
-
-`brand` is deliberately not an alias of `primary`. Primary issues commands; brand marks the live, ready, or confirmed signal.
-
-Each status family has a `-foreground` pair for solid fills and a `-text` token (`success-text`, `warning-text`, `info-text`, `brand-text`, `destructive-text`) for label text on a tinted background. Tinted status badges use the `-text` token so they meet contrast in both themes.
-
-Mint usage must stay sparse. Appropriate uses include a slim active accent, confirmed indicator, selected brand moment, or landing-page callout. Do not cover large application regions in mint.
-
-### Spectrum
-
-`--spectrum-1` through `--spectrum-8` are the single accent palette. Hues sweep the wheel in equalizer order so any two stops read as neighbours rather than unrelated accents. The spectrum is the only source for:
-
-- `--chart-1` through `--chart-5`, which alias spectrum stops.
-- Per-song calendar colors in day, week, and month views.
-- Spectrum rail colors for space status, overview metrics, and landing stages.
-
-Do not introduce a second palette for charts, calendars, or accents. Do not add arbitrary inline colors. Add or reuse semantic CSS variables in `src/index.css`.
-
-Status must always include text or an icon in addition to color. Status appearance is mapped centrally in `src/domain/statuses.ts` (`SPACE_STATUS_VARIANTS`, `SONG_STATUS_VARIANTS`, `SONG_PICK_STATUS_VARIANTS`, `SPACE_STATUS_RAIL`) so every surface renders the same state the same way.
-
-### Typography
-
-Use Tailwind sizes and Inter with normal letter spacing:
-
-| Purpose          | Convention                                         |
-| ---------------- | -------------------------------------------------- |
-| Landing headline | `text-4xl sm:text-5xl lg:text-6xl font-semibold`   |
-| Page title       | `text-2xl font-semibold`                           |
-| Section title    | `text-lg font-semibold`                            |
-| Card title       | `text-sm` or `text-base font-medium`               |
-| Body             | `text-sm` or `text-base`, line height at least 1.5 |
-| Supporting text  | `text-sm text-muted-foreground`                    |
-| Metadata         | `text-xs text-muted-foreground`                    |
-| Form label       | `text-sm font-medium`                              |
-| Status label     | `text-xs font-medium` inside Badge                 |
-
-Hero-scale typography is reserved for the public landing page. Application cards, sidebars, and panels use compact headings.
-
-### Shape And Elevation
-
-- Cards and framed product surfaces use a maximum 8px radius.
-- Popovers, menus, and dialogs follow the shadcn radius unless a smaller radius improves density.
-- Pill shapes are reserved for Badges, compact segmented controls, and intentional marketing CTAs.
-- Default elevation is a border. Use shadows mainly for overlays and menus.
-- Do not nest cards inside cards.
-- Do not turn full page sections into floating cards.
-
-### Motion
-
-Motion tokens live in `src/index.css` and are used through Tailwind utilities such as `duration-(--duration-base)` and `ease-(--ease-signal)`.
-
-Every duration is a subdivision of one beat. `--bpm` is 120, so `--beat` is 500ms. Animations that run together therefore resolve together instead of drifting, which is the same reason an ensemble plays to a count. Retiming the whole application is a single token change.
-
-| Token              | Value                            | Use                                     |
-| ------------------ | -------------------------------- | --------------------------------------- |
-| `--bpm`            | 120                              | The tempo everything derives from       |
-| `--beat`           | `60000ms / --bpm` = 500ms        | Never used directly                     |
-| `--duration-fast`  | `--beat / 4` = 125ms             | Hover and focus color changes           |
-| `--duration-base`  | `--beat / 2` = 250ms             | State changes, card lift, tab indicator |
-| `--duration-slow`  | `--beat * 0.75` = 375ms          | Content entry                           |
-| `--duration-meter` | `--beat * 1.25` = 625ms          | Spectrum rail settle, one shot only     |
-| `--stagger-step`   | `--beat / 8` = 62.5ms            | Delay between staggered siblings        |
-| `--stagger-bar`    | `--beat / 16` = 31.25ms          | Delay between spectrum rail bars        |
-| `--ease-signal`    | `cubic-bezier(0.16, 1, 0.3, 1)`  | Entry and indicator movement            |
-| `--ease-standard`  | `cubic-bezier(0.32, 0.72, 0, 1)` | Hover and state changes                 |
-
-Do not write a raw millisecond duration. If a new value is needed, express it as a subdivision of `--beat` so it stays on the grid.
-
-Rules:
-
-- Motion reports state. It never runs as decoration.
-- Nothing loops except `.live-dot`, which is reserved for a space in the `ready` state.
-- Content entry uses `.motion-rise` for a single element or `.motion-rise-group` on a container to stagger its direct children at 45ms intervals. Do not stagger past roughly five items.
-- Entry animation belongs to route and list content, not to the persistent shell.
-- Indicators grow from their origin rather than appearing, so a change of selection reads as movement.
-- `prefers-reduced-motion: reduce` is enforced globally at the bottom of `src/index.css`. Do not reintroduce per-component motion that bypasses it.
-
-### Spectrum Rail
-
-The spectrum rail is Lossify's signature accent: a segmented level meter rendered by `SpectrumRail` in `src/components/shared/spectrum-rail.tsx`.
-
-- It marks the live subject of a surface: a space card, the current space header, an overview metric, a landing stage.
-- Its color always comes from a spectrum stop or a status token, never from a literal color.
-- It is decorative and `aria-hidden`. Whatever it encodes is also stated in nearby text.
-- Placed as the first child of a Card, it sits flush with the top edge automatically.
-- Do not use more than one rail per surface, and do not use it as a general divider.
-- Bars settle on mount and sweep on hover, both travelling along the rail via `--bar-index`. The rail responds to the reader; it never loops on its own.
-
-### Musical Role Identity
-
-Musical roles are instruments, not enum strings. Every role carries an icon and a spectrum color so a lineup can be read as instrumentation at a glance.
-
-- Colors live in `MUSICAL_ROLE_COLORS` (`src/domain/roles.ts`), icons in `MUSICAL_ROLE_ICONS` (`src/components/shared/role-icons.ts`). Add a role to both.
-- Related instruments sit on neighbouring hues: voices across the warm end, strings across green to cyan. `guitar` and `guitar-2` deliberately share a color because they are the same instrument in different parts.
-- Use `RoleBadge` in rosters and pickers, `RoleIcon` beside a label or in a column header, and `RoleIconRow` for a compact instrumentation summary.
-- The icon is a recognition aid and is always `aria-hidden`; the role label carries the meaning. Never show the icon alone without an accessible name.
-- Mobile song cards show `RoleIconRow`, because the role columns that carry this on desktop do not exist at that width.
-
-### Song Preview
-
-- Reference audio uses `SongPreview`. The iframe mounts only after an explicit play, so nothing reaches YouTube and no audio starts until the listener asks.
-- Playback uses YouTube's own transport. Do not build a custom progress bar: it desynchronises the moment somebody scrubs or pauses inside the iframe, and a wrong position is worse than none.
-- The preview takes the song's spectrum color, so it matches that song's calendar badge and timeline marker.
-- Lossify has no ambient or autoplaying audio. Music plays only when a person presses play on a specific song.
-
-## Layout Conventions
-
-### Public Pages
-
-- Maximum content width: `max-w-7xl`.
-- Horizontal padding: 16px mobile, 24px tablet, 32px desktop.
-- Landing sections use 64-96px vertical spacing.
-- The brand or product name must be visible in the first viewport.
-- The completed landing hero must use relevant real or generated bitmap media. Do not use decorative gradients or SVG illustrations as the primary hero visual.
-- The first viewport must reveal a hint of the next section.
-
-### Application Shell
-
-- Sidebar width: approximately 256px expanded and 48px collapsed.
-- Desktop sidebar is collapsible and persists its state.
-- Below tablet widths, navigation opens in a compact shadcn Dialog from Sidebar.
-- Header height: approximately 56px with sidebar trigger, route context, search, notifications, theme, and user actions.
-- Main content maximum width: `max-w-7xl`.
-- Main page padding: 16px mobile, 24px tablet, 32px desktop.
-- Standard section gap: 24px. Dense related controls may use 8-16px.
-
-### Content Hierarchy
-
-1. Page title and primary contextual action.
-2. Supporting metadata and filters.
-3. Warnings or completion summaries.
-4. Primary records or workflow.
-5. Secondary activity and supporting information.
-
-## Component Conventions
-
-### Dialog And Drawer
-
-- Use Dialog for focused creation, editing, detail, and navigation workflows.
-- Dialogs are centered, responsive, and scroll internally when their content exceeds the viewport.
-- Song detail uses a routed Dialog so the selected song has a stable URL.
-- Destructive confirmation uses an Alert Dialog, never a browser confirm prompt.
-
-### Card And Table
-
-- Use cards for spaces and responsive song records.
-- Use tables only when column comparison materially improves manager work.
-- The song-picking table mirrors the agreed show-sheet fields: order, title, performer roles, instruments, tone, tone change, and source. It keeps each row to an overview and opens detailed editing from the trailing action.
-- The table may scroll horizontally as one stable surface. The song title and trailing detail action stay visible while browsing wide role columns.
-- Section rows divide the lineup without duplicating the space title or turning each section into a separate card.
-- `Songs` is the finalized show lineup. It is readable by everyone and editable only by show managers. Section names are the show concepts, such as Demo, Mixing, Giao lưu, and Nhiễu sóng.
-- `Picking songs` is a separate candidate pool. Members can shortlist proposals; managers promote approved candidates into the finalized lineup.
-- The `Picking songs` desktop table uses the same order, title, role, tone, source, status, and action columns as the finalized-song table for easy comparison. It intentionally has no concept grouping; detailed editing carries any preplanned roles and assignments into finalization.
-- Candidate rows retain the finalized-song trailing detail action: members can inspect a proposal, while admins can edit its song details, role slots, member assignments, and tone before or after promotion. Role assignments created in Picking songs persist when the candidate moves into the finalized lineup.
-- Finalized-song order is continuous across the full show. Show managers can drag songs within a concept or onto another concept; the UI reindexes the entire lineup after each move.
-- A full-width row must span exactly the table's column count, derived from the header definition rather than typed as a literal. A `colSpan` larger than the header makes the browser invent the extra columns, which appears as dead space past the sticky action column in every row.
-- Reorderable rows set their own drag image. The default is a snapshot of the element, and these rows contain `position: sticky` cells that snapshot at their pinned offsets, producing a ghost at full scroll width with gaps inside it. Use the `row-drag-chip` image, which also names what is being moved.
-- A drag must show where the row will land. The hovered row carries an inset rule on the side the song will land on; clear it on leave, drop, and drag end.
-- A drop targets a side of the hovered row, not the row itself: past the row's vertical midpoint means after, otherwise before. Insert-before-only made the last position in a concept unreachable, because the row below a concept's final song is the next concept's header and dropping there moves the song into that concept instead.
-- Dropping on a concept header puts the song at the top of that concept, matching where the header sits. It is also the only way to target an empty concept.
-- The index arithmetic lives in `src/features/space-planning/reorder.ts` as pure functions with tests. Reordering has produced real bugs twice; keep the arithmetic out of the component and add a case to `reorder.test.ts` before changing it.
-- Admins can add a concept or a song directly beside the Finalized songs title. A directly added song must be placed in a concept and enters the final lineup immediately.
-- Mobile must have a card/list representation and must not rely on horizontal tables as the main workflow.
-- A card represents one repeated entity. It should not wrap an entire page section.
-
-### Badges And Status
-
-- Badges display compact states such as Draft, Suggested, Confirmed, or Missing source.
-- Status badges use the `success`, `warning`, `info`, or `brand` variant from the central maps in `src/domain/statuses.ts`. Do not choose a variant inline per call site.
-- `outline` is the correct variant for a state that carries no urgency, such as Draft, and for badges that are not status at all.
-- Reserve the solid `default` variant for emphasis, not for status; a solid badge reads as a command.
-- Use semantic wording and an icon where recognition benefits.
-- Avoid using badges for normal descriptive text.
-
-### Menus And Icon Actions
-
-- Dropdown menus contain secondary or destructive record actions.
-- Primary workflow actions remain visible.
-- Use Lucide icons for familiar actions.
-- Every unfamiliar icon-only button requires a Tooltip and accessible label.
-- Prefer an icon-only control when a standard symbol is universally understood.
-
-### Empty, Loading, And Error States
-
-- Empty states state what is absent and expose one relevant next action.
-- Skeletons preserve the final layout dimensions.
-- Inline errors stay near the failed content; page-level failures use Alert.
-- Retry actions are explicit.
-- Loading states must not resize toolbars, cards, grids, or fixed controls.
-
-### Toasts
-
-- Use toasts for completed non-destructive mutations such as adding a song or confirming an assignment.
-- Do not use a toast as the only representation of a validation error.
-- Destructive changes include the affected record name.
-
-## Form Conventions
-
-- Text inputs, date and time inputs, selects, and default buttons are all 32px tall with an 8px radius and the same horizontal padding, so any row mixing them lines up. `Input` and `SelectTrigger` deliberately carry identical size, radius, border, and surface classes; change them together.
-- Native date and time fields are normalized in `src/index.css`. WebKit gives them an intrinsic height and an inner margin that would otherwise make them taller than a neighbouring Select.
-- Labels appear above controls.
-- Required fields use schema validation and accessible required semantics.
-- Do not rely only on an asterisk; required behavior should be clear from context or supporting text.
-- Validate on submit, then revalidate invalid fields on change or blur.
-- Error text appears immediately below the relevant control.
-- Submit actions use specific verbs: `Add song`, `Create space`, `Confirm assignment`.
-- Disable submit while a simulated mutation is pending.
-- Cancel is a secondary action and closes only when safe.
-- Dirty long forms prompt before dismissal; short forms may preserve values while the overlay remains mounted.
-- React Hook Form owns temporary field state. Redux receives validated domain data only after submission.
-
-## Song And Assignment Conventions
-
-- Song lists prioritize title, artist, source, section, tone, status, and role coverage.
-- A finalized song may carry a Google Doc link for its chart, lyrics, or arrangement notes. It is a plain link field with an icon that opens the document in a new tab; Lossify does not embed or preview it.
-- The Google Doc link belongs to the finalized entry rather than the catalog song, because two shows can play the same song from different charts. It is not offered in the picking pool.
-- Missing source, tone, or confirmed roles must be scannable without opening detail.
-- YouTube iframe content loads only after an explicit play action.
-- Required roles and assignments remain separate concepts.
-- Suggested assignments use an informational treatment and the word `Suggested`.
-- Confirmed assignments use a success treatment and the word `Confirmed`.
-- Candidate recommendations show capability and workload evidence. Prioritize active members already participating in the space, and display every matching capability so multi-role members can be considered accurately. Never label this logic as AI.
-
-## Space Member Conventions
-
-- The `Members` tab is a role-aware roster. Everyone can review members and their roles; only admins can add a member or edit roles.
-- Adding a member uses an inline, searchable workspace-member picker with names, avatars, and member categories instead of a compact select menu.
-- Adding a member requires choosing their rehearsal roles. Editing roles uses the same explicit multi-select control and updates the member’s workspace capabilities.
-- Do not expose roster mutations to non-admins. Keep role labels visible as compact badges in the read-only roster.
-
-## Rehearsal Scheduling Conventions
-
-- `Activity` is the scheduling workspace for a Space. Its default subtab is `Song schedule`; every member can see the full song plan, with sessions for their assigned songs distinctly identified.
-- Members also have a `My availability` subtab where they add and remove personal free-time slots. Availability is framed as a commitment, not a tentative calendar event.
-- Admins receive the same two subtabs plus `Plan sessions`. Before creating or adjusting a session, this view shows the confirmed performers for the selected song and their submitted availability on the selected date.
-- `Plan sessions` has one context header holding the song and the date. These two values own every panel below them, so they lead the view and never sit inside the scheduling form. The header states how many performers are confirmed and how many shared time on the selected date.
-- Panels below the header read as evidence then action: who is free on the left, the scheduling form on the right, the rehearsal list and calendar full width beneath.
-- The form offers the computed windows where every confirmed performer with submitted time is free, as applyable suggestions beside the time inputs. Suggestions never submit on their own; they fill the start and end fields and the manager still confirms. When no window exists, say whether nobody shared time or the shared time does not overlap.
-- Availability check also retains a space-level `Waiting for availability` list of members who have not submitted any free time at all. It is date-independent and space-wide, so it is its own card rather than a divided region of the per-date result.
-- A song may have multiple rehearsal sessions; adding one must never overwrite an earlier one. Show one rehearsal list with a `This song` / `All songs` scope toggle and a single paginator. Do not render the same session in two lists with different actions.
-- A song's rehearsals are a sequence, so they render as one chronological timeline, never as one card per session. `All songs` groups the timeline under a song heading with that song's rehearsal count; `This song` shows the timeline alone because the context header already names the song.
-- `All songs` paginates over songs, not sessions, so a song's timeline is never split across two pages.
-- A song carries the same spectrum color everywhere in Activity. The calendar badge and the timeline marker both derive it from `songSpectrumColor` in `activity/shared/song-color.ts`; do not compute a song color anywhere else.
-- The session currently being edited is marked in the list, and the form names the song it is editing. Adjusting a session that belongs to another song changes the song in the context header; say so rather than implying the context is preserved.
-- Removing the session under edit must clear the editing state so the form cannot save into a deleted record.
-- Use Schedule-X's responsive day, week, and month views for calendar browsing. Day and week grids show the full 24-hour day and use their own scroll area, keeping calendar navigation independent from the application page. Free availability is not draggable in this prototype; managers adjust unified sessions through the explicit scheduling form so the participant and time decision stays clear.
-- Calendar labels always include the song and session state. Use the product timezone explicitly and display it near scheduling controls.
-- Each scheduled-song event is a compact badge with a stable song-specific color in day, week, and month views. Use an outline, rather than replacing that song color, to indicate a member’s assigned songs or the admin’s currently selected song.
-- Calendar theme follows the application’s resolved light or dark theme. Long rehearsal lists use compact shadcn-style pagination and stay content-sized when the selected song changes; do not stretch a short list merely to match a variable neighbouring panel.
-
-## Responsive Conventions
-
-| Range            | Expected behavior                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------- |
-| Under 640px      | Single-column content, 16px page padding, 44px touch targets, responsive form/detail Dialog |
-| 640-767px        | Wider single-column cards and compact two-column metrics where space permits                |
-| 768-1023px       | Sidebar opens in a Dialog, two-column overview grids, compact filters                       |
-| 1024-1279px      | Persistent collapsible sidebar, multi-column spaces, hybrid song list                       |
-| 1280px and above | Full content width with stable sidebar and denser manager layouts                           |
-
-- Fixed-format UI such as toolbars, avatar groups, counters, and media previews must have stable dimensions.
-- Text wraps rather than overlapping adjacent controls.
-- Filters collapse into a Popover or Drawer on small screens.
-- Touch controls are at least 44px on mobile.
-- Font sizes do not scale continuously with viewport width.
-
-## Accessibility Conventions
-
-- Preserve visible shadcn focus rings.
-- All workflows must be keyboard operable.
-- Dialogs, Drawers, Popovers, and menus use shadcn focus management.
-- Inputs have programmatic labels and errors linked with accessible descriptions.
-- Icon buttons have accessible names.
-- Headings follow a logical document hierarchy.
-- Color contrast must meet WCAG AA for normal text.
-- Status is never communicated by color alone.
-- YouTube preview images require descriptive alternative text.
-- Reduced-motion preferences should disable non-essential motion.
-
-## State And Interaction Conventions
-
-- Route state owns the selected space, selected song route, tab, and shareable filters.
-- Redux owns persistent domain entities, mock session, and durable shell preferences.
-- React Hook Form owns form input state.
-- Components own temporary overlay, hover, and one-off visual state.
-- Do not put every Dialog or Popover open state in Redux.
-- Mutations may simulate a short delay when loading feedback improves product review.
-
-## Design Review Checklist
-
-Before a phase is complete, confirm:
-
-- Existing shadcn primitives were used where suitable.
-- Desktop, tablet, and mobile layouts remain usable.
-- Text and controls do not overlap.
-- Keyboard focus is visible and ordered correctly.
-- The current navigation item and the current tab are both visibly marked.
-- Loading and empty states preserve layout.
-- Role-aware actions have clear labels.
-- Statuses use text in addition to color, and take their variant from `src/domain/statuses.ts`.
-- New semantic colors are defined centrally. Accent colors come from the spectrum.
-- New motion uses the motion tokens and survives `prefers-reduced-motion: reduce`.
-- Controls that are not implemented yet say so rather than silently doing nothing.
-- Meaningful convention changes are reflected in this file.
+# Lossify interface: "Tờ nhạc" (song sheet)
+
+Every show and every song has a printed cover, after the hand-drawn Vietnamese song sheets of the 1950s to 1970s: two or three flat inks, one bold drawing, one line of fat lettering. The interface around the covers is a plain music stand: white, or ink-navy at night. Covers carry the character; the stand stays out of the way.
+
+Product facts live in `../PRODUCT.md`. Tokens live in `src/index.css`. What the app says, and with which words, is in `WORDING.md`; it wins over the examples in this file. When this file and the code disagree, fix one of them.
+
+## Principles
+
+1. **One big cover per screen.** Home, a show, a song: each has one ink poster. Everything below it is calm rows on the plain page. Never put two posters on one screen.
+2. **The next thing first.** Each page answers one question before anything else: Home "what is next and am I ready" (and for whoever runs a show: what does it need), Setlist "what do we play and who plays it", Rehearsals "when do I have to be where", a song "how do I sing this".
+3. **One tap for frequent things.** Reply to a rehearsal, set readiness, play a song, like an idea: no dialog.
+4. **Rows, not cards.** Lists are rows separated by space or a hairline (`divide-y`). Boxes are only for things that float (dialogs, menus) or need setting apart once on a page (`rounded-xl bg-muted p-4`).
+5. **Say it in words.** Colour and icons repeat what the text already says. Plain words, short sentences, sentence case, the outcome in the button ("Add to setlist").
+6. **Customisable by the people who use it.** Covers (ink and motif), theme, setlist view, running order, their own key.
+
+## Colour
+
+Never write a colour value in a component.
+
+| Token | Use |
+| --- | --- |
+| `background`, `foreground`, `muted`, `muted-foreground`, `border` | the plain stand |
+| `ink-field` (utility) | a surface printed in the cover's ink; sets text and focus colour too |
+| `bg-ink`, `text-on-ink`, `text-pop`, `text-ink-text`, `ink-tint`, `ink-mark` | the ink, type on it, the second ink, the ink dark/light enough for text on the page, a 12 % wash, a 20 % wash for something as small as a day |
+| `primary` | solid buttons. Follows the ink in scope, so a show colours its own buttons |
+| `success`, `warning`, `destructive`, `info` and `*-text` | status only, always with words |
+| `chart-*`, `on-chart-*` | charts only, see Charts |
+
+`data-ink="lacquer|turmeric|jade|indigo|rose|leaf|plum|slate"` on any element puts that cover's inks in scope for everything inside. `InkScope` does this for a part of a page and for the dialogs, sheets and popovers opened from it, which stand elsewhere in the document. The show layout and the song page already use it. All pairs are measured at 4.5:1 or better in both themes.
+
+## Type
+
+- **Phudu** 800 through `font-poster` (capitals only): page titles `text-title`, section titles `text-section`, poster titles `text-poster`, big numbers. Never for people, song titles in lists, keys ("Am" would read "AM"), paragraphs, buttons or labels.
+- **Mona Sans** for everything else: body 16 px, secondary 14 px (`text-sm`), never below 12 px, except the initials in a small avatar (10 px), which only repeat the name next to it. Weights 400, 600 (`font-semibold`), sometimes 500.
+- No monospace, no `tabular-nums` (its zeros are slashed), no small capital labels above headings, no middle dots between facts: use a comma, a new line or a column.
+- Vietnamese capitals carry stacked marks: line height never below 1.06 for one line, 1.12 for several.
+
+## Shape and space
+
+- Covers and posters have cut corners (`rounded-cover`, 3 px). Buttons are pills. Inputs `rounded-lg`, floating surfaces `rounded-xl`.
+- Page gutter 16 px on phones, 32 px from `md`; max width `max-w-6xl`. `Page` and `TabbedPage` provide it: a tab adds no horizontal padding.
+- More space above a heading than under it. Sections are 40 to 56 px apart.
+- `pb-dock` at the end of a page keeps room for the phone navigation (`Page` and `TabbedPage` already have it). Each place in it is as wide as its word needs, so that five fit in both languages. Ask is the last one, a button between links, and from `md` up it is in the sidebar, under Search. Nothing floats over a page, with two exceptions: the Ask window from `md` up, and the picture dock below `lg`. Somebody opened them on purpose and can go on using the page beside them. They stand at the bottom right, because names and titles stand at the left. A page without the navigation (the planner, stage view) has no Ask.
+- The way back stands at the top left (`BackLink`): a chevron and the name of the place it leads to, without "Back to".
+- A page with tabs opens at its header. Pressing a tab shows its content right under the strip, and so does a link to a filter, a person or a rehearsal. Pressing the open tab clears its view and goes to its top.
+
+## Motion
+
+- Things that move or resize use the springs `--ease-spring`, `--ease-drop` (a dropped row), `--ease-sheet`. Colour and opacity use `--ease-standard` with `--duration-fast` (120 ms) or `--duration-base` (180 ms).
+- One authored moment: a poster's drawing prints into register once (`.plate`, `.plate-2`).
+- The header slides away when a tab is pressed while it is in view. After that, tabs change without moving. A row that somebody taps stays under their finger, whatever closes above it.
+- A name that gets another answer glides to its group in 180 ms (`useGlide`). The keyboard goes on with the next name of the old group, and stays with a name that is "Late", because the time stands next to it.
+- No entrance animation on lists or pages, nothing loops except signs that something is loading and a metronome that somebody started, nothing animates on a keyboard shortcut or a frequent action. Reduced motion is handled globally in `index.css`.
+
+## Shared pieces (`src/components/shared`)
+
+| Piece | Use |
+| --- | --- |
+| `InkPoster({ cover, footer, low })` | the page's poster (`low` for pages where the work starts under it); actions go in `footer`, with the button variants `ink`, `ink-outline`, `ink-ghost`. Where large text leaves no room, the drawing goes and the words stay |
+| `SheetCover({ cover, title, meta })` | a whole cover, for grids of shows |
+| `CoverThumb({ cover, size })` | `xs` 24, `sm` 40, `md` 52, `lg` 80 px, in rows and menus |
+| `InkScope({ ink })` | a part of a page in the inks of a cover, with everything that opens from it |
+| `CoverPicker` | choose ink and motif, with a live cover |
+| `SongRow` | any song in a list, its title in up to two lines. On a phone the key stands at the end of the title and the line under both has the whole width, so that a part such as “Acoustic guitar” stays in one piece. In a very narrow row the cover makes way, unless a play button lies on it (`keepCover`) |
+| `ToneShift`, `KeyName` | every musical key, with drawn sharps and flats |
+| `TempoMark` | every tempo: “♩ = 92 4/4”, with a drawn note; nothing at all when there is none |
+| `BeatSwing` | the beat of a running metronome; `fan` is the large one of the song page |
+| `ReadinessMark`, `ReadinessPicker` | how ready someone is |
+| `ReplyButtons` | the three answers by themselves, also on a poster (`onInk`). One row from 360 px on in both languages; only large text breaks it. Beside a date they start under the date (`besideDate`) |
+| `RehearsalReply` | Coming, Late, Can't come; says "Tam Lê added your answer: Coming" until the person answers |
+| `DateStub`, `PersonStack`, `MemberAvatar` | dates and people |
+| `PartsPicker` | what somebody can play, for yourself or, as a show admin, for somebody who has not said it yet. Every tap is saved |
+| `PartsChips` | the same chips in a form that is sent later |
+| `Setting` | one switch in a list of settings |
+| `SearchField({ label })` | narrows down a list on the page, from `SEARCH_FROM` (9) entries on |
+| `DateField` | every day that somebody chooses. Written as the app writes days, opens the app's own month (`MonthPicker`), and can be typed |
+| `TimeSelect` | every time that somebody chooses, on the 24-hour clock. `end` makes it the end of something: later times only, each with its length |
+| `HourGrid`, `HourCell` | every week by the hour: one's own free time and the planner's table. One tab stop, the arrow keys, the days always in sight |
+| `WeekSwitch` | which of the next four weeks, above such a grid |
+| `PageHeader`, `Page` | pages without tabs |
+| `TabbedPage({ header, label, tabs })` | a show, the club: the header scrolls away, the strip of tabs stays |
+| `EmptyState`, `PageState`, `QueryState`, `ConfirmDialog`, `PendingButton`, `CopyButton`, `FieldError`, `ConflictNotice` | states and forms |
+| `ResponsiveDialog({ title, footer, step, wide })` | a dialog on a laptop, a sheet on a phone. Title and buttons stay in view, what is between them scrolls, and a line above the buttons says that there is more. On a screen too low for its text (the variant `tight`) everything scrolls together. If the same sheet goes on with something else, `step` names it and the new part starts at its top. `wide` has room for a week of free time |
+| `BackLink({ to })` | the way back, at the top of a page that has no tab of its own |
+
+Icons are lucide, 16 to 20 px, `aria-hidden` when a label stands next to them.
+
+- "One of these" is a grey box in which the choice stands out: `ToggleGroup variant="segmented"`, or the same look on radio buttons. Pills are for filters.
+- The buttons of a dialog or sheet stand side by side (`dialog-buttons`): the way out first (Cancel, Keep it), the main button last and at the right, also when it deletes something. Without room for both they stack, with the main button on top. In the code the way out always comes first.
+- "Me" is the page about oneself and "Appearance" the choice of light and dark, in the menu and on the page. The assistant is called "Lossify AI" where it is explained and set, and "Ask" where it is opened.
+- What makes something begins with a verb or "New", never an article: "New show", "Add song", "Add part", "Add section". What copies a message names it: "Copy the invite link", "Copy the new time", "Copy a reminder".
+- A spoken name (`aria-label`) begins with the words on the screen: "Needs Bass, choose who plays in Về Ăn Cơm".
+- The main button of a tab is at the right, on a phone beside the heading. Filters and copy buttons follow below. A menu of a section stands in the column of the menus of its rows.
+- A show has five tabs, always in this order: Setlist, Ideas, Rehearsals, People, Pictures. Their words are short, so each tab takes a press beyond its word, up to the next one.
+- What a table hides at the right fades out, and a button above it says how much there is: "3 more parts".
+
+## Who plays what
+
+- Whoever gives out parts sees the empty places first, each with up to three people who can play the part, those with the fewest songs in front. One tap puts somebody there, and the keyboard goes on to the next empty place.
+- In a sheet a part that has its people is one line of plain text with the word "Change". How ready somebody is stands on the song page and with the person, not where parts are given out.
+- To replace somebody, start at the person: "Replace Minh An" offers the same names, and one tap is enough.
+- At the end, "Tell them" has a text for everybody who is new on a part, and one for all of them.
+
+## Who brings what
+
+- It is a view of the Setlist, not a sixth tab, because it follows from the songs. The switch "Songs | Gear" is the first thing on both, at the same place, with the main button at the right.
+- One row is one thing: what it is needed for, then who brings it. A name to choose is an outlined pill, a name that is chosen a filled one with the answer behind it. What the reader brings or is asked for stands first, then what nobody brings, for members as for admins. "Nobody yet" is the only coloured text.
+- One tap chooses a person, or says that the thing is at the venue. The app tells nobody, so a box at the end has the message to copy as soon as somebody was chosen, and keeps it until it was used. On a phone the message with "Undo" never lies over the next button.
+- A no is read by admins only. Members see that one more person is needed, and can take the thing with one tap.
+- On the day a row is a box to tick and nothing else to decide: read standing, with one hand, what nobody brings on top, then person by person.
+
+## A rehearsal that is on
+
+- From 15 minutes before the start until the end it stands on top of Rehearsals for whoever runs the show, needed or not. It is read standing, at arm's length, with one hand: "Now", how many come, what falls apart without the others, the song that is planned for this minute.
+- The current song has `ink-tint`, the word "Now" and `aria-current`. Its times are a plan and say so. Songs that are over fold away.
+- Every name is a button to write down what somebody said by voice, on any rehearsal that is not over. The answer names who wrote it. Nobody writes a reason for somebody else, only a time for "Late", picked from a list.
+- Free time at other hours is not a no: the planner says "marked other times" in plain text and keeps amber and "can't make it" for their own no and another rehearsal at that time.
+- "Marked other times", "Hasn't marked that week" and "Hasn't marked free time" (`lib/free-time.ts`) are not "can't". Say what is known, never what it might mean.
+- Where a reminder about free time has names, "Mark it for them" stands beside it, for whoever sent their times in the chat instead. It opens the board of the page Me for these people, one after the other. The board says who marked what is on it, or that nothing is marked in this week. In an open row of the People tab the same button always stands under the summary, whether the person has marked anything or not. Two people of one name are told apart by what they play, or by their email address (`nameApart`). The person reads which times were added or removed, on Home and above their own board, and agrees or puts them back with one press.
+- The planner has two ways to a time, always in the same place: the best ones as a list, and every hour of a week as a table with the number of people who are free. Looking never chooses: another week, or the arrow keys, leave the chosen time alone. Below it stands who has marked nothing in that week, with the reminder and "Mark it for them" for exactly these people. The reminder names the week and leads to it, and speaks to everybody instead of naming them when all of them are missing.
+- In that table a number says who is free for the whole hour, the frame is the chosen time, the bar at the side a rehearsal that is planned already, a dot nobody. The tint is the one of the charts, on one scale for all weeks.
+- Whoever comes for the hours lands on them, with the keyboard at the heading above. Day, time and how many are free stay in sight, on a phone in the bar at the bottom.
+- Free time is marked on a board of one week: days across, hours down. The rows with a name (All day, Morning, Evening) mark all their hours at once, are pale when only some are marked, and have a dot, so that one sees they can be pressed. A press on a date opens the exact times, for times such as 17:30 and for the same times on several days.
+- A finger that goes sideways marks one row, and one that goes up or down scrolls the page. A mouse marks a block. It is saved once, when it is let go. What one more tap takes back has no message, everything else has one with Undo, which takes back only that change. If it could not be saved, that message goes, and the one with "Try again" stands there alone.
+- On the board nothing moves under a finger: a line or a button that comes with the first tap stands below the cells, or has its place from the start. When the last tap settles what others had changed, a quiet line keeps the place of the note until it is off the screen.
+
+## Pictures of a show
+
+- One place for all of them, the tab Pictures: an album for each folder and for each paste of links, the newest on top. They stay in Google Drive, and every album leads there. A word that something was removed also says that it is still in Drive.
+- Up to three pictures stand whole, side by side and equally high: a poster is not recognised by the square in its middle. From four on they are squares, and a long album shows its first rows and a button for the rest.
+- With a key of the server a folder looks like every other album. Without one, or when Google does not answer, Google's own view of the folder stands in the same place under the same heading, with one line that says so.
+- Whoever sees no picture is told what to do in the words of Google Drive, exactly as they stand there (`texts/google-words.ts`), and an album that cannot be seen still has its way to Drive for admins, because only there it can be shared. A member reads whom to ask, and has no button that would be refused.
+- An album without a name goes by its day. A second one of that day has a number, “(2)”, and the first keeps its name.
+- Adding is one field for any number of links. It says at once what it found, what it left out and why, and names the links it cannot take. Afterwards one box says what else there is to do: tell the chat, or share the pictures in Drive first. It stands over the albums; when the pictures went into an album that was there, it stands in that album, under its name. Undo is always in it, and it comes into view by itself.
+- **The dock** (`features/pictures/picture-dock.tsx`) holds one picture while the reader goes on using the page: on a phone across the bottom, on the navigation; from `md` in the corner; from `lg` as a column beside the page. The same buttons stand in the same order everywhere, and turning the page moves none of them.
+- It stays from page to page within a show. Below `lg` it folds to its bar when another kind of page opens, because there it would lie on what that page is for. On a phone on its side there is room for the bar only.
+- It has neighbours. A page ends higher (`--dock-below`), a toast on a phone stands on its bar (`--dock-lift`), and a video of YouTube stops when the dock would lie on it, because nothing may (`--dock-covers`). From `md` Ask opens in the same corner: until `lg` the dock is away while Ask is open, from `lg` Ask stands beside the column. The planner and stage view have none, and it is never printed.
+- What is open is marked on the page (`aria-current`) and stays in view. The page keeps its place when the dock comes, folds or goes.
+- Escape and × close it, and below `lg` Back does too. The focus goes back to the picture that was shown last. Full screen is one press on the picture; Back and Escape lead from there to the dock and not out of the page.
+- Full screen (`picture-frame.tsx`) is always dark, because a picture of a stage is. Arrows, swipe and double tap work as in the gallery of a phone, and each has a button as well.
+- The sheet music of a song opens in the same dock and goes along from song to song. There it is as wide as the dock and is read from its top.
+- A picture that did not load says so in its own place, with "Try again" and the way to Drive. The others are not touched by it.
+
+## Tempo and metronome
+
+- The tempo stands next to the key on the song page, in stage view and on the setlist (in front of the people where large text leaves no room for a column), as it is printed above the first bar of a song sheet. Not in the setlist on the screen, the ideas or on Home: nobody picks a song by its tempo there.
+- No tempo is no news: the place stays empty. Only the song page says so, with the way to find it.
+- The metronome is for finding a tempo by tapping along and for practising with it. Trying another tempo changes nothing for others until a show admin saves it.
+- Below `lg` it stays folded behind one button, so that who plays what is not a long way down. The same button then says "Stop the metronome": a second tap in the same place always ends the sound.
+- A song with a recording has one play button, the round one under the drawing. A tap on the drawing starts it as well.
+- It takes turns with the recording: starting one stops the other. Tapping works while the recording plays. Tapping over a running count silences it, and it comes back in on the beat of the taps.
+- The note swings and arrives exactly on the beat, so people see the next beat coming. It follows the clicks of the sound and no clock of its own.
+- On stage it is silent, without a setting for it. A second touch or turning the page stops it. Its place is reserved at rest, so nothing moves when it starts.
+- Only the small numbers light up, never a surface: above 180 beats a minute that would flash more than three times a second. With reduced motion the note stays still and the numbers still step. Screen readers hear that it started and stopped, not every beat.
+
+## Charts
+
+Pieces live in `src/components/charts`, drawn with plain HTML. No chart library.
+
+| Question | Form |
+| --- | --- |
+| how one whole divides | `SplitBar`: one bar as wide as its place |
+| who or what has how many | `BarList`: rows with a bar from the left, all on one scale, 8 rows and the rest behind `FoldButton` |
+| how it went, week by week | `ColumnChart`: columns with an axis if they have parts, lower ones with the number on top if not |
+| which day and hour | a table with a tint in five steps; the hours before and after anybody can are one row each |
+| how much of a limit is used | `Meter` |
+
+All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar or column. `tones.ts` gives every meaning its token: `chart-step-1` to `-5`, `chart-count`, `chart-late`, `chart-no`, `chart-none`, with `on-chart-step-*` for a number on top. Fills carry `chart-mark`, so they survive printing and high contrast mode.
+
+- One question for each chart, as its heading. Under it the answer: a headline in poster type and a sentence, both computed from the numbers. The picture is the proof. Then what to do about it, if anything. With nothing to draw there is no empty picture, only the reason and the next step.
+- Jade is a yes in five steps: free, can do it, learning to ready, coming. Indigo is a plain count. Turmeric is late, lacquer can't come. An empty outline is a missing answer or a missing person. A new colour has to keep its distance for colour-blind people and 3:1 on both backgrounds.
+- The legend is also the readout: all numbers together at rest, one column or row while somebody points at it, taps it or moves there with the arrow keys. No floating tooltips: on a phone a finger would cover them.
+- Lengths are exact, also for small numbers and with the gaps between parts. A part too narrow for its number leaves it to the legend and the table.
+- Every number can be read without pointing: on the bar, or in the table behind "Show as table". A chart that is a table needs no switch.
+- Say in one short sentence what a number counts and whom it leaves out. Numbers are never rounded up. The running week or month is striped (`chart-stripes`), called "Now" and in the table "so far".
+- Charts help to plan. They never rank who answers late or practises little.
+- Nothing grows or slides in. While another range loads, the old picture stays and dims.
+
+## Between two shows
+
+- When nothing of the reader is ahead, Home stays warm: the poster is their last show, with the songs they were on, and "What's next" has the one step that helps. A club admin starts the next show, everybody marks free time or chooses parts if that is still missing.
+- What is over is a memory. It asks for nothing: no answers, no practice, no readiness, no empty places. A show is over once its day has passed (`useShowOver`). Then its pages have no solid button, to-do or reminder, and planning a rehearsal first asks whether the show has another date. Show admins can still correct everything.
+- On Shows the last three keep their covers while nothing is ahead. Older ones are rows.
+- For two weeks after a show, Home and the first row of the past shows lead to its pictures, if there are any.
+- An invitation to another club stands on top of Home, not only on Me. Below it stands what an admin has changed in the reader's free time. Both are there whatever Home is about.
+- "Later rehearsals" and "Also needed" say what follows. A heading is never only "Then".
+
+## Search
+
+- People, shows, songs. It finds whoever the reader may see anyway: the whole club for whoever runs a show, else the people of their own shows, also of those that are over. Everybody is there once, with their shows, and leads to their own row.
+- On a phone the second line has what tells two results apart, so that no name is cut short.
+
+## The Club area
+
+- Overview answers "what needs me now". The poster has the most urgent thing with its one action, on the day of a show what to open. Beside it the next four, then the rest by show. What can wait stays folded while something else is due.
+- One need, one place: two rehearsals at the same time are one line with the one to move, and nobody is reminded to answer for a rehearsal that has to move. Free time is asked for once, whatever number of shows it is for.
+- If the reader's own answer is missing too, "Will you be there?" comes before the reminder for the others.
+- A show row has three facts, songs, practice, rehearsal, and each opens the place where it can be changed.
+- A new club sees three numbered steps instead, and Charts leads to the same next step. Without songs ahead, Charts says why it is empty. A chart without a single number is a sentence, not an empty frame.
+- Charts plan: the best time opens the planner with that time filled in, "See who doesn't have a song" opens the list of these people.
+- History is a list of sentences by day. Names are bold, in `<bdi>`, and never part of the sentence's own words. It cannot be edited, and says so. While nothing is written down, it says what will be here and has no filters.
+- Who runs only some shows gets "your shows" in every sentence, and nothing about others, not even a number.
+
+## Inviting
+
+- There are two links. The invite link lets in whoever opens it, so it is for the group chat. The link for asking to join only sends a request, so it is for a public post. The poster on People has the first, "Write a post" the second, and a club admin never has to choose between two addresses.
+- "…" stands beside the link that it changes, on the poster and in the sheet of the post.
+- The link in a post stands under the text, in a line of its own that cannot be edited away, and is in every copy. It goes on with the first copy, not when somebody has a look. A post is copied on phones too: it goes into another app, not to a person.
+- Requests stand on top of People while somebody waits, in rows like those of members, because that is what they become. "Accept" is on the row, the rest in its menu. The name is never cut off: the given name comes last, and by it the admin knows who asks. "Accept all" asks once, says how many are not in view, leaves out whoever has to be looked at twice (the name of somebody else, or removed before) and says so. "Decline all" asks too, although there is an Undo: once that message is gone, these people are kept out for two weeks.
+- Nobody is told by Lossify. So after accepting there is a message to copy and "Add to a show" under the rows, as long as the page is open. The rows can be long, so the usual message at the edge of the screen says who was accepted and where to look. Whoever posts it later finds it in "…" beside the link of the post.
+- Whoever opens a link decides on that page and signs in on it too. What they have asked is there again under the same address, and on Me for somebody who is in another club.
+- Google lets nobody sign in inside Facebook, Messenger, Instagram, Threads or Zalo. There the page has only the way out, and all of it fits a phone of 360 × 640 without scrolling.
+
+## Fields, dates and times
+
+- No picker made by the browser: no `<input type="date">`, `type="time"`, `type="number"` or `<select>`. They look different on every device and write dates in the language of the browser.
+- Everything that holds one line has the same height, corner and surface (`components/ui/field.ts`), and everything that opens from it the same surface, shadow and row height. The list or the month stands under its field, above it near the lower edge.
+- A field with a mistake has a frame of 2 px in red, so that it is seen beside the frame of the focus.
+- The month looks like the one beside the rehearsals: weeks from Monday, today underlined, the chosen day full of the ink, a day with a rehearsal still to come tinted (`ink-mark`), the show day as its cover. Past days are quieter and can still be chosen. "Today" is there only when today is not in sight.
+- Nothing moves under the finger: the arrows stay where they are in every month. The month has as many rows as it needs, and where it hangs above its field always room for six.
+- The name of the month opens the twelve months of the year in the same box, and the arrows go by year then. From the open month, a day next autumn is four presses away.
+- With a mouse the caret stays in the field while the month is open: "26/12", "26 12", "2/1/2027" or "26 Dec" can be typed, and the month follows. Typing behind a whole date starts a new one. Without a year it is the next such day, or the one that was up to 30 days ago. What is no day stays in the field with a word about it, and 31/2 says what is wrong with it.
+- A finger gets the month alone, never the keyboard as well. Where the month fits neither under nor above its field, the page moves the field up first (`field-place.ts`). If that is not enough on a small phone, the month lies over the field and says its name. It never stands beside it.
+- What opens never hides the label of its field: upwards it starts above the label.
+- A list of times shows about seven of them and opens with the chosen one in the middle. The rows at its ends are cut through their figures, which says that there are more. In a list of quarter hours or finer the full hours are bold, because that is what the eye looks for. "19", "1930" or "19:30" goes there, also while the list is closed.
+- An end that the form would refuse is not offered. One that has become impossible stays in its field and says so when the form is sent.
+- Under a date stands how far away it is, not the date once more.
+- Escape, Back, a press beside and a swipe close only what is open on top (`CloseOnBack`, `keepBehindList`), never the form behind it, and never press what lies under the finger.
+
+## Behaviour that must hold
+
+- WCAG 2.2 AA: visible focus, 44 px touch targets (24 px minimum on desktop; the exception is below), names on icon buttons, focus returns to its trigger, live regions for results that appear elsewhere, headings in order, one `h1`.
+- The one exception to 44 px: a single hour in `HourGrid` is 39 × 32 px on a phone of 360 px. With 44 px the board would be 168 px longer, and a wrong tap costs one more tap. On the board for free time the rows with a name and the dates are 44 px high and are the large way to the same. Nothing else may take this as an example.
+- Works at 360 px without sideways scrolling, and with 200 % text. What depends on the size of the text asks its container (`@max-[18rem]`), not the screen: only the first grows with the text. Buttons wrap, drawings and small faces make way, the day of a rehearsal stands above it instead of beside it, and no word breaks.
+- What people type can be a link of 100 letters. It breaks instead of widening the page: `wrap-anywhere` on the text or on the box around it.
+- A menu gets its width from `w-*`, never from `min-w-*`, which would ignore the edge of the screen.
+- Undo instead of "are you sure" when the action can be undone. Confirm only what cannot. Removing somebody from a show shows first what that leaves empty, because the same sheet then goes on with who takes over. If it leaves nothing empty, it just happens. For 15 minutes the person stands on top of "Add people" as "Just removed" and comes back with their songs, because the message with Undo is gone after seconds. It is the same with pictures, on top of "Add pictures".
+- An empty place takes one person with one tap, wherever it is filled. "Choose several" is there for two guitars. In the song form people are ticked, because nothing is saved before the form is.
+- A rehearsal that is still ahead is cancelled, one that is over is deleted. Both words mean the same step, but only the first is news for the people who are needed.
+- One solid button at a time: the most urgent thing to do. While an item of "Still to do" has it, "Add song" is an outline. What can wait stays folded on a phone, such as the running order in the planner.
+- A filter such as "No songs 2" says what is missing and offers the one thing that helps all of these people: a reminder for what they can do themselves, a button for what only a show admin can.
+- Going back returns to where people were: same search, same filter, same person open, same place on the page. After a rehearsal is saved, and from a later rehearsal on Home, the list opens at that rehearsal (`?answers=`).
+- Messages for other people (a post for the public: see "Inviting"): the button says "Share a reminder" on a phone and "Copy a reminder" elsewhere, never "Send" or "Notify". Afterwards "Copied. Paste it into a message to send it." or, after sharing, nothing. One person is greeted by their given name. Several are greeted as "everyone", and the names it is about follow in full, because given names repeat. A message never has a reason, somebody's own note or their readiness in it.
+- A toast's button stands next to the text while there is room for both, and moves under it otherwise. When somebody signs in or out, all of them go: the next person must not undo what the last one did.
+- Errors say what happened and what to do, next to the field or in a toast. "Try again" stands there only when the same can work in a moment, not after a refusal (`notify.failed`). Text someone typed is never lost (`useDraft`).
+- Empty states say what will be here and give the one next step.
+- Dates through `useFormat()` (club time zone, 24-hour clock).
+
+## Do not
+
+Gradient text, blur or glass, sparkle icons, coloured side borders, cards in cards, grids of identical cards, eyebrow labels, arrows on buttons, badges for things that are not a state, fake paper texture, third-party artwork, emoji as icons.

@@ -1,28 +1,38 @@
-import { Link, Outlet } from "react-router-dom"
+import { Outlet, ScrollRestoration } from "react-router-dom"
 
-import { LossifyLogo } from "@/components/shared/lossflow-logo"
+import { LanguageSwitch } from "@/components/shared/language-switch"
+import { LossifyLogo } from "@/components/shared/lossify-logo"
 import { ThemeToggle } from "@/components/shared/theme-toggle"
-import { Button } from "@/components/ui/button"
+import { PageAnnouncer } from "@/layouts/page-announcer"
+import { CoverWall } from "@/pages/public/cover-wall"
 
+const GUTTER = "px-4 md:px-8 lg:px-12 xl:px-16"
+
+/** Signed-out pages: a wall of covers, above the page on phones and beside it on wide screens. */
 export function PublicLayout() {
   return (
-    <div className="min-h-svh bg-background text-foreground">
-      <header className="absolute inset-x-0 top-0 z-20">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link to="/" aria-label="Lossify home">
-            <LossifyLogo />
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button variant="outline" render={<Link to="/login" />}>
-              Enter workspace
-            </Button>
-          </div>
+    <div className="flex min-h-svh flex-col lg:grid lg:grid-cols-[minmax(27rem,2fr)_3fr] lg:grid-rows-[auto_1fr]">
+      <header
+        className={`flex min-h-16 flex-wrap items-center justify-between gap-x-2 py-2 lg:min-h-24 ${GUTTER}`}
+      >
+        <LossifyLogo withWordmark />
+        <div className="-mr-2 flex items-center gap-1">
+          <LanguageSwitch quiet />
+          <ThemeToggle />
         </div>
       </header>
-      <main>
+      <CoverWall className="h-[clamp(7.5rem,60svh-16rem,14.5rem)] lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-svh" />
+      <main
+        id="main"
+        tabIndex={-1}
+        className={`flex flex-1 flex-col pt-8 pb-12 outline-none lg:justify-center lg:pt-0 lg:pb-24 ${GUTTER}`}
+      >
         <Outlet />
       </main>
+      <PageAnnouncer />
+      <ScrollRestoration />
     </div>
   )
 }
+
+export default PublicLayout

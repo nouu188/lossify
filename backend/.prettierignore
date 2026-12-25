@@ -1,0 +1,3 @@
+src/contracts
+src/generated
+prisma/migrations

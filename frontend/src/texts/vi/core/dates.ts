@@ -1,0 +1,35 @@
+import type { CoreTexts } from "@/texts/en/core"
+import {
+  count,
+  countdown,
+  countdownInside,
+  date,
+  day,
+  dayShort,
+  span,
+  weekday,
+  weekdayShort,
+} from "@/texts/vi/words"
+
+export const dates: CoreTexts["dates"] = {
+  weekday: weekdayShort,
+  month: (d) => `tháng ${d.month}`,
+  weekdayNarrow: (n) => (n === 0 ? "CN" : `T${n + 1}`),
+  weekdayFull: (n) => weekday(n),
+  monthAndYear: (d) => `Tháng ${d.month}/${d.year}`,
+  span: ({ first, last }) => span(first, last),
+  day,
+  dayShort,
+  dayAndYear: (d) => `${day(d)}/${d.year}`,
+  dayAndYearShort: (d) => `${dayShort(d)}/${d.year}`,
+  shortDate: date,
+  dayAndTime: (day, time) => `${day}, ${time}`,
+  pastMidnight: (range) => `${range} hôm sau`,
+  justNow: "Vừa xong",
+  minutesAgo: (n) => `${count(n, "phút")} trước`,
+  inMinutes: (n) => `${count(n, "phút")} nữa`,
+  hoursAgo: (n) => `${count(n, "giờ")} trước`,
+  inHours: (n) => `${count(n, "giờ")} nữa`,
+  countdown,
+  inside: { countdown: countdownInside, shortDate: (d) => `ngày ${date(d)}` },
+}

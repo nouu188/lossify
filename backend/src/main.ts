@@ -1,11 +1,35 @@
-import { Logger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
+import { loadEnv } from './config/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.enableShutdownHooks();
-  await app.listen(process.env.PORT ?? 3000);
+  // Files made from here on, the database above all, are for this account only.
+  process.umask(0o077);
+  const env = loadEnv();
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+    logger:
+      env.NODE_ENV === 'production'
+        ? new ConsoleLogger({ json: true })
+        : undefined,
+  });
+  configureApp(app, env);
+  if (env.NODE_ENV === 'production') {
+    if (!env.GOOGLE_CLIENT_ID)
+      Logger.warn(
+        'GOOGLE_CLIENT_ID is not set: nobody can sign in.',
+        'Bootstrap',
+      );
+    if (!env.PRIVACY_CONTACT)
+      Logger.warn(
+        'PRIVACY_CONTACT is not set: /privacy sends people to an admin of their club.',
+        'Bootstrap',
+      );
+  }
+  await app.listen(env.PORT, env.HOST);
 }
 
 void bootstrap().catch((error: unknown) => {

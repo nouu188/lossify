@@ -1,0 +1,14 @@
+# Example for one small server: Caddy does HTTPS, Lossify does everything else.
+# The security headers come from the app itself (backend/src/page.ts), so there is nothing to add here.
+#
+# There is no access log on purpose. Private calendar addresses and invite links carry their secret in the
+# path. If you need a log, leave /api/calendar/*, /api/join/* and /join/* out of it.
+
+lossify.example.com {
+	encode zstd gzip
+	# Caddy replaces X-Forwarded-For with the real address of the visitor. Keep exactly one proxy in front.
+	reverse_proxy 127.0.0.1:3000 {
+		# Live updates and AI answers are streams.
+		flush_interval -1
+	}
+}

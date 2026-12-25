@@ -1,0 +1,124 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { createHash, randomBytes } from 'node:crypto';
+import type { Request, Response } from 'express';
+import { ENV, SESSION_SLIDE_MS } from '../../config/env';
+import type { Env } from '../../config/env';
+import { DAY } from '../../contracts/logic';
+import { PrismaService } from '../../database/prisma.service';
+import type { Db } from '../../database/prisma.service';
+import type { Session, User } from '../../generated/prisma/client';
+import { RealtimeHub } from '../realtime/realtime.hub';
+
+/** However often it is used, a session ends this long after the sign-in. */
+export const SESSION_MAX_MS = 180 * DAY;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Browsers refuse a `__Host-` cookie that another site under the same domain tries to set. */
+export const sessionCookieName = (env: Pick<Env, 'COOKIE_SECURE'>): string =>
+  env.COOKIE_SECURE ? '__Host-lossify_sid' : 'lossify_sid';
+
+export const hashToken = (token: string): string =>
+  createHash('sha256').update(token).digest('hex');
+
+/** Opaque, revocable sessions. Only sha256(token) is stored. */
+@Injectable()
+export class SessionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly hub: RealtimeHub,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  private get ttlMs(): number {
+    return this.env.SESSION_TTL_DAYS * DAY;
+  }
+
+  /** The session token of this request. cookie-parser turns `j:` values into objects, so anything odd is null. */
+  readToken(req: Request): string | null {
+    const cookies = req.cookies as Record<string, unknown> | undefined;
+    const value = cookies?.[sessionCookieName(this.env)];
+    return typeof value === 'string' && TOKEN.test(value) ? value : null;
+  }
+
+  /** Creates a session row and returns the raw token for the cookie. */
+  async create(db: Db, userId: string): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    await db.session.create({
+      data: {
+        id: hashToken(token),
+        userId,
+        expiresAt: new Date(Date.now() + this.ttlMs),
+      },
+    });
+    return token;
+  }
+
+  /** Returns the user for a live session. Expired rows are deleted; rows close to expiry slide forward. */
+  async resolve(
+    token: string,
+  ): Promise<{ user: User; session: Session; slid: boolean } | null> {
+    const id = hashToken(token);
+    const row = await this.prisma.session.findUnique({
+      where: { id },
+      include: { user: true },
+    });
+    if (!row) return null;
+    const now = Date.now();
+    const expiresAt = row.expiresAt.getTime();
+    const lastEnd = row.createdAt.getTime() + SESSION_MAX_MS;
+    if (Math.min(expiresAt, lastEnd) <= now) {
+      await this.end(token);
+      return null;
+    }
+    const { user, ...session } = row;
+    const next = Math.min(now + this.ttlMs, lastEnd);
+    const slid = expiresAt - now < SESSION_SLIDE_MS && next > expiresAt;
+    if (slid) {
+      session.expiresAt = new Date(next);
+      // updateMany: the person may have logged out in another tab since the row was read.
+      await this.prisma.session.updateMany({
+        where: { id },
+        data: { expiresAt: session.expiresAt },
+      });
+    }
+    return { user, session, slid };
+  }
+
+  /** Ends one session and its event streams. */
+  async end(token: string): Promise<void> {
+    const id = hashToken(token);
+    await this.prisma.session.deleteMany({ where: { id } });
+    this.hub.disconnectSession(id);
+  }
+
+  /** Ends every session of a person and their event streams. */
+  async endAll(userId: string): Promise<void> {
+    const [sessions] = await this.prisma.$transaction([
+      this.prisma.session.findMany({ where: { userId } }),
+      this.prisma.session.deleteMany({ where: { userId } }),
+    ]);
+    for (const { id } of sessions) this.hub.disconnectSession(id);
+  }
+
+  setCookie(res: Response, token: string): void {
+    res.cookie(
+      sessionCookieName(this.env),
+      token,
+      this.cookieOptions(this.ttlMs),
+    );
+  }
+
+  clearCookie(res: Response): void {
+    res.clearCookie(sessionCookieName(this.env), this.cookieOptions(undefined));
+  }
+
+  private cookieOptions(maxAge: number | undefined) {
+    return {
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      path: '/',
+      secure: this.env.COOKIE_SECURE,
+      ...(maxAge === undefined ? {} : { maxAge }),
+    };
+  }
+}

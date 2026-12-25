@@ -1,0 +1,68 @@
+/**
+ * What Lossify does with what it knows about people, for everyone who opens /privacy, also before they sign in. Every
+ * line must stay true of the code (SECURITY.md, "The walls") and say the same in both languages.
+ */
+export const privacy = {
+  lead: "What Lossify stores about you, who can see it and how long it stays.",
+  stored: {
+    title: "What Lossify stores",
+    list: [
+      "From Google: your name, profile picture, email and the ID of your Google account.",
+      "From you, or filled in for you by an admin: voices and instruments, free time, rehearsal answers, what you bring to a show and whether you can.",
+      "From you: how well you know your songs, your keys, the ideas you like, your language, your calendar link and what you write in Lossify.",
+      "From show admins: links to pictures of your shows in Google Drive, never the pictures.",
+      "When you ask to join: what you enter and when you sent it.",
+      "On your device: a cookie that keeps you signed in, how you like Lossify to look, the setlist for the stage and, until you close the tab or sign out, what you've been typing.",
+    ],
+  },
+  seenBy: {
+    title: "Who can see it",
+    list: [
+      "Your request to join and your email: club admins only.",
+      "Free time and rehearsal answers with their reasons: only you, the admins of your shows and club admins.",
+      "What you bring to a show: everyone in that show and club admins. Whether you can bring it: only you, the admins of that show and club admins.",
+      "Name, profile picture, voices and instruments: show admins, club admins and everyone in the same show.",
+      "How well you know a song, your keys and the ideas you like: everyone in the same show and club admins.",
+      "Pictures of a show: everyone in that show and club admins. Outside Lossify, anyone who has the Google Drive link.",
+      "The person who runs the server can read everything stored on it.",
+    ],
+  },
+  kept: {
+    title: "How long it stays",
+    list: [
+      "Requests without an answer: about 30 days. Declined requests: about 14 days.",
+      "Accounts in no club: 30 days after leaving the last one or last signing in, whichever is later. Longer while a request to join is stored.",
+      "Reasons in rehearsal answers: 30 days after the rehearsal, or until you delete them.",
+      "Club history: up to a year.",
+      "Chats with Lossify AI: 30 days after the last message. Reported answers: 180 days.",
+    ],
+  },
+  server: {
+    title: "Server log and backups",
+    list: [
+      "When someone signs in or is refused access, the server writes down the IP address and the account's ID to find the cause of problems.",
+      "Only the person who runs the server can read this. They decide how long to keep it, and how long to keep backups, which can still hold deleted data.",
+    ],
+  },
+  others: {
+    title: "Other companies",
+    list: [
+      "Google: when you sign in, when a page shows someone's profile picture, and when you look at the pictures of a show or at sheet music. Your browser then loads them from Google Drive, so Google sees your IP address and the address of this app.",
+      "YouTube, Spotify and SoundCloud: when you play a recording.",
+      "Anthropic, an AI company in the United States: your messages, only after you agree to use Lossify AI. When others in your club use it, details about you can be sent with a code instead of your name. You can opt out under Me.",
+    ],
+  },
+  rights: {
+    title: "Your rights",
+    list: [
+      "Change your details or leave a club under Me.",
+      "Withdraw a request on the page where you sent it or under Me.",
+      "To see or delete all your data, use the contact below.",
+    ],
+  },
+  contact: {
+    title: "Contact",
+    /** When nobody is named on this server. */
+    clubAdmin: "An admin of your club.",
+  },
+}

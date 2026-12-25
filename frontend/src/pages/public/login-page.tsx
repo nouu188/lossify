@@ -1,62 +1,77 @@
-import { ShieldCheck, UserRound } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { Link, Navigate, useSearchParams } from "react-router-dom"
 
-import { useAppDispatch } from "@/app/hooks"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { SpectrumRail } from "@/components/shared/spectrum-rail"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { startMockSession } from "@/features/session/session-slice"
+import { useGetAuthConfigQuery, useGetMeQuery } from "@/app/api/endpoints/auth"
+import { useAppSelector } from "@/app/hooks"
+import { safeReturnTo } from "@/app/session/return-to"
+import { chatLinks } from "@/lib/chat-links"
+import { inAppHere } from "@/lib/in-app-browser"
+import { PublicPage } from "@/pages/public/public-page"
+import { SignInBox } from "@/pages/public/sign-in-box"
+import { useTexts } from "@/texts"
 
-export function LoginPage() {
-  const dispatch = useAppDispatch()
-  const navigate = useNavigate()
+export default function LoginPage() {
+  const texts = useTexts()
+  const t = texts.signIn
+  const [params] = useSearchParams()
+  const returnTo = safeReturnTo(params.get("returnTo"))
+  const config = useGetAuthConfigQuery()
+  const me = useGetMeQuery()
+  const sessionEnded = useAppSelector(
+    (state) => state.appState.session === "ended"
+  )
 
-  function continueAs(role: "member" | "admin") {
-    dispatch(
-      startMockSession({
-        userId: role === "admin" ? "member-anh" : "member-minh-an",
-        role,
-      })
-    )
-    void navigate("/app/spaces")
+  if (me.data) return <Navigate to={returnTo ?? "/app"} replace />
+
+  const underlined = (to: string) => (words: string) => (
+    <Link
+      to={to}
+      className="font-medium text-foreground underline underline-offset-4"
+    >
+      {words}
+    </Link>
+  )
+  // The page to start a club sends everybody here who is not signed in.
+  const startingClub =
+    returnTo === "/start" && config.data?.clubSignUp !== false
+
+  const heading = () => {
+    if (sessionEnded)
+      return {
+        title: t.again,
+        lead: t.ended,
+      }
+    if (startingClub)
+      return {
+        title: texts.start.title,
+        lead: t.startClubLead,
+      }
+    return {
+      title: t.title,
+      lead: t.lead,
+    }
   }
+  const { title, lead } = heading()
+
+  if (inAppHere())
+    return (
+      <PublicPage tab={t.tab} title={title}>
+        <SignInBox address={chatLinks.login(returnTo)} to="lossify" />
+      </PublicPage>
+    )
 
   return (
-    <section className="flex min-h-svh items-center justify-center px-4 py-24">
-      <Card className="motion-rise w-full max-w-md">
-        <SpectrumRail bars={28} />
-        <CardHeader>
-          <Badge variant="brand" className="mb-2">
-            Lossless workspace
-          </Badge>
-          <CardTitle className="text-2xl">Choose a preview role</CardTitle>
-          <CardDescription>
-            Both roles use the same sample data. You can switch at any time from
-            the sidebar.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <Button size="lg" onClick={() => continueAs("member")}>
-            <UserRound data-icon="inline-start" />
-            Continue as member
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={() => continueAs("admin")}
-          >
-            <ShieldCheck data-icon="inline-start" />
-            Continue as admin
-          </Button>
-        </CardContent>
-      </Card>
-    </section>
+    <PublicPage tab={t.tab} title={title} lead={lead}>
+      <SignInBox address={chatLinks.login(returnTo)} to="lossify" />
+      <div className="grid justify-items-start gap-3 text-sm text-pretty text-muted-foreground">
+        <p>
+          {startingClub
+            ? t.clubIsHere
+            : config.data?.clubSignUp
+              ? t.newHereOrStart({ link: underlined("/start") })
+              : t.newHere}
+        </p>
+        <p>{underlined("/privacy")(texts.common.pages.privacy)}</p>
+      </div>
+    </PublicPage>
   )
 }

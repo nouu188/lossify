@@ -1,0 +1,56 @@
+# Example systemd unit. Copy to /etc/systemd/system/, change the paths, then:
+#   systemctl daemon-reload && systemctl enable --now lossify
+#
+# Lossify runs as its own user, can write only to its data folder, and sees nothing of the rest of the server.
+# `yarn db:deploy`, `yarn club:create`, `yarn club:ai` and `yarn db:backup` need the same settings and the same user.
+# A backup is written to `backups/` in the folder it is started from.
+
+[Unit]
+Description=Lossify
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lossify
+Group=lossify
+WorkingDirectory=/srv/lossify/backend
+Environment=NODE_ENV=production
+# Owned by root, mode 600: systemd reads it, the app cannot. It needs at least:
+#   APP_ORIGIN=https://<your-domain>
+#   GOOGLE_CLIENT_ID=<your OAuth web client id>
+#   PRIVACY_CONTACT=<whom people ask about their data>
+#   WEB_DIR=/srv/lossify/frontend/dist
+#   DATABASE_URL=file:/var/lib/lossify/lossify.db
+EnvironmentFile=/etc/lossify.env
+ExecStart=/usr/bin/node dist/main
+Restart=on-failure
+RestartSec=3
+
+UMask=0077
+StateDirectory=lossify
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

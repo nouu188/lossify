@@ -1,0 +1,16 @@
+/* The setlist on paper: black on white in either theme, and nothing on the page but the sheet. */
+@media print {
+  html:has(.setlist-sheet) {
+    background: white !important;
+    color-scheme: light;
+  }
+  body:has(.setlist-sheet) {
+    visibility: hidden;
+  }
+  .setlist-sheet {
+    visibility: visible;
+    --foreground: black;
+    --muted-foreground: oklch(0.35 0 0);
+    --border: oklch(0.75 0 0);
+  }
+}

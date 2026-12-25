@@ -1,0 +1,134 @@
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  Logger,
+} from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { LogicError } from '../contracts/logic';
+import type { ProblemCode } from '../contracts/api';
+import { because } from '../contracts/problems';
+import type { Because } from '../contracts/problems';
+import { Prisma } from '../generated/prisma/client';
+import { AppError, ProblemExtras } from './app-error';
+import { sendProblem, toProblem } from './problem';
+import { logSecurity, requestFacts } from './security-log';
+import type { SecurityEvent } from './security-log';
+
+interface Mapped {
+  status: number;
+  code: ProblemCode;
+  because: Because;
+  extras?: ProblemExtras;
+}
+
+/** Worth a line in the security log. An ordinary 401 or 404 is not: it would hide the rest. */
+const LOGGED: Partial<Record<ProblemCode, SecurityEvent>> = {
+  'auth/invalid-credential': 'sign-in-refused',
+  forbidden: 'access-refused',
+  'rate-limited': 'rate-limited',
+};
+
+function mapException(exception: unknown): Mapped {
+  if (exception instanceof AppError) {
+    return {
+      status: exception.status,
+      code: exception.code,
+      because: exception.because,
+      extras: exception.extras,
+    };
+  }
+  if (exception instanceof LogicError) {
+    return {
+      status: exception.code === 'section/not-found' ? 404 : 409,
+      code: exception.code,
+      because: exception.because,
+    };
+  }
+  if (exception instanceof ThrottlerException) {
+    return {
+      status: 429,
+      code: 'rate-limited',
+      because: because('too-many-requests'),
+    };
+  }
+  if (exception instanceof HttpException) {
+    const status = exception.getStatus();
+    if (status === 400)
+      return {
+        status,
+        code: 'validation/failed',
+        because: because('unreadable'),
+      };
+    if (status === 401)
+      return { status, code: 'auth/required', because: because('sign-in') };
+    if (status === 403)
+      return {
+        status,
+        code: 'forbidden',
+        because: because('forbidden'),
+      };
+    if (status === 404)
+      return { status, code: 'not-found', because: because('not-found') };
+    return { status, code: 'internal', because: because('internal') };
+  }
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    if (exception.code === 'P2002')
+      return {
+        status: 409,
+        code: 'conflict/duplicate',
+        because: because('already-exists'),
+      };
+    if (exception.code === 'P2025' || exception.code === 'P2003') {
+      return {
+        status: 404,
+        code: 'not-found',
+        because: because('not-found'),
+      };
+    }
+  }
+  return { status: 500, code: 'internal', because: because('internal') };
+}
+
+@Catch()
+export class ProblemDetailsFilter implements ExceptionFilter {
+  private readonly logger = new Logger('Errors');
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const http = host.switchToHttp();
+    const req = http.getRequest<Request>();
+    const res = http.getResponse<Response>();
+    const mapped = mapException(exception);
+
+    if (mapped.code === 'internal') {
+      this.logger.error(
+        exception instanceof Error ? exception.stack : String(exception),
+        req.traceId,
+      );
+    }
+    const event = LOGGED[mapped.code];
+    if (event) logSecurity(event, requestFacts(req));
+    if (res.headersSent) {
+      // Already streaming (SSE): nothing more can be sent.
+      if (!res.writableEnded) res.end();
+      return;
+    }
+    // Not for ai/limit-reached: those messages come back at midnight, not in a minute.
+    // The guard may know a longer wait than a minute.
+    if (mapped.code === 'rate-limited' && !res.hasHeader('Retry-After'))
+      res.setHeader('Retry-After', '60');
+    sendProblem(
+      res,
+      toProblem({
+        status: mapped.status,
+        code: mapped.code,
+        because: mapped.because,
+        extras: mapped.extras,
+        instance: req.originalUrl.split('?')[0],
+        traceId: req.traceId,
+      }),
+    );
+  }
+}

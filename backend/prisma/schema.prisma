@@ -1,0 +1,539 @@
+// Lossify schema. One record per real thing; ordering and small lists stay in Json columns.
+//
+// Provider-neutral on purpose, so moving to Postgres stays small: no @db.* attributes, and enums are TEXT
+// validated in code (contracts/constants.ts). What such a move involves: DATABASE.md.
+//
+// Ordering, parts and rehearsal songs live in JSON columns because they are always read and written
+// as a whole with their parent row inside one transaction (PostgreSQL JSON guidance §8.14.2).
+// Shapes of the Json columns are validated with zod in backend/src/common/json-columns.ts, those of the AI
+// chats in backend/src/modules/ai/ai-chats.service.ts.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// A Google (or dev-login) identity. Once it is in no club and has no JoinRequest it is deleted 30 days after the last sign-in
+/// or after leaving the last club, whichever is later: leaving sets lastLoginAt.
+model User {
+  id           String        @id @default(uuid(7))
+  /// Google `sub` claim; identity key (emails can change). Null for dev-login users.
+  googleSub    String?       @unique
+  /// Always stored lower-case.
+  email        String        @unique
+  name         String
+  avatarUrl    String?
+  createdAt    DateTime      @default(now())
+  lastLoginAt  DateTime?
+  /// "vi" or "en", as chosen in the app. Null = nothing chosen, so Vietnamese.
+  language     String?
+  /// Left out of everyone's AI requests, whether or not this person uses the AI. In every club, also after leaving one
+  /// and joining again: it is the person's wish, not the membership's.
+  aiExcluded   Boolean       @default(false)
+  sessions     Session[]
+  memberships  Member[]
+  joinRequests JoinRequest[]
+}
+
+/// Opaque server session (revocable). id = sha256(cookie token) hex; the raw token is never stored.
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// A club. A person can be in several; the interface shows one at a time.
+model Workspace {
+  id                String        @id @default(uuid(7))
+  name              String
+  /// IANA zone used for every date shown in the UI. No per-user timezone.
+  timezone          String        @default("Asia/Ho_Chi_Minh")
+  /// Json string[]: the club's part vocabulary ("Vocal", "Bass", ...).
+  parts             Json
+  /// Shareable invite link code (base64url, 16 random bytes). Null = link disabled.
+  inviteCode        String?       @unique
+  inviteExpiresAt   DateTime?
+  /// Member.id of the admin who created the current link (no FK; may point to a removed member).
+  inviteCreatedById String?
+  /// Link for public posts (base64url, 16 random bytes): whoever has it can ask to join, never get in. Null = never made. The
+  /// code stays while the link is off, so that the posts work again afterwards.
+  askCode           String?       @unique
+  askOpen           Boolean       @default(false)
+  /// Admins of shows may read the invite link and add people by email. Off until a club admin turns it on.
+  showAdminsInvite  Boolean       @default(false)
+  /// Lossify AI for the whole club. Off until a club admin turns it on.
+  aiEnabled         Boolean       @default(false)
+  /// The person who runs the server lets this club use the AI key. Off for clubs that people start themselves.
+  aiAllowed         Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  members           Member[]
+  spaces            Space[]
+  aiRuns            AiRun[]
+  events            ClubEvent[]
+  joinRequests      JoinRequest[]
+}
+
+/// History for club admins: who did what. Written in the transaction of the change; no route edits or deletes a line. Names are kept
+/// as they were, so an entry still makes sense when the person or the show is gone. Deleted after a year. When an
+/// account is deleted, its name goes from every entry.
+model ClubEvent {
+  id          String    @id @default(uuid(7))
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// CLUB_EVENT_GROUPS in contracts/constants.ts.
+  kind        String
+  /// User.id (no FK): only to say "you".
+  actorId     String?
+  actorName   String
+  /// A person or a show by name. Null for a person who never signed in: their name would be half their address.
+  subject     String?
+  /// User.id (no FK) when the subject is a person.
+  subjectId   String?
+  /// No FK: the show may be gone.
+  spaceId     String?
+  /// Json { field, before, after }[] | null.
+  changes     Json?
+  count       Int?
+  via         String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([createdAt])
+}
+
+/// Club membership AND waiting email invitation (userId null until the person with that address says yes).
+model Member {
+  id                String             @id @default(uuid(7))
+  workspaceId       String
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId            String?
+  user              User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Lower-case. For link joins: the Google email at join time.
+  email             String
+  /// "admin" | "member" (ROLES).
+  role              String             @default("member")
+  /// Json string[]: parts this person can play (self-service on first sign-in).
+  capabilities      Json
+  /// The admin who filled in `capabilities` for them, by the name of that moment. Null = they did it themselves, or
+  /// nobody has. When that admin leaves the club, the id goes and the name becomes FORMER_MEMBER.
+  partsByName       String?
+  partsById         String?
+  partsBy           Member?            @relation("PartsBy", fields: [partsById], references: [id], onDelete: SetNull)
+  /// The person had chosen `capabilities`, and then a club admin corrected them: still theirs, so no show admin may change
+  /// them (choseParts in common/access.service.ts).
+  partsCorrected    Boolean            @default(false)
+  joinedAt          DateTime?
+  /// When they asked to join, for somebody whose request was accepted: the record of their own wish. Null = came another way.
+  askedAt           DateTime?
+  /// Only while the invitation waits: who added the address. Null = unknown, or they have left the club.
+  invitedById       String?
+  invitedBy         Member?            @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  /// Secret in the person's calendar address (base64url, 32 random bytes). Null = no address yet.
+  calendarToken     String?            @unique
+  createdAt         DateTime           @default(now())
+  spaces            SpaceMember[]
+  availability      AvailabilitySlot[]
+  freeTimeHelp      FreeTimeHelp?
+  proposedSongs     SpaceSong[]        @relation("SongProposedBy")
+  updatedSongs      SpaceSong[]        @relation("SongUpdatedBy")
+  updatedRehearsals Rehearsal[]        @relation("RehearsalUpdatedBy")
+  songTakes         SongTake[]
+  replies           RehearsalReply[]
+  partsChosenFor    Member[]           @relation("PartsBy")
+  invited           Member[]           @relation("InvitedBy")
+  repliesSetFor     RehearsalReply[]   @relation("ReplySetBy")
+  gear              GearBringer[]
+  gearSetFor        GearBringer[]      @relation("GearSetBy")
+  aiConsents        AiConsent[]
+  aiConversations   AiConversation[]
+
+  @@unique([workspaceId, email])
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@index([email])
+  // SQLite looks through the whole table for every link that a deleted member leaves, unless it has an index.
+  @@index([partsById])
+  @@index([invitedById])
+}
+
+/// Somebody asks to join a club. Never a member: no right in the club comes from it. Deleted when they join or withdraw, and
+/// by the daily clean-up.
+model JoinRequest {
+  id           String    @id @default(uuid(7))
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Json string[]: what they chose from the club's parts.
+  capabilities Json
+  /// One line so that the club recognises them.
+  note         String?
+  createdAt    DateTime  @default(now())
+  /// Null = waiting. Also set when an admin removes somebody: until the row is deleted they cannot ask again.
+  declinedAt   DateTime?
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+/// A show (UI word "Show"). Status is derived from eventAt (logic.showPhase), never stored.
+model Space {
+  id          String         @id @default(uuid(7))
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  description String         @default("")
+  eventAt     DateTime
+  venue       String         @default("")
+  /// Json Cover = { ink, motif } (contracts/api.ts). The frontend draws it.
+  cover       Json           @default("{\"ink\":\"lacquer\",\"motif\":\"rays\"}")
+  /// Json LineupSection[] = [{ id, name, songIds[] }]: section order AND song order in one document.
+  /// A song is "finalized" iff its id is in here.
+  lineup      Json
+  /// Optimistic-concurrency token for the details form (name/date/venue/description) only.
+  version     Int            @default(1)
+  /// When the gear has to be there, and the day of the show ("2027-01-14", club time) that this was said for. Counts only
+  /// while that is still the day of the show and the moment is before `eventAt`.
+  gearBy      DateTime?
+  gearByFor   String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  gear        GearItem[]
+  members     SpaceMember[]
+  songs       SpaceSong[]
+  rehearsals  Rehearsal[]
+  pictures    PictureAlbum[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, eventAt])
+}
+
+/// Who is in a show, and whether they manage it. Workspace admins manage every show implicitly.
+model SpaceMember {
+  spaceId   String
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// "admin" | "member" (ROLES).
+  role      String   @default("member")
+  createdAt DateTime @default(now())
+
+  @@id([spaceId, memberId])
+  @@index([memberId])
+}
+
+/// Pictures of a show that stand in Google Drive: one shared folder, or a list of single files. Only where they are, never a
+/// picture.
+model PictureAlbum {
+  id        String   @id @default(uuid(7))
+  spaceId   String
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// What an admin called it. Empty: the page says the folder's name, or the day.
+  name      String   @default("")
+  /// A shared folder. Null: `files` holds single pictures.
+  folderId  String?
+  /// Some older folders open only with it.
+  folderKey String?
+  /// Json DriveRef[] in the order they were pasted. Empty for a folder.
+  files     Json
+  createdAt DateTime @default(now())
+
+  /// NULLs differ, so a show can have several albums of single files.
+  @@unique([spaceId, folderId])
+}
+
+/// One song of one show, from idea to lineup.
+model SpaceSong {
+  id            String     @id @default(uuid(7))
+  spaceId       String
+  space         Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  title         String
+  artist        String     @default("")
+  /// logic.songDedupeKey(title, artist); UNIQUE per space makes duplicate proposals race-safe (P2002 → 409).
+  dedupeKey     String
+  /// Json Cover = { ink, motif } a person chose. Null = derived from dedupeKey (logic.coverFor).
+  cover         Json?
+  /// Where to listen: any link; YouTube, SoundCloud and Spotify play inside the app (contracts/links.ts).
+  recordingUrl  String?
+  durationSec   Int?
+  /// Json SongCue[] = [{ id, label, atSec }], ascending. Belongs to recordingUrl; cleared when that changes.
+  cues          Json       @default("[]")
+  /// Key of the recording, next to `tone` (the show key).
+  recordingTone String?
+  /// Lyrics / chords / arrangement doc (UI "Sheet").
+  chartUrl      String?
+  /// Performance key (UI "Key").
+  tone          String?
+  /// Mid-song key change (UI "Key change", club word "Lên tone").
+  toneChange    String?
+  /// Beats per minute, LIMITS.tempoMin to tempoMax.
+  tempo         Int?
+  /// METERS in contracts/constants.ts, e.g. "6/8".
+  meter         String?
+  notes         String     @default("")
+  /// Json SongPart[] = [{ id, name, memberIds[] }] in display order.
+  parts         Json
+  proposedById  String?
+  proposedBy    Member?    @relation("SongProposedBy", fields: [proposedById], references: [id], onDelete: SetNull)
+  updatedById   String?
+  updatedBy     Member?    @relation("SongUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  /// Optimistic-concurrency token for PUT /songs/:id.
+  version       Int        @default(1)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  takes         SongTake[]
+
+  @@unique([spaceId, dedupeKey])
+  @@index([proposedById])
+  @@index([updatedById])
+}
+
+/// One person's own word on one song: a like while it is an idea, readiness and a comfortable key once
+/// they are on it. Rows, not Json on SpaceSong: many people write at the same time, each only their own.
+model SongTake {
+  songId    String
+  song      SpaceSong @relation(fields: [songId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  liked     Boolean   @default(false)
+  /// READINESS in contracts/constants.ts; null = not said yet.
+  readiness String?
+  /// The key that suits this person.
+  tone      String?
+  updatedAt DateTime  @updatedAt
+
+  @@id([songId, memberId])
+  @@index([memberId])
+}
+
+/// Free time, per club member (shared by all their shows). Kept as rows: many members write
+/// concurrently, each only their own. Server merges overlapping/touching slots (logic.applyChange).
+model AvailabilitySlot {
+  id        String   @id @default(uuid(7))
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  startsAt  DateTime
+  endsAt    DateTime
+  createdAt DateTime @default(now())
+
+  @@index([memberId, startsAt])
+}
+
+/// What the person themselves had said about their free time, for as long as somebody else's changes to it wait for their
+/// word. No row = all of it is their own word. Beside the slots and not on them: slots that touch are joined, and one that
+/// was taken away has no row to carry a mark.
+model FreeTimeHelp {
+  memberId String   @id
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// Json WriterDto[] = [{ memberId, name }]: everybody who changed it, the latest last. Whoever leaves the club becomes
+  /// { memberId: null, name: FORMER_MEMBER }.
+  writers  Json
+  /// Json Interval[] = [{ start, end }] in ms: the person's own free time, whole blocks.
+  before   Json
+  /// The latest change by somebody else.
+  at       DateTime
+}
+
+/// One time block in one place running several songs (or the whole cast). Called people are derived.
+model Rehearsal {
+  id          String    @id @default(uuid(7))
+  spaceId     String
+  space       Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  startsAt    DateTime
+  endsAt      DateTime
+  location    String
+  note        String    @default("")
+  fullCast    Boolean   @default(false)
+  /// Json string[]: SpaceSong ids in run order. Songs leaving the lineup are stripped in the same transaction.
+  songIds     Json
+  /// Json { startsAt, endsAt, location } before the latest time/location change ("Changed · was …").
+  previous    Json?
+  changedAt   DateTime?
+  updatedById String?
+  updatedBy   Member?   @relation("RehearsalUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  /// Optimistic-concurrency token for PUT /rehearsals/:id.
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  replies RehearsalReply[]
+
+  @@index([spaceId, startsAt])
+  @@index([updatedById])
+}
+
+/// "Can you come?" One row per person who answered. Deleted when the time or place changes, except the "yes" of the
+/// person who changed it.
+model RehearsalReply {
+  rehearsalId String
+  rehearsal   Rehearsal @relation(fields: [rehearsalId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// REHEARSAL_REPLIES in contracts/constants.ts.
+  reply       String
+  note        String    @default("")
+  /// The show admin who wrote it down for them, by the name of that moment. Null = their own answer. When that admin
+  /// leaves the club, the id goes and the name becomes FORMER_MEMBER.
+  setByName   String?
+  setById     String?
+  setBy       Member?   @relation("ReplySetBy", fields: [setById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime  @updatedAt
+
+  @@id([rehearsalId, memberId])
+  @@index([memberId])
+  @@index([setById])
+}
+
+/// What somebody decided about one thing to bring to a show. Instruments come from the setlist at every read, so one without
+/// a row is on the list as well (common/gear-list.ts). A row that says nothing is deleted with the change that made it so.
+model GearItem {
+  id        String        @id @default(uuid(7))
+  spaceId   String
+  space     Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  name      String
+  /// logic.gearKey(name). Accents count.
+  key       String
+  /// An admin added it: it stays without songs and without people.
+  isAdded   Boolean       @default(false)
+  note      String        @default("")
+  /// The venue where it was said to be already ("" = the show had none). Null = nobody said so. Counts while the show is there.
+  atVenue   String?
+  /// Taken off the list although a song needs it.
+  isOff     Boolean       @default(false)
+  /// The day of the show ("2027-01-14", club time) that it was ticked for. Counts while that is the day.
+  hereOn    String?
+  /// Raised by every change, answers too: an undo compares it.
+  version   Int           @default(1)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  bringers  GearBringer[]
+
+  @@unique([spaceId, key])
+}
+
+/// Somebody is down to bring a thing, and what they said about it.
+model GearBringer {
+  itemId    String
+  item      GearItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// GEAR_ANSWERS in contracts/constants.ts. Null = not answered.
+  answer    String?
+  /// The day of the show ("2027-01-14", club time) that it was given for. Counts while that is the day.
+  answerFor String?
+  /// The show admin who wrote it down for them, as in RehearsalReply.
+  setByName String?
+  setById   String?
+  setBy     Member?  @relation("GearSetBy", fields: [setById], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([itemId, memberId])
+  @@index([memberId])
+  @@index([setById])
+}
+
+/// Proof of a person's agreement to use Lossify AI. Never edited except to withdraw; a new text version
+/// or a new agreement adds a row.
+model AiConsent {
+  id          String    @id @default(uuid(7))
+  memberId    String
+  member      Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  textVersion Int
+  grantedAt   DateTime  @default(now())
+  withdrawnAt DateTime?
+
+  @@index([memberId, textVersion])
+}
+
+/// One chat. Holds the exact blocks sent to and received from the model (append-only: replaying them
+/// unchanged is required) and the codes that stand in for people's names. Deleted after 30 days.
+model AiConversation {
+  id            String       @id @default(uuid(7))
+  memberId      String
+  member        Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// Model and prompt that wrote it. A chat is not continued with a different pair.
+  model         String
+  promptVersion Int
+  /// Json: provider message params, in order.
+  transcript    Json
+  /// Json: what the person sees, in order (AiMessageDto without proposals).
+  messages      Json
+  /// Json { code: memberId }: "P1" → member. Only ever grows.
+  people        Json
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  proposals     AiProposal[]
+
+  @@index([memberId, updatedAt])
+  @@index([updatedAt])
+}
+
+/// A change the AI suggested. `args` are fixed when it is created; applying runs exactly those.
+model AiProposal {
+  id             String         @id @default(uuid(7))
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messageId      String
+  spaceId        String
+  /// AI_PROPOSAL_KINDS in contracts/ai.ts.
+  kind           String
+  /// Json: validated input of the service call.
+  args           Json
+  /// Json: { title, changes, warnings } shown to the person.
+  preview        Json
+  /// "pending" | "applied" | "discarded".
+  status         String         @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId])
+}
+
+/// Audit trail of the AI: what ran, never what was said. Kept 180 days. memberId is cleared when the
+/// person deletes their history or leaves the club; userId stays a little longer, only for the limits.
+model AiRun {
+  id             String    @id @default(uuid(7))
+  workspaceId    String
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memberId       String?
+  /// User.id, so that leaving, joining again or deleting the history hands out no new messages.
+  /// Cleared after 35 days.
+  userId         String?
+  messageId      String
+  model          String
+  promptVersion  Int
+  consentVersion Int
+  /// Json string[]: provider request ids.
+  requestIds     Json
+  /// Json string[]: tools that ran, in order.
+  tools          Json
+  /// Json { kind, spaceId, status }[]: suggestions of this run and what the person decided.
+  proposals      Json
+  inputTokens    Int       @default(0)
+  cachedTokens   Int       @default(0)
+  outputTokens   Int       @default(0)
+  /// AI_OUTCOMES in contracts/ai.ts.
+  outcome        String
+  /// AI_REPORT_REASONS when the person reported the answer; text only if they chose to include it.
+  reportReason   String?
+  reportText     String?
+  createdAt      DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([memberId, createdAt])
+  @@index([userId, createdAt])
+  @@index([messageId])
+}

@@ -1,0 +1,89 @@
+import { randomUUID } from 'node:crypto';
+import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { Env } from '../config/env';
+import { because } from '../contracts/problems';
+import { sendProblem, toProblem } from './problem';
+import './request-context';
+import { logSecurity, requestFacts } from './security-log';
+
+/** Methods that change nothing. */
+export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/;
+
+/**
+ * Allowed browser origins: APP_ORIGIN, CORS_ORIGINS, and (outside production) any localhost / 127.0.0.1 port.
+ * A missing origin is never allowed here (originCheck accepts same-origin requests via Sec-Fetch-Site instead).
+ */
+export function isAllowedOrigin(env: Env, origin: string | undefined): boolean {
+  if (!origin) return false;
+  if (origin === env.APP_ORIGIN || env.CORS_ORIGINS.includes(origin))
+    return true;
+  return env.NODE_ENV !== 'production' && DEV_ORIGIN.test(origin);
+}
+
+/** Sets req.traceId and the X-Trace-Id response header. */
+export function traceId(): RequestHandler {
+  return (req, res, next) => {
+    req.traceId = randomUUID();
+    res.setHeader('X-Trace-Id', req.traceId);
+    next();
+  };
+}
+
+/** What a browser may keep. Routes can still set their own. */
+export function cacheControl(value: string): RequestHandler {
+  return (_req, res, next) => {
+    res.setHeader('Cache-Control', value);
+    next();
+  };
+}
+
+/** Rejects unsafe methods unless the request is same-origin or comes from an allowed origin. */
+export function originCheck(env: Env): RequestHandler {
+  return (req, res, next) => {
+    if (SAFE_METHODS.has(req.method)) return next();
+    if (
+      req.header('sec-fetch-site') === 'same-origin' ||
+      isAllowedOrigin(env, req.header('origin'))
+    )
+      return next();
+    logSecurity('origin-refused', requestFacts(req));
+    sendProblem(
+      res,
+      toProblem({
+        status: 403,
+        code: 'origin/forbidden',
+        because: because('not-from-here'),
+        instance: req.originalUrl.split('?')[0],
+        traceId: req.traceId,
+      }),
+    );
+  };
+}
+
+/**
+ * A body that is broken, cut off, too large or compressed is the sender's mistake: answered, not logged.
+ * Looks at the status only, because errors of a broken gzip body have no `type`.
+ */
+export function bodyErrors(): ErrorRequestHandler {
+  return (err: unknown, req, res, next) => {
+    const status = (err as { status?: unknown } | null)?.status;
+    if (
+      res.headersSent ||
+      typeof status !== 'number' ||
+      status < 400 ||
+      status > 499
+    )
+      return next(err);
+    sendProblem(
+      res,
+      toProblem({
+        status,
+        code: 'validation/failed',
+        because: because(status === 413 ? 'too-large' : 'unreadable'),
+        instance: req.originalUrl.split('?')[0],
+        traceId: req.traceId,
+      }),
+    );
+  };
+}

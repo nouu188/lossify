@@ -1,0 +1,13 @@
+import { Navigate } from "react-router-dom"
+
+import { useGetMeQuery } from "@/app/api/endpoints/auth"
+
+/** `/`: signed in → `/app`; otherwise → `/login`. */
+export function RootRedirect() {
+  const { data, isError, isLoading } = useGetMeQuery()
+  if (isLoading) return null
+  if (isError || !data) return <Navigate to="/login" replace />
+  return (
+    <Navigate to={data.memberships.length > 0 ? "/app" : "/no-club"} replace />
+  )
+}

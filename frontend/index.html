@@ -1,11 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <script>
       ;(() => {
-        const theme = localStorage.getItem("Lossify.theme")
+        let theme = null
+        try {
+          theme = localStorage.getItem("Lossify.theme")
+        } catch {
+          // Storage can be blocked; fall back to the system preference.
+        }
         const resolvedTheme =
           theme === "dark" || theme === "light"
             ? theme
@@ -14,8 +19,29 @@
               : "light"
 
         document.documentElement.classList.add(resolvedTheme)
+
+        // Vietnamese unless this device chose English. first-screen.ts and src/texts/index.ts read the same key.
+        try {
+          if (localStorage.getItem("Lossify.lang") === "en") document.documentElement.lang = "en"
+        } catch {
+          // Then it is Vietnamese.
+        }
       })()
     </script>
+    <!-- Paint the page colour before the CSS bundle arrives, so a dark-mode user never sees a white flash. -->
+    <style>html{background:#fff}html.dark{background:#0a1020;color-scheme:dark}</style>
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Setlist, phân công, tông và lịch tập của câu lạc bộ âm nhạc, ở cùng một chỗ." />
+    <!-- The embedded YouTube player needs to know which site it is on (error 153 without it). -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="preload" fetchpriority="low" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/phudu/files/phudu-latin-wght-normal.woff2" />
+    <link rel="preload" fetchpriority="low" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/phudu/files/phudu-vietnamese-wght-normal.woff2" />
+    <link rel="preload" fetchpriority="low" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/mona-sans/files/mona-sans-latin-wght-normal.woff2" />
+    <link rel="preload" fetchpriority="low" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/mona-sans/files/mona-sans-vietnamese-wght-normal.woff2" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Lossify</title>
   </head>
   <body>

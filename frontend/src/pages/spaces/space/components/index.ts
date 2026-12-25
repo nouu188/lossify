@@ -1,5 +1,0 @@
-export { ActivityPage } from "./activity"
-export { FinalizedSongsPage } from "./finalized-songs"
-export { MembersPage } from "./members"
-export { SpaceOverviewPage } from "./overview"
-export { PickingSongsPage } from "./picking-songs"

@@ -1,0 +1,156 @@
+import { envSchema, isDevLoginAllowed } from './env';
+
+const production = {
+  NODE_ENV: 'production',
+  APP_ORIGIN: 'https://club.example',
+};
+const devLogin = { DEV_LOGIN_ENABLED: 'true', DEV_LOGIN_CODE: 'lossify-dev' };
+
+/** The settings that are refused, by name. */
+const refused = (settings: Record<string, string | undefined>): unknown[] =>
+  envSchema.safeParse(settings).error?.issues.map((i) => i.path[0]) ?? [];
+
+describe('envSchema', () => {
+  it('listens on this machine only and trusts only a proxy on it, unless told otherwise', () => {
+    const env = envSchema.parse({});
+    expect(env.NODE_ENV).toBe('development');
+    expect(env.HOST).toBe('127.0.0.1');
+    expect(env.TRUSTED_PROXY).toEqual(['loopback']);
+    expect(
+      envSchema.parse({ TRUSTED_PROXY: 'loopback, 10.0.0.2' }).TRUSTED_PROXY,
+    ).toEqual(['loopback', '10.0.0.2']);
+    expect(envSchema.parse({ TRUSTED_PROXY: '' }).TRUSTED_PROXY).toEqual([]);
+  });
+
+  it('keeps origins the way a browser sends them', () => {
+    const env = envSchema.parse({
+      APP_ORIGIN: 'https://Club.example/',
+      CORS_ORIGINS: 'https://preview.example/app, http://localhost:5174',
+    });
+    expect(env.APP_ORIGIN).toBe('https://club.example');
+    expect(env.CORS_ORIGINS).toEqual([
+      'https://preview.example',
+      'http://localhost:5174',
+    ]);
+    expect(refused({ APP_ORIGIN: 'club.example' })).toEqual(['APP_ORIGIN']);
+    expect(refused({ CORS_ORIGINS: 'javascript:alert(1)' })).toEqual([
+      'CORS_ORIGINS',
+    ]);
+  });
+});
+
+it('lists folders of Google Drive only when there is a key', () => {
+  const keyIn = (settings: Record<string, string>) =>
+    envSchema.parse(settings).GOOGLE_DRIVE_API_KEY;
+  expect(keyIn({})).toBeNull();
+  // As it stands in .env.example.
+  expect(keyIn({ GOOGLE_DRIVE_API_KEY: '' })).toBeNull();
+  expect(keyIn({ GOOGLE_DRIVE_API_KEY: 'a-key' })).toBe('a-key');
+});
+
+it('names whom to ask about personal data only when somebody was named', () => {
+  const contact = (PRIVACY_CONTACT?: string) =>
+    envSchema.parse({ PRIVACY_CONTACT }).PRIVACY_CONTACT;
+  expect(contact(' privacy@club.example ')).toBe('privacy@club.example');
+  for (const nobody of [undefined, '', '  '])
+    expect(contact(nobody)).toBeNull();
+});
+
+describe('developer sign-in', () => {
+  it.each([{}, { NODE_ENV: 'development' }, { NODE_ENV: 'test' }])(
+    'works on this machine with %j',
+    (mode) => {
+      for (const APP_ORIGIN of [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://[::1]:5173',
+      ]) {
+        const env = envSchema.parse({ ...devLogin, ...mode, APP_ORIGIN });
+        expect(isDevLoginAllowed(env)).toBe(true);
+      }
+    },
+  );
+
+  it.each([{}, { NODE_ENV: 'development' }, { NODE_ENV: 'test' }])(
+    'is refused where others can reach it, with %j',
+    (mode) => {
+      const reachable = [
+        { APP_ORIGIN: 'https://club.example' },
+        { APP_ORIGIN: 'http://localhost.club.example' },
+        { HOST: '0.0.0.0' },
+        { HOST: '::' },
+        { HOST: '192.168.1.20' },
+      ];
+      for (const settings of reachable)
+        expect(refused({ ...devLogin, ...mode, ...settings })).toEqual([
+          'DEV_LOGIN_ENABLED',
+        ]);
+    },
+  );
+
+  it('is refused in production, also on this machine', () => {
+    expect(
+      refused({ ...production, ...devLogin, APP_ORIGIN: 'http://localhost' }),
+    ).toEqual(['DEV_LOGIN_ENABLED']);
+    expect(
+      isDevLoginAllowed({ NODE_ENV: 'production', DEV_LOGIN_ENABLED: true }),
+    ).toBe(false);
+  });
+
+  it('needs a code, and is off unless switched on', () => {
+    expect(refused({ ...devLogin, DEV_LOGIN_CODE: 'short' })).toEqual([
+      'DEV_LOGIN_CODE',
+    ]);
+    expect(isDevLoginAllowed(envSchema.parse({}))).toBe(false);
+  });
+});
+
+describe('starting clubs', () => {
+  it('is open with room for 200 clubs, 20 a day, unless told otherwise', () => {
+    expect(envSchema.parse({})).toMatchObject({
+      CLUB_SIGN_UP: 'open',
+      CLUBS_MAX: 200,
+      CLUBS_PER_DAY: 20,
+    });
+    expect(
+      envSchema.parse({ CLUB_SIGN_UP: 'closed', CLUBS_MAX: '5' }),
+    ).toMatchObject({ CLUB_SIGN_UP: 'closed', CLUBS_MAX: 5 });
+  });
+
+  it('refuses a word it does not know, instead of staying open', () => {
+    expect(refused({ CLUB_SIGN_UP: 'off', CLUBS_MAX: '0' })).toEqual([
+      'CLUB_SIGN_UP',
+      'CLUBS_MAX',
+    ]);
+  });
+});
+
+describe('production', () => {
+  it('accepts a complete configuration, with a Secure cookie', () => {
+    const env = envSchema.parse(production);
+    expect(env.COOKIE_SECURE).toBe(true);
+    expect(env.DEV_LOGIN_ENABLED).toBe(false);
+  });
+
+  it('refuses a missing address, plain http and a cookie that is not Secure', () => {
+    expect(refused({ NODE_ENV: 'production' })).toEqual(['APP_ORIGIN']);
+    expect(
+      refused({ ...production, APP_ORIGIN: 'http://club.example' }),
+    ).toEqual(['APP_ORIGIN']);
+    expect(
+      refused({ ...production, CORS_ORIGINS: 'http://preview.example' }),
+    ).toEqual(['CORS_ORIGINS']);
+    expect(refused({ ...production, COOKIE_SECURE: 'false' })).toEqual([
+      'COOKIE_SECURE',
+    ]);
+  });
+
+  it('can be tried on this machine over plain http', () => {
+    const env = envSchema.parse({
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'http://localhost:3000',
+      COOKIE_SECURE: 'false',
+    });
+    expect(env.COOKIE_SECURE).toBe(false);
+  });
+});

@@ -1,0 +1,17 @@
+/* The next sheet lands on top of the last one. Transform only, and never longer than a beat. */
+@keyframes stage-turn {
+  from {
+    transform: translateX(var(--stage-from));
+  }
+}
+.stage-turn {
+  animation: stage-turn 280ms var(--ease-spring);
+}
+/* The spring overshoots by a hair: the sheet's own colour covers the gap. */
+.stage-turn::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3%;
+  z-index: -1;
+  background: inherit;
+}

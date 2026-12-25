@@ -1,0 +1,298 @@
+import { useRef, useState, type ReactNode } from "react"
+import { Navigate, Link } from "react-router-dom"
+
+import { useGetMeQuery } from "@/app/api/endpoints/auth"
+import { useGetClubOverviewQuery } from "@/app/api/endpoints/club"
+import { useGetHomeQuery } from "@/app/api/endpoints/home"
+import { useListSpacesQuery } from "@/app/api/endpoints/spaces"
+import { useSession } from "@/app/session/use-session"
+import { EmptyState } from "@/components/states/empty-state"
+import { LiveRegion } from "@/components/states/live-region"
+import { QueryState } from "@/components/states/query-state"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import type {
+  ClubOverviewDto,
+  FreeTimeHelpDto,
+  HomeDto,
+  SpaceSummaryDto,
+} from "@/contracts/api"
+import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
+import { useFormat } from "@/hooks/use-format"
+import { useNow } from "@/hooks/use-now"
+import { useShortWait } from "@/hooks/use-short-wait"
+import { isOn } from "@/lib/rehearsal-now"
+import { cn } from "@/lib/utils"
+import { HelpedNote } from "@/pages/availability/helped-note"
+import { BetweenShows, LastShow, SayMine } from "@/pages/home/between-shows"
+import { ComingUp } from "@/pages/home/coming-up"
+import { GearLater, GearQuestions, GearSoon } from "@/pages/home/gear-to-bring"
+import { MySongs } from "@/pages/home/my-songs"
+import { NeedsYou } from "@/pages/home/needs-you"
+import { NextRehearsal, NextShow } from "@/pages/home/next-up"
+import { useGearToBring } from "@/pages/home/use-gear-to-bring"
+import { YourShows } from "@/pages/home/your-shows"
+import { MyInvitations } from "@/pages/me/my-invitations"
+import { sortShows } from "@/pages/shows/sort-shows"
+import { needsWelcome } from "@/pages/welcome/welcome-state"
+import { useTexts } from "@/texts"
+
+/** "What is next, and am I ready for it?" Everything a member needs without opening a show. */
+export default function HomePage() {
+  const t = useTexts()
+  const { workspaceId, membership, managesShows } = useSession()
+  const now = useNow()
+  const { timeZone } = useFormat()
+  const query = useGetHomeQuery(workspaceId ?? "", { skip: !workspaceId })
+  const data = query.data && withoutPast(query.data, now, timeZone)
+  const isBetween = data?.shows.length === 0
+  // Home itself only has what is ahead. The show before that is in the list of all of them.
+  const all = useListSpacesQuery(workspaceId ?? "", {
+    skip: !workspaceId || !isBetween,
+  })
+  const needs = useGetClubOverviewQuery(workspaceId ?? "", {
+    skip: !workspaceId || !managesShows,
+  })
+  // What the shows need stands in the middle of the page: both appear together, or Home goes without it.
+  const { waits, gaveUp } = useShortWait(data !== undefined && needs.isLoading)
+  const overview = gaveUp || !managesShows ? undefined : needs.data
+
+  if (membership && needsWelcome(membership))
+    return <Navigate to="/app/welcome" replace />
+
+  return (
+    <div className="mx-auto w-full max-w-6xl pb-dock md:px-8 md:pt-8">
+      <title>{`${t.common.pages.home} · Lossify`}</title>
+      <QueryState
+        isLoading={query.isLoading || all.isLoading || waits}
+        isError={query.isError || all.isError}
+        hasData={
+          data !== undefined && (!isBetween || all.data !== undefined) && !waits
+        }
+        what={t.home.yourShows}
+        onRetry={() => {
+          void query.refetch()
+          if (isBetween) void all.refetch()
+        }}
+        skeleton={
+          <div className="grid gap-8 max-md:px-4">
+            <Skeleton className="h-72 rounded-cover" />
+            <Skeleton className="h-48" />
+          </div>
+        }
+      >
+        {data &&
+          (isBetween ? (
+            <NothingOfMine
+              shows={all.data ?? []}
+              overview={overview}
+              hasFreeTime={data.hasUpcomingAvailability}
+              help={data.freeTimeHelp}
+            />
+          ) : (
+            <HomeContent data={data} overview={overview} />
+          ))}
+      </QueryState>
+    </div>
+  )
+}
+
+/** The server also has a show for a day after it is over, with songs that nobody has to practise anymore. */
+function withoutPast(home: HomeDto, now: number, timeZone: string): HomeDto {
+  const { upcoming } = sortShows(
+    home.shows.map(({ space }) => space),
+    now,
+    timeZone
+  )
+  return {
+    ...home,
+    shows: home.shows.filter(
+      ({ space, nextRehearsals }) =>
+        nextRehearsals.length > 0 || upcoming.includes(space)
+    ),
+  }
+}
+
+/**
+ * What others have to say to the reader. Another club asks: whoever is in one already comes here first, not to Me. An
+ * admin has filled in their free time.
+ */
+function ForMe({
+  help,
+  className,
+  children,
+}: {
+  help: FreeTimeHelpDto | null
+  className?: string
+  /** What needs an answer comes before what somebody has done for them. */
+  children?: ReactNode
+}) {
+  const { freeTime } = useTexts()
+  const invitations = useGetMeQuery().data?.invitations ?? []
+  const [message, setMessage] = useState("")
+  const place = useRef<HTMLDivElement>(null)
+  useFocusAfterRemoval(invitations.length + (help ? 1 : 0), place)
+  return (
+    <>
+      <div
+        ref={place}
+        tabIndex={-1}
+        className={cn(
+          // Empty it takes no room, but the keyboard can still go on from here.
+          "grid grid-cols-[minmax(0,1fr)] gap-4 outline-none empty:absolute max-md:mx-4",
+          className
+        )}
+      >
+        <MyInvitations invitations={invitations} />
+        {children}
+        {help && (
+          <HelpedNote
+            help={help}
+            onHome
+            onAgreed={() => setMessage(freeTime.saved)}
+          />
+        )}
+      </div>
+      <LiveRegion message={message} />
+    </>
+  )
+}
+
+/** The reader is in no show that is still ahead. What comes first then: the club's next show, the last one, or none. */
+function NothingOfMine({
+  shows,
+  overview,
+  hasFreeTime,
+  help,
+}: {
+  /** All that the reader can open. */
+  shows: SpaceSummaryDto[]
+  overview: ClubOverviewDto | undefined
+  hasFreeTime: boolean
+  help: FreeTimeHelpDto | null
+}) {
+  const now = useNow()
+  const { timeZone } = useFormat()
+  const { upcoming, past } = sortShows(shows, now, timeZone)
+  const [next] = upcoming
+  const [last] = past
+  // Also without a show ahead: somebody may have asked to join the club.
+  const needs = (className?: string) =>
+    overview && (
+      <NeedsYou overview={overview} className={cn("max-md:px-4", className)} />
+    )
+  if (!next && !last)
+    return (
+      <>
+        <ForMe help={help} className="mt-6 md:mt-0" />
+        {/* No poster stands above it here, so it begins where the title of a page does. */}
+        {needs("pt-6 md:pt-2")}
+        <NoShows hasFreeTime={hasFreeTime} />
+      </>
+    )
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:gap-12">
+      {next ? <NextShow show={next} /> : <LastShow show={last} />}
+      <ForMe help={help} />
+      {needs()}
+      {!next && <BetweenShows last={last} hasFreeTime={hasFreeTime} />}
+    </div>
+  )
+}
+
+/** Nobody has been in a show here yet, but admins pick people by what they fill in now. */
+function NoShows({ hasFreeTime }: { hasFreeTime: boolean }) {
+  const t = useTexts()
+  const words = t.home.noShows
+  const { isClubAdmin } = useSession()
+  return (
+    <EmptyState
+      kind="waiting"
+      title={isClubAdmin ? words.title : words.notInOne}
+      description={isClubAdmin ? words.why : words.notInOneWhy}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          {isClubAdmin && (
+            <Button
+              nativeButton={false}
+              render={<Link to="/app/shows?new=1" />}
+            >
+              {t.common.newShow}
+            </Button>
+          )}
+          <SayMine hasFreeTime={hasFreeTime} />
+        </div>
+      }
+    />
+  )
+}
+
+function HomeContent({
+  data: { shows, hasUpcomingAvailability, freeTimeHelp },
+  overview,
+}: {
+  data: HomeDto
+  overview: ClubOverviewDto | undefined
+}) {
+  const now = useNow()
+  const { timeZone } = useFormat()
+  const rehearsals = shows
+    .flatMap((show) => show.nextRehearsals)
+    .filter((r) => Date.parse(r.endsAt) > now)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+  // Until the day is over: on the evening itself people need its stage view.
+  const [nextShow] = sortShows(
+    shows.map(({ space }) => space),
+    now,
+    timeZone
+  ).upcoming
+  const first = rehearsals[0]
+  const next =
+    first && (!nextShow || first.startsAt < nextShow.eventAt)
+      ? first
+      : undefined
+  const home = next && shows.find(({ space }) => space.id === next.spaceId)
+  // The poster and "Your show needs" are never about the same rehearsal.
+  const running = overview?.shows
+    .flatMap((show) => show.rehearsals)
+    .find((r) => r.id === next?.id && isOn(r, now))
+
+  const gear = useGearToBring(shows)
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:gap-12">
+      <div>
+        {home ? (
+          <NextRehearsal home={home} rehearsal={next} running={running} />
+        ) : (
+          nextShow && <NextShow show={nextShow} overview={overview} />
+        )}
+        <GearSoon gear={gear} posterOf={next ? next.spaceId : nextShow?.id} />
+        <ForMe help={freeTimeHelp} className="mt-8">
+          <GearQuestions gear={gear} />
+        </ForMe>
+        {overview && (
+          <NeedsYou
+            overview={overview}
+            onPoster={running && next?.spaceId}
+            // Without the poster it opens the page.
+            className="pt-8 max-md:px-4 md:pt-10"
+          />
+        )}
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 max-md:px-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <MySongs shows={shows} rehearsal={next} />
+        <div className="grid content-start gap-10">
+          <ComingUp
+            shows={shows}
+            rehearsals={next ? rehearsals.slice(1) : rehearsals}
+            hasNext={next !== undefined}
+            hasFreeTime={hasUpcomingAvailability}
+          />
+          <GearLater gear={gear} />
+          <YourShows shows={shows} />
+        </div>
+      </div>
+    </div>
+  )
+}
