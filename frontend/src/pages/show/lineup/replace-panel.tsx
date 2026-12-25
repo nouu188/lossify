@@ -30,7 +30,7 @@ export function ReplacePanel({
       {parts.map((part, i) => {
         const staying = part.memberIds.filter((id) => id !== person.memberId)
         const give = (to: string[]) => {
-          void cast(song, part.name, [...staying, ...to])
+          void cast(song, part, [...staying, ...to])
           given()
         }
         return (
@@ -54,6 +54,7 @@ export function ReplacePanel({
               autoFocus={i === 0}
               onTap={(id) => give([id])}
               onChooseInList={given}
+              onRemove={given}
               {...people}
             >
               <Button variant="ghost" onClick={() => give([])}>

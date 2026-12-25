@@ -74,28 +74,33 @@ describe("partColumns", () => {
 
 describe("partFor", () => {
   it("reports absent parts separately from unassigned ones", () => {
-    expect(partFor(songs[0], "Bass")).toEqual({ present: true, memberIds: [] })
+    expect(partFor(songs[0], "Bass")).toMatchObject({
+      present: true,
+      memberIds: [],
+    })
     expect(partFor(songs[0], "Guitar 2")).toEqual({
       present: false,
+      parts: [],
       memberIds: [],
     })
   })
 
   it("merges people across a duplicated part name", () => {
-    expect(partFor(songs[2], "Bass")).toEqual({
+    expect(partFor(songs[2], "Bass")).toMatchObject({
       present: true,
       memberIds: ["lan"],
     })
-    expect(
-      partFor(
-        {
-          parts: [
-            { id: "a", name: "Vocals", memberIds: ["an"] },
-            { id: "b", name: "vocals", memberIds: ["lan"] },
-          ],
-        },
-        "Vocals"
-      ).memberIds
-    ).toEqual(["an", "lan"])
+    const { parts, memberIds } = partFor(
+      {
+        parts: [
+          { id: "a", name: "Vocals", memberIds: ["an"] },
+          { id: "b", name: "vocals", memberIds: ["lan"] },
+          { id: "c", name: "Bass", memberIds: [] },
+        ],
+      },
+      "Vocals"
+    )
+    expect(memberIds).toEqual(["an", "lan"])
+    expect(parts.map((part) => part.id)).toEqual(["a", "b"])
   })
 })

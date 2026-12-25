@@ -1,5 +1,5 @@
 import { UserRoundPen } from "lucide-react"
-import { useLayoutEffect, useRef, type MouseEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react"
 import { Link } from "react-router-dom"
 
 import { MemberAvatar } from "@/components/shared/member-avatar"
@@ -53,6 +53,25 @@ export function PartLine({
   const isEmpty = part.memberIds.length === 0
   const isOpen = canManage && isEmpty && !isOver
 
+  /** Set from the moment the part is removed: what stands beside the line, to go on from there without it. */
+  const neighbour = useRef<HTMLElement>(null)
+  const goesAway = () => {
+    const { nextElementSibling, previousElementSibling, parentElement } =
+      line.current ?? {}
+    neighbour.current = (nextElementSibling ??
+      previousElementSibling ??
+      parentElement ??
+      null) as HTMLElement | null
+  }
+  useEffect(
+    () => () => {
+      const from = neighbour.current
+      // The list of people gives the focus back as it closes, and there is no button left for it.
+      if (from) setTimeout(() => focusNextPlace(from))
+    },
+    []
+  )
+
   const choose = (id: string, event: MouseEvent<HTMLElement>) => {
     if (!line.current || !pills.current) return
     choice.current = {
@@ -61,7 +80,7 @@ export function PartLine({
         leaving: leave(line.current, event.currentTarget, pills.current),
       },
     }
-    void cast(song, part.name, [id])
+    void cast(song, part, [id])
   }
   useLayoutEffect(() => {
     if (isOpen || !choice.current || !line.current) return
@@ -113,6 +132,7 @@ export function PartLine({
             onChooseInList={() => {
               choice.current = {}
             }}
+            onRemove={goesAway}
             {...people}
           />
         </dd>
@@ -165,7 +185,8 @@ export function PartLine({
         <dd>
           <CastPicker
             song={song}
-            part={part.name}
+            part={part}
+            onRemove={goesAway}
             trigger={
               <Button
                 variant="ghost"

@@ -148,7 +148,9 @@ export function RemovePersonDialog({
           {removed ? (
             <>
               <span className="inline-block">{words.done({ name })}</span>{" "}
-              <span className="inline-block">{words.toFill(open)}</span>
+              {toFill.length > 0 && (
+                <span className="inline-block">{words.toFill(open)}</span>
+              )}
             </>
           ) : (
             words.question({ name, show: space.name })
@@ -160,7 +162,8 @@ export function RemovePersonDialog({
           ? words.questionWhy
           : open > 0
             ? words.fillHowTo
-            : words.tellThem
+            : // Nobody new: their parts were removed from the songs.
+              toFill.length > 0 && words.tellThem
       }
       footer={
         <div className="dialog-buttons w-full">

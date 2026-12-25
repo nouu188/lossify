@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { PendingButton } from "@/components/shared/pending-button"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
 import { cleanName } from "@/contracts/logic"
+import { isSecondClick } from "@/lib/second-click"
 import { useTexts } from "@/texts"
 
 const nameField = () => document.getElementById("confirm-type")
@@ -77,7 +78,8 @@ export function ConfirmDialog({
             variant={destructive ? "destructive" : "default"}
             pending={pending}
             blocked={!matches}
-            onClick={onConfirm}
+            // It can open right under a pointer that clicks twice out of habit.
+            onClick={(event) => !isSecondClick(event) && onConfirm()}
           >
             {confirmLabel}
           </PendingButton>

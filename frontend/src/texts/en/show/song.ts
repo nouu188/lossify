@@ -205,6 +205,20 @@ export const song = {
         return `Removed ${first(removed, NAMES)} from ${place}`
       return `Added ${part} to “${song}”`
     },
+    /**
+     * The part itself goes, with everyone on it: under the list of people, and in the form of the song. The same verb in
+     * the message after it, and in `lineup.removePart`.
+     */
+    removePart: "Remove this part from the song",
+    partRemoved: ({ part, song }: Place) => `Removed ${part} from “${song}”`,
+    /** Under that, when it was the last one. */
+    noPartsLeft: "The song has no parts left.",
+    /** Someone else was faster, so it was not removed. */
+    partStayed: ({ part, song }: Place) =>
+      `Someone was just added to ${part} in “${song}”, so the part stays.`,
+    /** Followed by the reason, if there is one. */
+    partNotRemoved: ({ part, song }: Place) =>
+      `Couldn't remove ${part} from “${song}”.`,
     failed: ({ parts, song }: { parts: string[]; song: string }) =>
       `Couldn't save ${all(parts)} in “${song}”.`,
     newInShow: ({ name, part, song }: Place & { name: string }) =>

@@ -18,6 +18,7 @@ export function Suggestions({
   autoFocus,
   onTap,
   onChooseInList,
+  onRemove,
   children,
   ...people
 }: CastPeople & {
@@ -31,6 +32,8 @@ export function Suggestions({
   onTap: (id: string, event: MouseEvent<HTMLElement>) => void
   /** Called just before a choice from the whole list is saved. */
   onChooseInList: () => void
+  /** Called just before the part is removed from the song, which the list offers too. */
+  onRemove?: () => void
   /** More to choose from. */
   children?: ReactNode
 }) {
@@ -93,9 +96,10 @@ export function Suggestions({
         ))}
         <CastPicker
           song={song}
-          part={part.name}
+          part={part}
           instead={instead?.memberId}
           onChoose={onChooseInList}
+          onRemove={onRemove}
           trigger={
             <Button
               variant={first.length > 0 ? "ghost" : "outline"}

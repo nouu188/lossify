@@ -8,7 +8,7 @@ import { http, loginAs } from './helpers/http';
 import type { PrismaService } from '../src/database/prisma.service';
 import type { RealtimeHub } from '../src/modules/realtime/realtime.hub';
 import { LIMITS } from '../src/contracts/api';
-import type { LineupSection, SongDto } from '../src/contracts/api';
+import type { GearDto, LineupSection, SongDto } from '../src/contracts/api';
 import type { Member, Space } from '../src/generated/prisma/client';
 
 // Dev-login is rate limited to 10/min per IP: this file logs in four users once (beforeAll) and reuses the cookies.
@@ -754,6 +754,284 @@ describe('lineup (e2e)', () => {
         code: 'song/duplicate',
         existing: { id: again.body.song.id },
       });
+    });
+  });
+
+  describe('a part taken out of several songs', () => {
+    /** Two songs with drums, written differently and once twice, and one without. The member and the outsider play. */
+    async function drumsInTwoSongs() {
+      const show = await newShow();
+      await prisma.spaceMember.create({
+        data: { spaceId: show.id, memberId: outsider.id },
+      });
+      const base = `/api/spaces/${show.id}`;
+      const sectionId = await firstSection(show.id);
+      const add = async (title: string, parts: object[]) => {
+        const { song } = (
+          await http(app, mgr).post(`${base}/songs`, { title, sectionId })
+        ).body;
+        const url = `${base}/songs/${song.id}`;
+        await http(app, mgr).put(url, songBody(1, { title, parts }));
+      };
+      await add('One', [
+        { name: 'Vocals', memberIds: [manager.id] },
+        { name: 'Drums', memberIds: [outsider.id, member.id] },
+        { name: 'Bass', memberIds: [] },
+        { name: 'drums', memberIds: [member.id] },
+      ]);
+      await add('Two', [{ name: 'DRUMS', memberIds: [] }]);
+      await add('Three', [{ name: 'Vocals', memberIds: [member.id] }]);
+      /** By title. */
+      const songs = async (): Promise<Record<string, SongDto>> => {
+        const { body } = await http(app, mgr).get(`${base}/songs`);
+        return Object.fromEntries((body as SongDto[]).map((s) => [s.title, s]));
+      };
+      const before = await songs();
+      /** As the page showed them. */
+      const drums = Object.values(before).flatMap((song) =>
+        song.parts
+          .filter((part) => /drums/i.test(part.name))
+          .map(({ id, memberIds }) => ({
+            songId: song.id,
+            partId: id,
+            memberIds,
+          })),
+      );
+      const remove = (cookie = mgr, parts = drums) =>
+        http(app, cookie).post(`${base}/parts/remove`, { parts });
+      const back = (undoId: string, cookie = mgr) =>
+        http(app, cookie).post(`${base}/parts/restore`, { undoId });
+      return { show, base, songs, before, drums, remove, back };
+    }
+    const names = (song: SongDto) => song.parts.map((part) => part.name);
+
+    it('goes from all of them, and comes back with everything where it was', async () => {
+      const { base, songs, before, remove, back } = await drumsInTwoSongs();
+      const mine = `${base}/songs/${before.One.id}/me`;
+      const take = { readiness: 'ready', tone: 'Em' };
+      expect((await http(app, mem).patch(mine, take)).status).toBe(200);
+      const answered = await songs();
+
+      const publish = jest.spyOn(hub, 'publish');
+      const removed = await remove();
+      expect(removed.status).toBe(200);
+      const after = await songs();
+      expect(names(after.One)).toEqual(['Vocals', 'Bass']);
+      expect(names(after.Two)).toEqual([]);
+      expect(after.Three).toEqual(before.Three);
+      expect(after.One.version).toBe(before.One.version + 1);
+      expect(removed.body.songs).toHaveLength(2);
+      expect(removed.body.songs).toEqual(
+        expect.arrayContaining([after.One, after.Two]),
+      );
+      // What somebody said about a song stays beside it while they are on none of its parts.
+      expect(after.One.takes).toEqual(answered.One.takes);
+      // One message for all songs: every page loads its list once.
+      expect(
+        publish.mock.calls.map(([e]) => [e.entity, e.action, e.ids?.length]),
+      ).toEqual([['songs', 'updated', 2]]);
+
+      const restored = await back(removed.body.undoId);
+      expect(restored.status).toBe(200);
+      const again = await songs();
+      for (const title of ['One', 'Two']) {
+        expect(again[title].parts).toEqual(before[title].parts);
+        expect(again[title].takes).toEqual(answered[title].takes);
+        // A form that was open all the time is out of date.
+        expect(again[title].version).toBe(before[title].version + 2);
+      }
+      expect(again.One.takes).toEqual([
+        { memberId: member.id, liked: false, ...take },
+      ]);
+      // Used up.
+      expect((await back(removed.body.undoId)).status).toBe(404);
+    });
+
+    it('brings back what somebody was down to bring', async () => {
+      const { show, base, remove, back } = await drumsInTwoSongs();
+      const gear = `${base}/gear`;
+      const drums = async () => {
+        const { things } = (await http(app, mgr).get(gear)).body as GearDto;
+        return things.find((thing) => thing.name === 'Drums');
+      };
+      const eventAt = show.eventAt.toISOString();
+      const chosen = await http(app, mgr).put(`${gear}/people`, {
+        choices: [
+          {
+            thing: 'Drums',
+            memberIds: [member.id],
+            seen: { memberIds: [], atVenue: false, venue: '', eventAt },
+          },
+        ],
+      });
+      await http(app, mem).put(`${gear}/me`, {
+        thing: 'Drums',
+        answer: 'yes',
+        eventAt,
+      });
+      expect(chosen.status).toBe(200);
+      const before = await drums();
+      expect(before?.bringers).toMatchObject([
+        { memberId: member.id, answer: 'yes' },
+      ]);
+      const { undoId } = (await remove()).body;
+      // No song needs it any more, and somebody is still down for it.
+      expect(await drums()).toEqual({ ...before, setlist: null });
+      await back(undoId);
+      expect(await drums()).toEqual(before);
+    });
+
+    it('goes from none of them when one is not as the page showed it', async () => {
+      const { base, songs, before, drums, remove } = await drumsInTwoSongs();
+      const { Two: two } = before;
+      const url = `${base}/songs/${two.id}`;
+      const parts = [{ ...two.parts[0], memberIds: [member.id] }];
+      await http(app, mgr).put(url, songBody(two.version, { parts }));
+      const now = await songs();
+      const refused = await remove();
+      expect(refused.status).toBe(409);
+      expect(refused.body.reason).toBe('changed-meanwhile');
+      expect(await songs()).toEqual(now);
+
+      // The song is gone, or the part is.
+      await http(app, mgr).delete(url);
+      expect((await remove()).status).toBe(409);
+      const unknown = { ...drums[0], partId: randomUUID() };
+      expect((await remove(mgr, [unknown])).status).toBe(409);
+      expect((await songs()).One).toEqual(before.One);
+      expect((await remove(mgr, [])).status).toBe(422);
+    });
+
+    it('is for whoever plans the show, and its undo only for the one who removed it', async () => {
+      const { show, songs, before, remove, back } = await drumsInTwoSongs();
+      expect((await remove(mem)).status).toBe(403);
+      expect(await songs()).toEqual(before);
+      const { undoId } = (await remove()).body;
+      await prisma.spaceMember.update({
+        where: {
+          spaceId_memberId: { spaceId: show.id, memberId: member.id },
+        },
+        data: { role: 'admin' },
+      });
+      expect((await back(undoId, mem)).status).toBe(404);
+      expect((await back(undoId)).status).toBe(200);
+    });
+
+    it('comes back without people who have left, joins a part that was added again, and leaves out a song that is gone', async () => {
+      const { base, songs, before, remove, back } = await drumsInTwoSongs();
+      const { undoId } = (await remove()).body;
+      const url = `${base}/songs/${before.One.id}`;
+      await http(app, mgr).put(
+        url,
+        songBody(before.One.version + 1, {
+          title: 'One',
+          parts: [
+            { name: 'Vocals', memberIds: [] },
+            { name: 'Drums', memberIds: [manager.id] },
+          ],
+        }),
+      );
+      await http(app, out).delete(`${base}/members/${outsider.id}`);
+      await http(app, mgr).delete(`${base}/songs/${before.Two.id}`);
+      const restored = await back(undoId);
+      expect(restored.status).toBe(200);
+      expect(restored.body).toHaveLength(1);
+      expect((await songs()).One.parts).toMatchObject([
+        { name: 'Vocals', memberIds: [] },
+        { name: 'Drums', memberIds: [manager.id, member.id] },
+      ]);
+    });
+
+    it('comes back as one when somebody saved the same part in between', async () => {
+      const { base, songs, before, drums, remove, back } =
+        await drumsInTwoSongs();
+      const { undoId } = (await remove()).body;
+      // Another page was saving a person there, and its second try brought the part back as it knew it.
+      const [mine, twin] = before.One.parts.filter((part) =>
+        drums.some((d) => d.partId === part.id),
+      );
+      const theirs = { ...mine, memberIds: [member.id, manager.id] };
+      const now = (await songs()).One;
+      const saved = await http(app, mgr).put(
+        `${base}/songs/${now.id}`,
+        songBody(now.version, { title: 'One', parts: [...now.parts, theirs] }),
+      );
+      expect(saved.status).toBe(200);
+      expect((await back(undoId)).status).toBe(200);
+      const { One: one, Two: two } = await songs();
+      expect(one.parts).toEqual([
+        ...now.parts,
+        { ...mine, memberIds: [member.id, manager.id, outsider.id] },
+        twin,
+      ]);
+      expect(two.parts).toEqual(before.Two.parts);
+    });
+
+    it('answers the same once more when the answer got lost on its way', async () => {
+      const { show, base, songs, before, drums, remove, back } =
+        await drumsInTwoSongs();
+      await prisma.spaceMember.update({
+        where: {
+          spaceId_memberId: { spaceId: show.id, memberId: member.id },
+        },
+        data: { role: 'admin' },
+      });
+      const first = await remove();
+      const after = await songs();
+      const publish = jest.spyOn(hub, 'publish');
+      publish.mockClear();
+      const again = await remove();
+      expect(again.status).toBe(200);
+      expect(again.body).toEqual(first.body);
+      expect(await songs()).toEqual(after);
+      expect(publish).not.toHaveBeenCalled();
+      // Only for whoever removed them, and only for the same parts with the same people.
+      expect((await remove(mem)).status).toBe(409);
+      expect((await remove(mgr, drums.slice(1))).status).toBe(409);
+      const others = drums.map((part) => ({ ...part, memberIds: [] }));
+      expect((await remove(mgr, others)).status).toBe(409);
+
+      expect((await back(again.body.undoId)).status).toBe(200);
+      expect((await songs()).One.parts).toEqual(before.One.parts);
+      // Used up. Removing them now is a new removal.
+      const next = await remove();
+      expect(next.status).toBe(200);
+      expect(next.body.undoId).not.toBe(first.body.undoId);
+
+      // One of them stands there again with somebody: that is news for whoever asks.
+      const { One: one } = await songs();
+      const theirs = { ...before.One.parts[1], memberIds: [manager.id] };
+      await http(app, mgr).put(
+        `${base}/songs/${one.id}`,
+        songBody(one.version, { title: 'One', parts: [theirs] }),
+      );
+      expect((await remove()).status).toBe(409);
+    });
+
+    it('waits with the undo until a full song has room again', async () => {
+      const { base, songs, before, remove, back } = await drumsInTwoSongs();
+      const { undoId } = (await remove()).body;
+      const url = `${base}/songs/${before.Two.id}`;
+      const write = async (count: number) =>
+        http(app, mgr).put(
+          url,
+          songBody((await songs()).Two.version, {
+            title: 'Two',
+            parts: Array.from({ length: count }, (_, i) => ({
+              name: `Part ${i}`,
+              memberIds: [],
+            })),
+          }),
+        );
+      await write(LIMITS.partsPerSong);
+      const now = await songs();
+      const refused = await back(undoId);
+      expect(refused.status).toBe(409);
+      expect(refused.body.reason).toBe('part/max');
+      expect(await songs()).toEqual(now);
+      await write(1);
+      expect((await back(undoId)).status).toBe(200);
+      expect(names((await songs()).Two)).toEqual(['DRUMS', 'Part 0']);
     });
   });
 

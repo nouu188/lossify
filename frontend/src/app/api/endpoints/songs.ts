@@ -69,9 +69,13 @@ export const showSong = (sid: string, song: SongDto) =>
     if (i >= 0) list[i] = withWaitingCasts(song)
   })
 
-/** Puts the server's copy of a song in the cached list, so open pages update without a refetch. */
-function setServerSong(dispatch: AppDispatch, sid: string, song: SongDto) {
-  dispatch(showSong(sid, song))
+/** Puts the server's copies in the cached list, so open pages update without a refetch. */
+export function setServerSongs(
+  dispatch: AppDispatch,
+  sid: string,
+  songs: SongDto[]
+) {
+  for (const song of songs) dispatch(showSong(sid, song))
   dispatch(rereadIfRunning("Songs", sid))
 }
 
@@ -95,8 +99,20 @@ async function takeServerSong(
   { dispatch, queryFulfilled }: Started<SongDto>
 ) {
   const result = await queryFulfilled.catch(() => null)
-  if (result) setServerSong(dispatch, sid, result.data)
+  if (result) setServerSongs(dispatch, sid, [result.data])
 }
+
+/** Who plays decides who is needed at a rehearsal and what has to be brought. */
+export const afterParts = (
+  _result: unknown,
+  _error: unknown,
+  { sid }: { sid: string }
+) => [
+  "Home" as const,
+  { type: "Rehearsals" as const, id: sid },
+  { type: "RehearsalPolls" as const, id: sid },
+  { type: "Gear" as const, id: sid },
+]
 
 /** After a change that answers with the whole lineup. Failures are reported by the mutation hook. */
 async function takeServerLineup(
@@ -156,12 +172,7 @@ export const songsApi = api.injectEndpoints({
         body,
       }),
       onQueryStarted: takeServerSong,
-      invalidatesTags: (_result, _error, { sid }) => [
-        "Home",
-        { type: "Rehearsals", id: sid },
-        { type: "RehearsalPolls", id: sid },
-        { type: "Gear", id: sid },
-      ],
+      invalidatesTags: afterParts,
     }),
     /** Like, readiness and own key: saved on tap, shown at once. */
     updateMySong: build.mutation<
@@ -194,7 +205,7 @@ export const songsApi = api.injectEndpoints({
           })
         )
         try {
-          setServerSong(dispatch, sid, (await queryFulfilled).data)
+          setServerSongs(dispatch, sid, [(await queryFulfilled).data])
         } catch {
           patch.undo()
         }

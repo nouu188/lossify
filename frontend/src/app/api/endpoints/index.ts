@@ -1,6 +1,7 @@
 /**
  * Side-effect import: loads every endpoint so the store's api reducer and
- * middleware know all of them before the first request.
+ * middleware know all of them before the first request. Only `song-parts` comes with what uses it: it has no
+ * question that a page asks.
  */
 import "@/app/api/endpoints/auth"
 import "@/app/api/endpoints/join"

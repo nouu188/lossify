@@ -246,17 +246,73 @@ describe("who plays what", () => {
 })
 
 /** Trống is a drum kit and "empty": nothing may read as "leave it empty". */
+describe("removing a part, in Vietnamese", () => {
+  const { removePart } = vi.show.lineup
+  const one = { part: "Trống", songs: ["Quá Lâu"] }
+  const three = { part: "Trống", songs: ["Quá Lâu", "Tình Cờ", "Lạc"] }
+
+  it("puts the part before the verb, for one song and for several", () => {
+    const place = { part: "Trống", song: "Quá Lâu" }
+    expect(vi.show.song.cast.partRemoved(place)).toBe(
+      "Trống: đã bỏ khỏi bài “Quá Lâu”"
+    )
+    expect(plain(removePart.button({ part: "Trống", songs: 3 }))).toBe(
+      "Trống: bỏ khỏi 3 bài"
+    )
+    expect(removePart.button({ part: "Trống", songs: 0 })).toBe(
+      "Trống: đóng cột này"
+    )
+    expect(plain(removePart.question(three))).toBe("Trống: bỏ khỏi 3 bài?")
+    expect(removePart.question(one)).toBe("Trống: bỏ khỏi bài “Quá Lâu”?")
+    expect(plain(removePart.action(three))).toBe("Bỏ khỏi 3 bài")
+    expect(removePart.action(one)).toBe("Bỏ khỏi bài")
+    expect(plain(removePart.done(three))).toBe("Trống: đã bỏ khỏi 3 bài")
+    expect(plain(removePart.failed(three))).toBe(
+      "Trống: chưa bỏ được khỏi 3 bài."
+    )
+    expect(vi.show.song.cast.partNotRemoved(place)).toBe(
+      "Trống: chưa bỏ được khỏi bài “Quá Lâu”."
+    )
+    expect(removePart.gone(one)).toBe(
+      "Trống: trong setlist không còn bài nào có vị trí này."
+    )
+  })
+
+  it("says what Undo gives back and which songs have nothing else", () => {
+    const why = (isTaken: boolean, songs: string[], bare: string[]) =>
+      plain(removePart.why({ isTaken, songs, bare }))
+    expect(why(false, three.songs, [])).toBe("")
+    expect(why(true, three.songs, ["Quá Lâu"])).toBe(
+      "Nếu hoàn tác, mọi người trở lại vị trí này. Bài “Quá Lâu” không có vị trí nào khác nên vẫn tính là chưa đủ người."
+    )
+    expect(why(false, three.songs, ["Quá Lâu", "Lạc"])).toBe(
+      "2 bài không có vị trí nào khác nên vẫn tính là chưa đủ người."
+    )
+  })
+
+  it("names a single song once, in the question", () => {
+    expect(removePart.why({ isTaken: false, ...one, bare: one.songs })).toBe(
+      "Bài này không có vị trí nào khác nên vẫn tính là chưa đủ người."
+    )
+    expect(removePart.people(["An", "Tú"])).toBe(
+      "Đang nhận vị trí này: An và Tú"
+    )
+    expect(removePart.people([])).toBe("Chưa có người nhận vị trí này.")
+  })
+})
+
+/** Trống is a drum kit and "empty": nothing may read as "leave it empty". */
 describe("the form of a song, in Vietnamese", () => {
   it("asks before a part goes that somebody is on", () => {
     const { question, remove, peopleOn } = songForm.parts
     expect(question({ part: "Trống", people: ["An", "Tú"] })).toBe(
-      "An và Tú đang nhận Trống. Bỏ vị trí này?"
+      "An và Tú đang nhận Trống. Bỏ vị trí này khỏi bài?"
     )
     expect(question({ part: "", people: ["An"] })).toBe(
-      "An đang ở vị trí này. Bỏ vị trí này?"
+      "An đang ở vị trí này. Bỏ vị trí này khỏi bài?"
     )
-    expect(remove({ part: "Trống", number: 2 })).toBe("Trống: bỏ khỏi bài này")
-    expect(remove({ part: "", number: 2 })).toBe("Bỏ vị trí 2")
+    expect(remove({ part: "Trống", number: 2 })).toBe("Trống: bỏ khỏi bài")
+    expect(remove({ part: "", number: 2 })).toBe("Bỏ vị trí 2 khỏi bài")
     expect(peopleOn({ part: "" })).toBe("Người nhận vị trí này")
   })
 

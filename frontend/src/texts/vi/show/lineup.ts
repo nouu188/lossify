@@ -1,10 +1,21 @@
 import type { ShowTexts } from "@/texts/en/show"
 import { say, unbroken } from "@/texts/say"
-import { count, first, minutes, of, spokenOf } from "@/texts/vi/words"
+import {
+  all,
+  atStart,
+  count,
+  first,
+  minutes,
+  of,
+  spokenOf,
+} from "@/texts/vi/words"
 
 type Place = { number: number; section: string } | null
 const at = (place: Place) =>
   place ? `bài thứ ${place.number} trong “${place.section}”` : "chưa có chỗ"
+
+const oneOrMany = (songs: string[]) =>
+  songs.length === 1 ? `bài “${songs[0]}”` : count(songs.length, "bài")
 
 export const lineup: ShowTexts["lineup"] = {
   what: "setlist",
@@ -36,6 +47,39 @@ export const lineup: ShowTexts["lineup"] = {
     song: "Bài",
     ready: "Đã thuộc",
     actions: "Thao tác",
+  },
+  // The part first: “bỏ Trống” would sound like leaving it empty.
+  removePart: {
+    button: ({ part, songs }) =>
+      songs === 0
+        ? `${part}: đóng cột này`
+        : `${part}: bỏ khỏi ${count(songs, "bài")}`,
+    closed: ({ part }) => `${part}: đã đóng cột`,
+    question: ({ part, songs }) => `${part}: bỏ khỏi ${oneOrMany(songs)}?`,
+    why: ({ isTaken, songs, bare }) =>
+      [
+        isTaken && "Nếu hoàn tác, mọi người trở lại vị trí này.",
+        bare.length > 0 &&
+          `${songs.length === 1 ? "Bài này" : atStart(oneOrMany(bare))} không có vị trí nào khác nên vẫn tính là chưa đủ người.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    people: (names) =>
+      names.length > 0
+        ? `Đang nhận vị trí này: ${all(names)}`
+        : "Chưa có người nhận vị trí này.",
+    action: ({ songs }) =>
+      songs.length === 1
+        ? "Bỏ khỏi bài"
+        : `Bỏ khỏi ${count(songs.length, "bài")}`,
+    done: ({ part, songs }) => `${part}: đã bỏ khỏi ${oneOrMany(songs)}`,
+    changed:
+      "Có người vừa sửa vị trí này nên chưa bỏ ở bài nào. Đây là phân công mới nhất.",
+    gone: ({ part }) =>
+      `${part}: trong setlist không còn bài nào có vị trí này.`,
+    failed: ({ part, songs }) =>
+      `${part}: chưa bỏ được khỏi ${oneOrMany(songs)}.`,
+    undoFailed: ({ part }) => `Chưa đưa ${part} trở lại được.`,
   },
   moreParts: (parts) => `Xem thêm ${count(parts, "vị trí")}`,
   readyCell: ({ ready, people }) => of(ready, people),

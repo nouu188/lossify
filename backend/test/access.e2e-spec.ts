@@ -6,6 +6,7 @@ import { nothingAbout } from '../src/common/gear-store';
 import { NOTHING_LEFT_OUT } from '../src/common/json-columns';
 import { UndoMemory } from '../src/common/undo-memory';
 import type { TimeAndPlace } from '../src/common/undo-memory';
+import type { SongPart } from '../src/contracts/api';
 import { DEFAULT_TIMEZONE } from '../src/contracts/constants';
 import {
   addDaysYmd,
@@ -137,7 +138,7 @@ interface Rule {
   expect: Statuses;
   name?: string;
   query?: string;
-  body?: Json | ((who: Who) => Json | FormData);
+  body?: Json | ((who: Who) => Json | FormData | Promise<Json>);
   ids?: (who: Who) => Partial<Ids>;
   /** What of PRIVATE this route tells everybody. */
   tells?: string[];
@@ -287,6 +288,31 @@ describe('Access (e2e)', () => {
           asAdmin,
         },
       );
+  };
+  /** As the page shows it: the one part of a song. */
+  const theirPart = async (songId: string) => {
+    const song = await prisma.spaceSong.findUniqueOrThrow({
+      where: { id: songId },
+    });
+    const [{ id, memberIds }] = song.parts as unknown as SongPart[];
+    return { parts: [{ songId, partId: id, memberIds }] };
+  };
+  /** Of the person who asks: nobody else can use it. */
+  const undoParts = (
+    who: Who,
+    { workspaceId, spaceId }: Pick<Ids, 'workspaceId' | 'spaceId'> = at(who)
+      .ids,
+  ) => {
+    const by = self(who).memberId;
+    const part = { id: randomUUID(), name: 'Drums', memberIds: [] };
+    return app
+      .get(UndoMemory)
+      .keep('removed-parts', { workspaceId, spaceId, memberId: by }, by, {
+        songs: [
+          { songId: at(who).ids.songId, had: [], parts: [{ part, at: 0 }] },
+        ],
+        inShow: new Map(),
+      });
   };
   /** Of the person who asks: nobody else can use it. */
   const undoPictures = (
@@ -598,6 +624,18 @@ describe('Access (e2e)', () => {
       }),
       expect: showAdmin(200),
     },
+    [`POST ${SHOW}/parts/remove`]: {
+      body: (who) => theirPart(at(who).ids.songId),
+      expect: planner(200),
+    },
+    [`POST ${SHOW}/parts/restore`]: [
+      { body: (who) => undoParts(who), expect: planner(200) },
+      {
+        name: 'with an id that is not known',
+        body: () => ({ undoId: randomUUID() }),
+        expect: planner(404),
+      },
+    ],
     [`POST ${SHOW}/sections`]: {
       body: { name: 'New' },
       expect: showAdmin(201),
@@ -1150,7 +1188,7 @@ describe('Access (e2e)', () => {
       async ({ who, status }) => {
         const [method, pattern] = route.split(' ');
         const body =
-          typeof rule.body === 'function' ? rule.body(who) : rule.body;
+          typeof rule.body === 'function' ? await rule.body(who) : rule.body;
         const target = { ...at(who).ids, ...rule.ids?.(who) };
         const query = rule.query === 'range' ? range() : rule.query;
         const path = fill(query ? `${pattern}?${query}` : pattern, target);
@@ -1181,7 +1219,10 @@ describe('Access (e2e)', () => {
     const ELSEWHERE: {
       name: string;
       from: 'show' | 'club';
-      request: (there: Ids, who: Who) => [string, string, object?];
+      request: (
+        there: Ids,
+        who: Who,
+      ) => [string, string, (object | Promise<object>)?];
     }[] = (['show', 'club'] as const).flatMap((from) => [
       {
         name: 'change a song',
@@ -1206,6 +1247,29 @@ describe('Access (e2e)', () => {
         name: 'delete a song',
         from,
         request: (t) => ['DELETE', `${SHOW}/songs/${t.songId}`],
+      },
+      {
+        name: 'remove a part from a song there',
+        from,
+        request: (t) => ['POST', `${SHOW}/parts/remove`, theirPart(t.songId)],
+      },
+      {
+        name: 'bring back parts there with an undo from here',
+        from,
+        request: (t, who) => [
+          'POST',
+          `/api/spaces/${t.spaceId}/parts/restore`,
+          undoParts(who),
+        ],
+      },
+      {
+        name: 'bring back parts here with an undo from there',
+        from,
+        request: ({ workspaceId, spaceId }, who) => [
+          'POST',
+          `${SHOW}/parts/restore`,
+          undoParts(who, { workspaceId, spaceId }),
+        ],
       },
       {
         name: 'move a song into this lineup',
@@ -1652,7 +1716,7 @@ describe('Access (e2e)', () => {
           const [method, pattern, body] = request(elsewhere[from], who);
           const path = fill(pattern, at(who).ids);
           const before = await contents();
-          const { status } = await send(who, method, path, body);
+          const { status } = await send(who, method, path, await body);
           const after = await contents();
           await restore(before, after);
           expect({ who, refused: status >= 400 && status < 500 }).toEqual({

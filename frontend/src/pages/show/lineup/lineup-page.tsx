@@ -40,12 +40,14 @@ import { useNow } from "@/hooks/use-now"
 import { useShowOver } from "@/hooks/use-show-over"
 import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
+import { latePart } from "@/lib/late-part"
 import { canWait } from "@/lib/needs"
+import { notify } from "@/lib/notify"
 import { useDeleteSong } from "@/pages/show/ideas/use-delete-song"
 import { cn } from "@/lib/utils"
 import { AddSectionDialog } from "@/pages/show/lineup/add-section-dialog"
 import { songsToCast } from "@/pages/show/lineup/cast"
-import { CastDialog, type Casting } from "@/pages/show/lineup/cast-dialog"
+import type { Casting } from "@/pages/show/lineup/cast-dialog"
 import type { LineupContext } from "@/pages/show/lineup/lineup-context"
 import { LineupList } from "@/pages/show/lineup/lineup-list"
 import { LineupTable } from "@/pages/show/lineup/lineup-table"
@@ -63,6 +65,7 @@ import {
   type MoveTarget,
 } from "@/pages/show/lineup/use-lineup-actions"
 import { useLineupDrag } from "@/pages/show/lineup/use-lineup-drag"
+import { useRemoveColumn } from "@/pages/show/lineup/use-remove-column"
 import { useTodos, useTodosLoading } from "@/pages/show/lineup/use-todos"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { AddPartMenu } from "@/pages/song/edit/add-part-menu"
@@ -71,6 +74,11 @@ import { useTexts } from "@/texts"
 const AddSongDialog = lazy(async () => ({
   default: (await import("@/pages/show/ideas/add-song-dialog")).AddSongDialog,
 }))
+
+const castDialog = latePart(async () => {
+  const code = await import("@/pages/show/lineup/cast-dialog")
+  return code.CastDialog
+})
 
 /** What do we play, in which order, and who plays it. */
 export default function LineupPage() {
@@ -194,6 +202,13 @@ function Lineup({
   useEffect(() => {
     if (address.cast) setView({ cast: null })
   }, [address.cast, setView])
+  useEffect(() => {
+    if (canManage) castDialog.loadAhead()
+  }, [canManage])
+  castDialog.useWanted(casting !== null, () => {
+    notify.error(t.common.needsConnection)
+    setCasting(null)
+  })
 
   const summary = useRef<HTMLParagraphElement>(null)
   const rowCount = view.sections.reduce(
@@ -210,6 +225,17 @@ function Lineup({
       : []
   )
   const columns = partColumns(lineupSongs, session.parts, addedParts)
+  const columnRemoval = useRemoveColumn({
+    hasTable: layout === "table",
+    sid,
+    songs: lineupSongs,
+    allSongs: songs,
+    members,
+    canRemove: canArrange,
+    addedParts,
+    setAddedParts,
+    announce,
+  })
 
   /** One after the other, in running order, from this song on. */
   const chooseWhoPlays = (song?: SongDto, part?: string) =>
@@ -223,6 +249,7 @@ function Lineup({
     meId,
     songs: lineupSongs,
     addedParts,
+    removeColumn: canArrange ? columnRemoval.remove : undefined,
     members,
     member: (id) => memberById.get(id),
     songPath: (id) => `/app/shows/${sid}/songs/${id}`,
@@ -462,8 +489,9 @@ function Lineup({
         }
       />
       {removal.dialog}
+      {columnRemoval.dialog}
       {casting && knowsMembers && (
-        <CastDialog
+        <castDialog.Part
           casting={casting}
           space={space}
           songs={songs}

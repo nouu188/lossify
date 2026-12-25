@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { DriveRef, WriterDto } from '../contracts/api';
+import type { DriveRef, SongPart, WriterDto } from '../contracts/api';
 import { MINUTE } from '../contracts/logic';
 import type { Interval } from '../contracts/logic';
 import { because } from '../contracts/problems';
@@ -34,6 +34,15 @@ export interface PartPlace {
   songId: string;
   partId: string;
   index: number;
+}
+
+/** Parts that were taken out of one song. */
+export interface PartsOfSong {
+  songId: string;
+  /** Ids of all parts that the song had. Another one of the same name was added since. */
+  had: string[];
+  /** `at` is the place of the part among those, first to last. */
+  parts: { part: SongPart; at: number }[];
 }
 
 /** A row of PictureAlbum with its Json read. */
@@ -77,6 +86,8 @@ export interface UndoData {
     takes: SongTake[];
     inShow: Map<string, number>;
   };
+  /** Parts that were taken out of songs, with who was on them. `inShow` as above. */
+  'removed-parts': { songs: PartsOfSong[]; inShow: Map<string, number> };
   /** What others had changed in somebody's free time before it was put back as it was, and who they were. */
   'put-back-free-time': {
     writers: WriterDto[];
@@ -114,7 +125,7 @@ export interface UndoSubject {
   workspaceId: string;
   /** Not for free time: it belongs to no show. */
   spaceId?: string;
-  /** Not for a deleted song: it is nobody's. For pictures, things to bring and a time that was set: whoever did it. */
+  /** Not for a deleted song: it is nobody's. For parts, pictures, things to bring and a time that was set: whoever did it. */
   memberId?: string;
   rehearsalId?: string;
   songId?: string;
@@ -167,6 +178,24 @@ export class UndoMemory implements OnModuleDestroy {
     const timer = setTimeout(() => this.kept.delete(undoId), UNDO_MS).unref();
     this.kept.set(undoId, { kind, subject, by, about, data, until, timer });
     return { undoId };
+  }
+
+  /** The id of an undo that can still be used, by what it would bring back. */
+  find<K extends keyof UndoData>(
+    kind: K,
+    subject: UndoSubject,
+    isIt: (data: UndoData[K]) => boolean,
+  ): string | null {
+    for (const [undoId, kept] of this.kept)
+      if (
+        kept.kind === kind &&
+        isSame(kept.subject, subject) &&
+        !kept.outdated &&
+        kept.until > Date.now() &&
+        isIt(kept.data as UndoData[K])
+      )
+        return undoId;
+    return null;
   }
 
   /** Works once. 404 for an id that is unknown, used, too old or about something else; 409 once it is outdated. */
@@ -233,10 +262,13 @@ export class UndoMemory implements OnModuleDestroy {
     }
   }
 
-  /** Things have other names in this club now, and an undo would bring back a row under the old one. 409 says so. */
-  outdateGear(workspaceId: string): void {
+  /** Parts have other names in this club now, and an undo would bring back a part or a thing under the old one. 409 says so. */
+  outdateParts(workspaceId: string): void {
     for (const kept of this.kept.values())
-      if (kept.kind === 'gear' && kept.subject.workspaceId === workspaceId)
+      if (
+        (kept.kind === 'gear' || kept.kind === 'removed-parts') &&
+        kept.subject.workspaceId === workspaceId
+      )
         kept.outdated = true;
   }
 

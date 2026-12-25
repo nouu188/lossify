@@ -8,6 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { isSecondClick } from "@/lib/second-click"
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
@@ -46,6 +47,31 @@ it("puts Cancel before the main button, in one row that only stacks without room
   )
   expect(cancel.nextElementSibling).toBe(main)
   expect(main.parentElement).toHaveClass("dialog-buttons")
+})
+
+it("does not take the second half of a double click on what opened it", () => {
+  onConfirm.mockClear()
+  render(
+    <>
+      <button type="button" onClick={(event) => void isSecondClick(event)}>
+        Open
+      </button>
+      <ConfirmDialog
+        open
+        onOpenChange={() => undefined}
+        title="Remove Drums from 3 songs?"
+        confirmLabel="Remove from 3 songs"
+        onConfirm={onConfirm}
+      />
+    </>
+  )
+  const main = screen.getByRole("button", { name: "Remove from 3 songs" })
+  fireEvent.click(screen.getByText("Open"), { detail: 1 })
+  fireEvent.click(main, { detail: 2 })
+  expect(onConfirm).not.toHaveBeenCalled()
+  fireEvent.click(main, { detail: 1 })
+  expect(onConfirm).toHaveBeenCalledOnce()
+  onConfirm.mockClear()
 })
 
 describe("ConfirmDialog with a name to type", () => {

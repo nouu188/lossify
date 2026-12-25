@@ -17,6 +17,8 @@ export interface LineupContext {
   songs: SongDto[]
   /** Columns someone opened to fill in: every song shows that it can still be cast there. */
   addedParts: string[]
+  /** Closes a column, or removes its part from the songs. Missing: the reader can't, or the show is over. */
+  removeColumn?: (column: string) => void
   members: SpaceMemberDto[]
   member: (id: string) => SpaceMemberDto | undefined
   songPath: (id: string) => string

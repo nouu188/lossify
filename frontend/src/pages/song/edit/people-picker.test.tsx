@@ -25,6 +25,13 @@ function setup({
   members = MEMBERS,
   part = "Bass",
   oneTap = false,
+  onRemovePart,
+}: {
+  value?: string[]
+  members?: typeof MEMBERS
+  part?: string
+  oneTap?: boolean
+  onRemovePart?: () => void
 } = {}) {
   const onClose = vi.fn()
   const onChange = vi.fn()
@@ -43,6 +50,7 @@ function setup({
                 onChange={onChange}
                 onClose={onClose}
                 onNewcomer={onNewcomer}
+                onRemovePart={onRemovePart}
                 oneTap={oneTap}
                 members={members}
                 songs={[]}
@@ -79,6 +87,25 @@ function setup({
 }
 
 describe("PeoplePicker", () => {
+  it("removes the part itself, and what is ticked by then is not saved", async () => {
+    const onRemovePart = vi.fn()
+    const { tick, closed, onClose } = setup({ onRemovePart })
+    tick(/Mỹ Ngọc/)
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove this part from the song" })
+    )
+    await closed()
+    expect(onRemovePart).toHaveBeenCalledOnce()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("does not offer that for a part the song does not have", () => {
+    setup()
+    expect(
+      screen.queryByRole("button", { name: /Remove this part/ })
+    ).not.toBeInTheDocument()
+  })
+
   it("is a dialog named after the part", async () => {
     setup()
     expect(

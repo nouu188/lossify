@@ -10,6 +10,7 @@ import {
 import { inVietnamese, vi } from "@/test/languages"
 import { en } from "@/test/setup-texts"
 import { languageNow } from "@/texts"
+import { failedBecause } from "@/lib/failed-because"
 import {
   type ApiError,
   fieldErrors,
@@ -176,6 +177,31 @@ const VALUES: WithValues = {
   "free-time/too-long": { max: 16 },
   "message/too-long": { max },
 }
+
+describe("failedBecause", () => {
+  const WHAT = "Couldn't remove Bass from 3 songs."
+  it("says first what did not work, then why", () => {
+    expect(failedBecause(WHAT, apiError(0, null, true))).toBe(
+      `${WHAT} You're offline. Try again when you're connected.`
+    )
+    const tooLate = apiError(404, { reason: "too-late-to-undo" })
+    expect(failedBecause(WHAT, tooLate)).toBe(
+      `${WHAT} ${en.core.problems["too-late-to-undo"]}`
+    )
+  })
+  it("says only what, when the reason says nothing new", () => {
+    for (const error of [
+      apiError(500, null),
+      apiError(404, null),
+      apiError(409, {
+        code: "conflict/stale-version",
+        reason: "changed-meanwhile",
+      }),
+      new Error("bug"),
+    ])
+      expect(failedBecause(WHAT, error)).toBe(WHAT)
+  })
+})
 
 describe("every reason of the server", () => {
   const reasons = Object.keys(PROBLEM_WORDS) as ProblemReason[]

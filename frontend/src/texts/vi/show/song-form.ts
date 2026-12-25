@@ -25,13 +25,12 @@ export const songForm: ShowTexts["songForm"] = {
       part ? `Người nhận ${part}` : "Người nhận vị trí này",
     choosePeople: "Chọn người",
     remove: ({ part, number }) =>
-      part ? `${part}: bỏ khỏi bài này` : `Bỏ vị trí ${number}`,
-    confirm: "Xác nhận bỏ vị trí này",
+      part ? `${part}: bỏ khỏi bài` : `Bỏ vị trí ${number} khỏi bài`,
+    confirm: "Xác nhận bỏ vị trí này khỏi bài",
     question: ({ part, people }) =>
       part
-        ? `${all(people)} đang nhận ${part}. Bỏ vị trí này?`
-        : `${all(people)} đang ở vị trí này. Bỏ vị trí này?`,
-    removeIt: "Bỏ vị trí này",
+        ? `${all(people)} đang nhận ${part}. Bỏ vị trí này khỏi bài?`
+        : `${all(people)} đang ở vị trí này. Bỏ vị trí này khỏi bài?`,
     keep: "Giữ nguyên",
   },
 

@@ -1,5 +1,11 @@
 import { DndContext } from "@dnd-kit/core"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import type { ReactNode } from "react"
 import { Provider } from "react-redux"
 import { MemoryRouter } from "react-router-dom"
@@ -136,6 +142,32 @@ describe("LineupTable", () => {
       "Length",
       "Change",
     ])
+  })
+
+  it("offers to remove a part from a song only where the song has it", async () => {
+    setup((context) => (
+      <LineupTable
+        view={VIEW}
+        columns={["Vocals", "Bass"]}
+        onlyGaps={false}
+        context={context}
+      />
+    ))
+    const openCell = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }))
+    openCell("Add someone, Bass in Quá Lâu")
+    await screen.findByRole("dialog")
+    expect(
+      screen.queryByRole("button", { name: /Remove this part/ })
+    ).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    )
+    openCell("Needs someone, Bass in Về Ăn Cơm")
+    expect(
+      await screen.findByRole("button", { name: /Remove this part/ })
+    ).toBeVisible()
   })
 
   it("names an empty place by what it shows, and only while somebody can still play", () => {

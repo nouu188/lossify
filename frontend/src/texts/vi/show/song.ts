@@ -160,6 +160,14 @@ export const song: ShowTexts["song"] = {
         return `${first(removed, NAMES)} không nhận ${place} nữa`
       return `Đã thêm ${part} vào “${song}”`
     },
+    removePart: "Bỏ vị trí này khỏi bài",
+    // The part first: “bỏ Trống” would sound like leaving it empty.
+    partRemoved: ({ part, song }) => `${part}: đã bỏ khỏi bài “${song}”`,
+    noPartsLeft: "Bài này không còn vị trí nào.",
+    partStayed: ({ part, song }) =>
+      `Vừa có người nhận ${part} bài “${song}” nên vị trí này vẫn còn trong bài.`,
+    partNotRemoved: ({ part, song }) =>
+      `${part}: chưa bỏ được khỏi bài “${song}”.`,
     failed: ({ parts, song }) =>
       `Chưa lưu được phân công ${all(parts)} bài “${song}”.`,
     newInShow: ({ name, part, song }) =>

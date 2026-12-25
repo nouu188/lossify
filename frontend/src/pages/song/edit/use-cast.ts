@@ -1,26 +1,31 @@
 import { useCallback } from "react"
 
+import {
+  applyCast,
+  castToSend,
+  isRemoval,
+  isReturn,
+  removalOf,
+  type CastChange,
+  type PartRemoval,
+  type PeopleChange,
+} from "@/app/api/cast-changes"
 import { showSong, songsApi } from "@/app/api/endpoints/songs"
 import { spacesApi } from "@/app/api/endpoints/spaces"
-import {
-  castLines,
-  castOf,
-  undoOf,
-  type CastChange,
-  type CastLine,
-} from "@/app/api/waiting-casts"
+import { castLines, type CastLine } from "@/app/api/waiting-casts"
 import { useAppDispatch } from "@/app/hooks"
 import type { AppDispatch, RootState } from "@/app/store"
-import type { MemberDto, SongDto } from "@/contracts/api"
+import type {
+  MemberDto,
+  SongDto,
+  SongPart,
+  SpaceMemberDto,
+} from "@/contracts/api"
 import { sameName } from "@/contracts/logic"
+import { failedBecause } from "@/lib/failed-because"
 import { memberName } from "@/lib/names"
 import { notify } from "@/lib/notify"
-import {
-  isApiError,
-  isConflict,
-  mayWorkLater,
-  problemMessage,
-} from "@/lib/problem"
+import { isConflict, mayWorkLater } from "@/lib/problem"
 import { newerSong, toFormValues } from "@/pages/song/edit/song-values"
 import { useTexts } from "@/texts"
 import type { TextsOf } from "@/texts/packs"
@@ -41,7 +46,7 @@ async function put(dispatch: AppDispatch, line: CastLine) {
         {
           sid: line.saved.spaceId,
           songId: line.saved.id,
-          body: toFormValues({ ...line.saved, parts: castOf(line) }),
+          body: toFormValues({ ...line.saved, parts: castToSend(line) }),
         },
         { track: false }
       )
@@ -63,6 +68,7 @@ async function saveLine(t: Texts, dispatch: AppDispatch, line: CastLine) {
     const sent = line.waiting.length
     try {
       line.saved = await put(dispatch, line)
+      sayStayed(t, line.saved, line.waiting.slice(0, sent))
       line.waiting = line.waiting.slice(sent)
     } catch (error) {
       const lost = line.waiting.slice(0, sent)
@@ -74,10 +80,16 @@ async function saveLine(t: Texts, dispatch: AppDispatch, line: CastLine) {
   castLines.delete(line.saved.id)
 }
 
-/** Another conflict says nothing new, and what the server says about fields is about a form. */
-const hasReason = (error: unknown) =>
-  isApiError(error) &&
-  (error.offline || [403, 404, 429].includes(Number(error.status)))
+/** A part that somebody removes stays when somebody else has just put a person on it. */
+function sayStayed(t: Texts, song: SongDto, sent: CastChange[]) {
+  sent.forEach((change, i) => {
+    if (!isRemoval(change) || change.taken.parts.length > 0) return
+    // Taken back before it was sent.
+    if (sent.slice(i).some((c) => isReturn(c) && c.undoes === change)) return
+    change.closeUndo?.()
+    notify.line(t.song.cast.partStayed({ part: change.part, song: song.title }))
+  })
+}
 
 function sayLost(
   t: Texts,
@@ -86,15 +98,33 @@ function sayLost(
   lost: CastChange[],
   error: unknown
 ) {
-  const what = t.song.cast.failed({
-    parts: [...new Set(lost.map((change) => change.part))],
-    song: song.title,
-  })
+  const words = t.song.cast
+  const removed = lost.filter(isRemoval)
+  const others = lost.filter((change) => !isRemoval(change))
+  const what = [
+    ...removed.map(({ part }) =>
+      words.partNotRemoved({ part, song: song.title })
+    ),
+    ...(others.length > 0
+      ? [
+          words.failed({
+            parts: [...new Set(others.map((change) => change.part))],
+            song: song.title,
+          }),
+        ]
+      : []),
+  ].join(" ")
   lost.forEach((change) => change.closeUndo?.())
-  const retry = () =>
-    lost.forEach((change) => void dispatch(castWithUndo(t, song, change)))
+  const retry = () => {
+    for (const change of lost)
+      void dispatch(
+        isReturn(change)
+          ? castQuietly(t, song, change)
+          : castWithUndo(t, song, change)
+      )
+  }
   notify.error(
-    hasReason(error) ? `${what} ${problemMessage(error, "")}` : what,
+    failedBecause(what, error),
     // Again, a conflict is about the song as it is by then.
     mayWorkLater(error) || isConflict(error) ? { retry } : undefined
   )
@@ -111,6 +141,7 @@ const castQuietly =
           .select(song.spaceId)(getState())
           .data?.find((s) => s.id === song.id) ?? song,
       waiting: [],
+      apply: applyCast,
       done: Promise.resolve(),
     }
     line.waiting = [...line.waiting, change]
@@ -131,32 +162,82 @@ const castWithUndo =
   (
     t: Texts,
     song: SongDto,
-    change: CastChange,
+    wanted: PeopleChange | PartRemoval,
     { text, afterUndo }: CastOptions = {}
   ) =>
   (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
-    const members =
-      spacesApi.endpoints.listSpaceMembers.select(song.spaceId)(getState())
-        .data ?? []
-    const namesOnlyIn = (ids: string[] | null, others: string[] | null) =>
-      (ids ?? [])
-        .filter((id) => !others?.includes(id))
-        .map((id) => memberName(t, members, id))
-    const closeUndo = notify.undo(
-      text ??
-        t.song.cast.changed({
-          song: song.title,
-          part: change.part,
-          added: namesOnlyIn(change.after, change.before),
-          removed: namesOnlyIn(change.before, change.after),
-        }),
-      () =>
-        void dispatch(castQuietly(t, song, undoOf(change))).then(() =>
-          afterUndo?.()
-        )
+    const change = { ...wanted }
+    const peopleNow = () =>
+      spacesApi.endpoints.listSpaceMembers.select(song.spaceId)(getState()).data
+    const undo = () => {
+      const here = peopleNow()
+      const back = undoOf(
+        change,
+        // The server would refuse all of it because of one person who has left the show since.
+        (id) => !here || here.some((person) => person.memberId === id)
+      )
+      void dispatch(castQuietly(t, song, back)).then(() => afterUndo?.())
+    }
+    change.closeUndo = notify.undo(
+      text ?? whatChanged(t, song, change, peopleNow() ?? []),
+      undo,
+      isRemoval(change) && change.seen.length === song.parts.length
+        ? t.song.cast.noPartsLeft
+        : undefined
     )
-    return dispatch(castQuietly(t, song, { ...change, closeUndo }))
+    return dispatch(castQuietly(t, song, change))
   }
+
+function undoOf(
+  change: PeopleChange | PartRemoval,
+  isHere: (memberId: string) => boolean
+): CastChange {
+  if (isRemoval(change)) return { part: change.part, undoes: change, isHere }
+  const { part, partId, twins, before, after } = change
+  return {
+    part,
+    partId,
+    twins,
+    before: after,
+    after: before?.filter(isHere) ?? null,
+  }
+}
+
+function whatChanged(
+  t: Texts,
+  song: SongDto,
+  change: PeopleChange | PartRemoval,
+  members: SpaceMemberDto[]
+): string {
+  const words = t.song.cast
+  const place = { part: change.part, song: song.title }
+  if (isRemoval(change)) return words.partRemoved(place)
+  const namesOnlyIn = (ids: string[] | null, others: string[] | null) =>
+    (ids ?? [])
+      .filter((id) => !others?.includes(id))
+      .map((id) => memberName(t, members, id))
+  return words.changed({
+    ...place,
+    added: namesOnlyIn(change.after, change.before),
+    removed: namesOnlyIn(change.before, change.after),
+  })
+}
+
+const twinsOf = (song: SongDto, name: string, id: string | undefined) =>
+  song.parts
+    .filter((part) => part.id !== id && sameName(part.name, name))
+    .map((part) => part.id)
+
+/** A name, also of a part that the song does not have yet, or the part itself: a song can have two guitars. */
+export type WantedPart = string | Pick<SongPart, "id" | "name">
+
+const nameOf = (wanted: WantedPart) =>
+  typeof wanted === "string" ? wanted : wanted.name
+
+export const findPart = (song: SongDto, wanted: WantedPart) =>
+  song.parts.find(
+    (part) => typeof wanted !== "string" && part.id === wanted.id
+  ) ?? song.parts.find((part) => sameName(part.name, nameOf(wanted)))
 
 /**
  * Puts these people on one part of a song, adding the part when the song lacks it. It shows at once, offers Undo,
@@ -168,25 +249,35 @@ export function useCast() {
   return useCallback(
     (
       song: SongDto,
-      partName: string,
+      wanted: WantedPart,
       memberIds: string[],
       options?: CastOptions
     ) => {
-      const part = song.parts.find((p) => sameName(p.name, partName))
-      return dispatch(
-        castWithUndo(
-          t,
-          song,
-          {
-            part: part?.name ?? partName,
-            partId: part?.id ?? crypto.randomUUID(),
-            before: part?.memberIds ?? null,
-            after: memberIds,
-          },
-          options
-        )
-      )
+      const part = findPart(song, wanted)
+      const name = part?.name ?? nameOf(wanted)
+      const change: PeopleChange = {
+        part: name,
+        partId: part?.id ?? crypto.randomUUID(),
+        twins: twinsOf(song, name, part?.id),
+        before: part?.memberIds ?? null,
+        after: memberIds,
+      }
+      return dispatch(castWithUndo(t, song, change, options))
     },
+    [dispatch, t]
+  )
+}
+
+/**
+ * Removes parts of one name from a song, with whoever is on them. Saved like a change of people. What these people have
+ * said about the song stays with it and counts again after Undo.
+ */
+export function useRemovePart() {
+  const t = useTexts("show")
+  const dispatch = useAppDispatch()
+  return useCallback(
+    (song: SongDto, parts: SongPart[]) =>
+      dispatch(castWithUndo(t, song, removalOf(song, parts))),
     [dispatch, t]
   )
 }
@@ -198,7 +289,7 @@ export function useCastNewcomer() {
   const cast = useCast()
   return async (
     song: SongDto,
-    partName: string,
+    part: WantedPart,
     person: MemberDto,
     /** Who else is on the part then. */
     others: string[]
@@ -220,10 +311,10 @@ export function useCastNewcomer() {
           )
         })
       )
-      await cast(song, partName, [...others, person.id], {
+      await cast(song, part, [...others, person.id], {
         text: words.newInShow({
           name: person.name,
-          part: partName,
+          part: nameOf(part),
           song: song.title,
         }),
         afterUndo: async () => {

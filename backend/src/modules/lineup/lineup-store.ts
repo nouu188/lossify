@@ -32,6 +32,18 @@ export async function writeLineup(
   });
 }
 
+/** Everybody in the show, with the moment they came. Whoever left and was added again has another one. */
+export async function inShowSince(
+  tx: Db,
+  spaceId: string,
+): Promise<Map<string, number>> {
+  const people = await tx.spaceMember.findMany({
+    where: { spaceId },
+    select: { memberId: true, createdAt: true },
+  });
+  return new Map(people.map((p) => [p.memberId, p.createdAt.getTime()]));
+}
+
 /** 409 song/duplicate with the existing song, so the UI can offer "Open it". */
 export function duplicateSongError(
   row: SpaceSong & { proposedBy: MemberWithUser | null },

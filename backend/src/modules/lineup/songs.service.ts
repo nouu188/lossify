@@ -44,7 +44,12 @@ import {
 } from '../../contracts/logic';
 import { because, why } from '../../contracts/problems';
 import { RealtimeHub } from '../realtime/realtime.hub';
-import { duplicateSongError, readLineup, writeLineup } from './lineup-store';
+import {
+  duplicateSongError,
+  inShowSince,
+  readLineup,
+  writeLineup,
+} from './lineup-store';
 
 /**
  * Songs of one show. Managers edit and remove any song; the person who proposed one may do the same
@@ -483,18 +488,6 @@ async function assertFits(
     LIMITS.songsPerShow,
     because('song/max', { max: LIMITS.songsPerShow }),
   );
-}
-
-/** Everybody in the show, with the moment they came. Whoever left and was added again has another one. */
-async function inShowSince(
-  tx: Tx,
-  spaceId: string,
-): Promise<Map<string, number>> {
-  const people = await tx.spaceMember.findMany({
-    where: { spaceId },
-    select: { memberId: true, createdAt: true },
-  });
-  return new Map(people.map((p) => [p.memberId, p.createdAt.getTime()]));
 }
 
 /** As it would be now without the deletion: whoever has left since is not on it, also when they are in the show again. */

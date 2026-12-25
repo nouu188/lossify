@@ -1,9 +1,14 @@
 import type { ReactElement, ReactNode } from "react"
 
-import type { SongDto, SpaceMemberDto } from "@/contracts/api"
-import { sameName } from "@/contracts/logic"
+import type { SongDto, SongPart, SpaceMemberDto } from "@/contracts/api"
 import { PeoplePicker } from "@/pages/song/edit/people-picker"
-import { useCast, useCastNewcomer } from "@/pages/song/edit/use-cast"
+import {
+  findPart,
+  useCast,
+  useCastNewcomer,
+  useRemovePart,
+  type WantedPart,
+} from "@/pages/song/edit/use-cast"
 
 /** The people of the show, for everything that puts them on songs. */
 export interface CastPeople {
@@ -15,35 +20,46 @@ export interface CastPeople {
   without?: string
 }
 
-/** Chooses who is on one part of a song: with one tap while nobody is, else with ticks that are saved when it closes. */
+/**
+ * Chooses who is on one part of a song: with one tap while nobody is, else with ticks that are saved when it closes. Also
+ * the way to remove the part from the song, if the song has it.
+ */
 export function CastPicker({
   song,
   part,
+  sameParts,
   instead,
   onChoose,
+  onRemove,
   trigger,
   children,
   ...people
 }: CastPeople & {
   song: SongDto
-  /** A part name, also one the song does not have yet. */
-  part: string
+  /** Also one the song does not have yet. */
+  part: WantedPart
+  /** Where one place stands for several parts of the song: all of them, and they are removed together. */
+  sameParts?: SongPart[]
   /** Somebody who gives the part away: they are off it as soon as somebody else is chosen. */
   instead?: string
   /** Called just before the choice is saved. */
   onChoose?: () => void
+  /** Called just before the part is removed. */
+  onRemove?: () => void
   trigger: ReactElement
   /** Content of the trigger. */
   children: ReactNode
 }) {
   const cast = useCast()
   const castNewcomer = useCastNewcomer()
-  const onPart = song.parts.find((p) => sameName(p.name, part))?.memberIds ?? []
-  const staying = onPart.filter((id) => id !== instead)
+  const removePart = useRemovePart()
+  const found = findPart(song, part)
+  const parts = sameParts ?? (found ? [found] : [])
+  const staying = (found?.memberIds ?? []).filter((id) => id !== instead)
   return (
     <PeoplePicker
       trigger={trigger}
-      part={part}
+      part={typeof part === "string" ? part : part.name}
       value={staying}
       onClose={(ids) => {
         // Nobody new, so nobody has taken over.
@@ -55,6 +71,14 @@ export function CastPicker({
         onChoose?.()
         void castNewcomer(song, part, person, staying)
       }}
+      onRemovePart={
+        parts.length > 0
+          ? () => {
+              onRemove?.()
+              void removePart(song, parts)
+            }
+          : undefined
+      }
       songParts={song.parts}
       oneTap
       {...people}

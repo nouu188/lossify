@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react"
 import { useState, type ReactElement, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 
@@ -44,6 +45,7 @@ export function PeoplePicker({
   onChange,
   onClose,
   onNewcomer,
+  onRemovePart,
   oneTap = false,
   members,
   without,
@@ -60,6 +62,8 @@ export function PeoplePicker({
   onClose?: (final: string[]) => void
   /** Somebody of the club who is not in the show. Offered only when nobody in the show can play the part. */
   onNewcomer?: (person: MemberDto) => void
+  /** The part itself goes from the song, whoever is on it. Missing where the song does not have it. */
+  onRemovePart?: () => void
   /** While nobody is on the part, a tap on a name is the final choice and closes the list. */
   oneTap?: boolean
   members: SpaceMemberDto[]
@@ -166,7 +170,7 @@ export function PeoplePicker({
             className="shrink-0"
           />
         )}
-        <div className="max-h-78 min-h-36 space-y-3 overflow-y-auto">
+        <div className="max-h-78 min-h-[min(9rem,17dvh)] space-y-3 overflow-y-auto">
           {onNewcomer &&
             query === "" &&
             part !== "" &&
@@ -266,6 +270,24 @@ export function PeoplePicker({
           >
             {t.common.done}
           </Button>
+        )}
+        {onRemovePart && (
+          // Not one of the people, and not what one came for: apart from both.
+          <div className="-mx-2 border-t px-2 pt-2">
+            <Button
+              variant="ghost"
+              className="w-full justify-start px-2 font-normal has-data-[icon=inline-start]:pl-2"
+              onClick={(event) => {
+                if (isSecondClick(event)) return
+                // What is ticked goes with the part.
+                setOpen(false)
+                onRemovePart()
+              }}
+            >
+              <Trash2 data-icon="inline-start" aria-hidden="true" />
+              {words.removePart}
+            </Button>
+          </div>
         )}
       </PopoverContent>
     </Popover>

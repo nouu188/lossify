@@ -1,12 +1,16 @@
 import type { ReactNode } from "react"
 
-import { count, first, minutes } from "@/texts/en/words"
+import { all, atStart, count, first, minutes } from "@/texts/en/words"
 import { unbroken } from "@/texts/say"
 
 /** Where a song stands while it is dragged. null: nowhere. */
 type Place = { number: number; section: string } | null
 const at = (place: Place) =>
   place ? `number ${place.number} in ${place.section}` : "no place"
+
+type PartOfSongs = { part: string; songs: string[] }
+const oneOrMany = (songs: string[]) =>
+  songs.length === 1 ? `“${songs[0]}”` : count(songs.length, "song")
 
 /** The setlist: sections, songs, who plays them, and what is still to do. */
 export const lineup = {
@@ -68,6 +72,56 @@ export const lineup = {
     ready: "Ready",
     /** Read out over the column of menus. */
     actions: "Change",
+  },
+  /** The heading of a column is the button for it. `songs`: titles of all songs in the setlist that have the part. */
+  removePart: {
+    /** Spoken. It begins with the name, which can be seen. None: the column was only opened, and just closes. */
+    button: ({ part, songs }: { part: string; songs: number }) =>
+      songs === 0
+        ? `${part}: close this column`
+        : `${part}: remove from ${count(songs, "song")}`,
+    /** Only read out. */
+    closed: ({ part }: { part: string }) => `Closed the column ${part}`,
+    question: ({ part, songs }: PartOfSongs) =>
+      `Remove ${part} from ${oneOrMany(songs)}?`,
+    /** `isTaken`: someone is on it. `songs`: as in the question. `bare`: those of them without any other part. */
+    why: ({
+      isTaken,
+      songs,
+      bare,
+    }: {
+      isTaken: boolean
+      songs: string[]
+      bare: string[]
+    }) =>
+      [
+        isTaken && "Undo brings the part back with everyone on it.",
+        bare.length > 0 &&
+          `${songs.length === 1 ? "The song" : atStart(oneOrMany(bare))} ${bare.length === 1 ? "has" : "have"} no other part and still ${bare.length === 1 ? "counts" : "count"} as short of people.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    /** Below a question about one song. Several stand there as a list, each with its people. */
+    people: (names: string[]) =>
+      names.length > 0
+        ? `On this part: ${all(names)}`
+        : "Nobody is on this part yet.",
+    action: ({ songs }: { songs: string[] }) =>
+      songs.length === 1
+        ? "Remove from the song"
+        : `Remove from ${count(songs.length, "song")}`,
+    done: ({ part, songs }: PartOfSongs) =>
+      `Removed ${part} from ${oneOrMany(songs)}`,
+    /** Someone else was faster. The list of songs stands below. */
+    changed:
+      "Someone has just changed this part, so nothing was removed. This is who is on it now.",
+    /** Nothing is left to remove: somebody else was faster, or the songs have left the setlist. */
+    gone: ({ part }: { part: string }) =>
+      `No song in the setlist has ${part} any more.`,
+    /** Both are followed by the reason, if there is one. */
+    failed: ({ part, songs }: PartOfSongs) =>
+      `Couldn't remove ${part} from ${oneOrMany(songs)}.`,
+    undoFailed: ({ part }: { part: string }) => `Couldn't bring ${part} back.`,
   },
   /** On a button that leads to them. */
   moreParts: (parts: number) => count(parts, "more part"),

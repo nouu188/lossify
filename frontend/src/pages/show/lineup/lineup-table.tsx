@@ -6,7 +6,13 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { Plus } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+} from "react"
 import { Link } from "react-router-dom"
 
 import { CoverThumb } from "@/components/shared/cover-thumb"
@@ -14,11 +20,13 @@ import { ToneShift } from "@/components/shared/tone-shift"
 import { Button } from "@/components/ui/button"
 import type { SongDto } from "@/contracts/api"
 import { countReadiness } from "@/contracts/logic"
+import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { useCameFrom } from "@/hooks/use-way-back"
 import { formatLength } from "@/lib/duration"
 import { memberName } from "@/lib/names"
 import { moves } from "@/lib/slide-into-place"
 import { cn } from "@/lib/utils"
+import { comeIntoView } from "@/pages/show/lineup/come-into-view"
 import type { LineupContext } from "@/pages/show/lineup/lineup-context"
 import { DragHandle, EmptySection } from "@/pages/show/lineup/lineup-list"
 import type {
@@ -26,6 +34,7 @@ import type {
   LineupViewSection,
 } from "@/pages/show/lineup/lineup-view"
 import { partFor } from "@/pages/show/lineup/part-columns"
+import { PartHeading } from "@/pages/show/lineup/part-heading"
 import { sectionDropId } from "@/pages/show/lineup/use-lineup-drag"
 import { CastPicker } from "@/pages/song/edit/cast-picker"
 import { useTexts } from "@/texts"
@@ -66,6 +75,35 @@ function useHiddenToTheRight() {
   return { ref, more, parts }
 }
 
+/**
+ * A column that goes can take the focus with it: from its heading, or from the cell where the last song lost the part. The
+ * keyboard goes on in the same row, in the column that has moved up. Answers with what notes where the focus was.
+ */
+function useFocusAfterColumn(columns: number) {
+  const last = useRef<{ row: HTMLElement; column: number }>(null)
+  const next = useCallback(() => {
+    if (!last.current?.row.isConnected) return null
+    const { row, column } = last.current
+    const places = row.querySelectorAll<HTMLElement>("[data-part-cell] button")
+    return (
+      places[Math.min(column, places.length - 1)] ?? row.querySelector("button")
+    )
+  }, [])
+  useFocusAfterRemoval(columns, next)
+  return ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+    // React sends the focus in a list that opens over a cell through here too.
+    if (!currentTarget.contains(target)) return
+    const cell = target.closest<HTMLElement>("[data-part-cell]")
+    const row = cell?.closest("tr")
+    last.current = row
+      ? {
+          row,
+          column: [...row.querySelectorAll("[data-part-cell]")].indexOf(cell!),
+        }
+      : null
+  }
+}
+
 /** The casting sheet: one row per song, one column per part, people filled in on the spot. */
 export function LineupTable({
   view,
@@ -83,6 +121,7 @@ export function LineupTable({
   const words = t.lineup.columns
   const { ref, more, parts: hiddenParts } = useHiddenToTheRight()
   const columns = onlyGaps ? columnsWithGaps(view, allColumns) : allColumns
+  const noteFocus = useFocusAfterColumn(columns.length)
   const songs = view.sections.flatMap((s) => s.songs)
   const parts = columns.map((name) => ({
     name,
@@ -126,6 +165,7 @@ export function LineupTable({
         ref={ref}
         data-more={more || undefined}
         tabIndex={-1}
+        onFocus={noteFocus}
         // As wide as the pinned columns, for cells that come out from under them.
         className="relative scroll-ps-80 scroll-pe-16 overflow-x-auto pb-2 outline-none"
       >
@@ -153,9 +193,14 @@ export function LineupTable({
               </th>
             </tr>
           </thead>
-          {view.sections.map((section) => (
-            <tbody key={section.id}>
-              <SectionRow section={section} names={names} context={context} />
+          {view.sections.map((section, i) => (
+            <tbody key={section.id} className="group/section">
+              <SectionRow
+                section={section}
+                names={names}
+                isFirst={i === 0}
+                context={context}
+              />
               <SortableContext
                 items={section.songs.map((s) => s.id)}
                 strategy={verticalListSortingStrategy}
@@ -205,13 +250,19 @@ interface ColumnName {
   className?: string
 }
 
+/**
+ * What is read out over a cell stands in the <thead>, so the names in here are only for the eye. A part is a button too, to
+ * remove it: for the keyboard and for screen readers the one in the first section, for the pointer every one of them.
+ */
 function SectionRow({
   section,
   names,
+  isFirst,
   context,
 }: {
   section: LineupViewSection
   names: ColumnName[]
+  isFirst: boolean
   context: LineupContext
 }) {
   const { setNodeRef } = useDroppable({
@@ -229,15 +280,38 @@ function SectionRow({
       >
         {context.sectionHeader(section)}
       </th>
-      {names.map(({ name, className }) => (
-        <td
-          key={name}
-          aria-hidden="true"
-          className={cn(cell, "px-3", className)}
-        >
-          {name}
-        </td>
-      ))}
+      {names.map(({ name, isPart, className }) =>
+        isPart && context.removeColumn ? (
+          <td
+            key={name}
+            aria-hidden={!isFirst || undefined}
+            data-part-cell=""
+            className={cn(
+              cell,
+              "px-1.5 pb-1",
+              // Room for a finger under the button for more parts.
+              isFirst && "pointer-coarse:pt-9",
+              className
+            )}
+          >
+            <PartHeading
+              name={name}
+              songs={context.songs}
+              isOpened={context.addedParts.includes(name)}
+              onlyPointer={!isFirst}
+              onRemove={context.removeColumn}
+            />
+          </td>
+        ) : (
+          <td
+            key={name}
+            aria-hidden="true"
+            className={cn(cell, "px-3", className)}
+          >
+            {name}
+          </td>
+        )
+      )}
       <td
         className={cn(
           cell,
@@ -332,7 +406,7 @@ function Row({
         </td>
       )}
       {columns.map((column) => (
-        <td key={column} className={cn(cell, "px-1.5")}>
+        <td key={column} data-part-cell="" className={cn(cell, "px-1.5")}>
           <PartCell song={song} column={column} context={context} />
         </td>
       ))}
@@ -370,7 +444,7 @@ function PartCell({
   context: LineupContext
 }) {
   const t = useTexts("show")
-  const { present, memberIds } = partFor(song, column)
+  const { present, parts, memberIds } = partFor(song, column)
   const people = memberIds.map((id) =>
     id === context.meId ? t.lineup.me : memberName(t, context.members, id)
   )
@@ -399,15 +473,13 @@ function PartCell({
             part: column,
             song: song.title,
           })}
-          // Browsers take a cell for visible that lies under a pinned column.
-          onFocus={({ currentTarget: cell }) => {
-            if (cell.matches(":focus-visible"))
-              cell.scrollIntoView({ block: "nearest", inline: "nearest" })
-          }}
+          onFocus={comeIntoView}
           className="flex min-h-9 w-full items-center rounded-md px-1.5 py-1 text-left hover:bg-muted aria-expanded:bg-muted"
         />
       }
-      part={column}
+      // The song may write it in another way than the column.
+      part={parts[0] ?? column}
+      sameParts={parts}
       members={context.members}
       songs={context.songs}
       meId={context.meId}

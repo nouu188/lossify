@@ -179,15 +179,42 @@ describe('UndoMemory', () => {
     await expect(use(keep(answered), answered)).resolves.toBe(lost);
   });
 
-  it('is outdated for things to bring once a club has other names for them', async () => {
+  it('is found by what it would bring back, as long as it can be used', async () => {
+    const tam = about({ memberId: 'tam' });
+    const parts = { songs: [], inShow: new Map<string, number>() };
+    const { undoId } = undo.keep('removed-parts', tam, 'tam', parts);
+    const find = (subject = tam, isIt = (data: unknown) => data === parts) =>
+      undo.find('removed-parts', subject, isIt);
+    expect(find()).toBe(undoId);
+    expect(find(tam, () => false)).toBeNull();
+    expect(find(about({ memberId: 'an' }))).toBeNull();
+    expect(undo.find('gear', tam, () => true)).toBeNull();
+    undo.outdateParts('club');
+    expect(find()).toBeNull();
+
+    const next = undo.keep('removed-parts', tam, 'tam', parts);
+    expect(find()).toBe(next.undoId);
+    await undo.use('removed-parts', tam, next.undoId, () => Promise.resolve());
+    expect(find()).toBeNull();
+    undo.keep('removed-parts', tam, 'tam', parts);
+    jest.setSystemTime(Date.now() + UNDO_MS);
+    expect(find()).toBeNull();
+  });
+
+  it('is outdated for parts and things to bring once a club has other names for them', async () => {
     const own = about({ memberId: 'tam' });
-    const { undoId } = undo.keep('gear', own, 'tam', { rows: [] });
+    const thing = undo.keep('gear', own, 'tam', { rows: [] });
+    const none = { songs: [], inShow: new Map<string, number>() };
+    const part = undo.keep('removed-parts', own, 'tam', none);
     const removal = keep();
-    undo.outdateGear('other');
-    undo.outdateGear('club');
-    await expect(
-      undo.use('gear', own, undoId, () => Promise.resolve()),
-    ).rejects.toMatchObject({ status: 409 });
+    undo.outdateParts('other');
+    undo.outdateParts('club');
+    const used = [
+      undo.use('gear', own, thing.undoId, () => Promise.resolve()),
+      undo.use('removed-parts', own, part.undoId, () => Promise.resolve()),
+    ];
+    for (const use of used)
+      await expect(use).rejects.toMatchObject({ status: 409 });
     await expect(use(removal)).resolves.toBe(lost);
   });
 

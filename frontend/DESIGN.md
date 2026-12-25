@@ -93,11 +93,13 @@ Icons are lucide, 16 to 20 px, `aria-hidden` when a label stands next to them.
 - The main button of a tab is at the right, on a phone beside the heading. Filters and copy buttons follow below. A menu of a section stands in the column of the menus of its rows.
 - A show has five tabs, always in this order: Setlist, Ideas, Rehearsals, People, Pictures. Their words are short, so each tab takes a press beyond its word, up to the next one.
 - What a table hides at the right fades out, and a button above it says how much there is: "3 more parts".
+- In the setlist table the name over a column of people is the button that removes it (`PartHeading`), in every section and as large as the cell allows. Its cross takes no room. It shows while the pointer is anywhere in that section of the table, on a touch screen always, and always on a column that was only opened with "Add part". A part in use is never removed by the press itself: a question comes first. Screen readers and the keyboard have these buttons once, in the first section.
 
 ## Who plays what
 
 - Whoever gives out parts sees the empty places first, each with up to three people who can play the part, those with the fewest songs in front. One tap puts somebody there, and the keyboard goes on to the next empty place.
 - In a sheet a part that has its people is one line of plain text with the word "Change". How ready somebody is stands on the song page and with the person, not where parts are given out.
+- A part that a song does not need is removed where its people are chosen: "Remove this part from the song" stands last in that list, under a line, away from the people. Taking the people off is something else: the song still needs someone then. A column that was only opened closes at once. One that songs use lists these songs and who is on the part, removes it from all of them or none, and Undo brings everything back. A question about a single song names it once: below stands only who is on the part.
 - To replace somebody, start at the person: "Replace Minh An" offers the same names, and one tap is enough.
 - At the end, "Tell them" has a text for everybody who is new on a part, and one for all of them.
 
@@ -279,7 +281,7 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 - Works at 360 px without sideways scrolling, and with 200 % text. What depends on the size of the text asks its container (`@max-[18rem]`), not the screen: only the first grows with the text. Buttons wrap, drawings and small faces make way, the day of a rehearsal stands above it instead of beside it, and no word breaks.
 - What people type can be a link of 100 letters. It breaks instead of widening the page: `wrap-anywhere` on the text or on the box around it.
 - A menu gets its width from `w-*`, never from `min-w-*`, which would ignore the edge of the screen.
-- Undo instead of "are you sure" when the action can be undone. Confirm only what cannot, or what takes other people's work along, like an album they have sorted. Removing somebody from a show shows first what that leaves empty, because the same sheet then goes on with who takes over. If it leaves nothing empty, it just happens. For 15 minutes the person stands on top of "Add people" as "Just removed" and comes back with their songs, because the message with Undo is gone after seconds. It is the same with pictures, on top of "Add pictures".
+- Undo instead of "are you sure" when the action can be undone. Confirm only what cannot, or what takes other people's work along, like an album they have sorted, or a part that several songs have. Removing somebody from a show shows first what that leaves empty, because the same sheet then goes on with who takes over. If it leaves nothing empty, it just happens. For 15 minutes the person stands on top of "Add people" as "Just removed" and comes back with their songs, because the message with Undo is gone after seconds. It is the same with pictures, on top of "Add pictures".
 - An empty place takes one person with one tap, wherever it is filled. "Choose several" is there for two guitars. In the song form people are ticked, because nothing is saved before the form is.
 - A rehearsal that is still ahead is cancelled, one that is over is deleted. Both words mean the same step, but only the first is news for the people who are needed.
 - One solid button at a time: the most urgent thing to do. While an item of "Still to do" has it, "Add song" is an outline. What can wait stays folded on a phone, such as the running order in the planner.

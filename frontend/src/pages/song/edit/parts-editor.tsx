@@ -232,7 +232,7 @@ export function PartsEditor({
                     variant="destructive"
                     onClick={() => requestRemove(index)}
                   >
-                    {words.removeIt}
+                    {t.song.cast.removePart}
                   </Button>
                   <Button
                     type="button"

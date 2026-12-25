@@ -85,6 +85,51 @@ const place = (part: string) =>
 const empty = (id: string, name: string) => ({ id, name, memberIds: [] })
 
 describe("CastPanel", () => {
+  it("removes exactly the part it was asked for, and the keyboard goes on with the next one", async () => {
+    const guitar = (id: string) => ({ id, name: "Guitar", memberIds: [AN] })
+    const saved = await setup(true, {
+      parts: [guitar("g1"), guitar("g2"), empty("b", "Bass")],
+    })
+    const removeBy = async (button: HTMLElement) => {
+      button.focus()
+      fireEvent.click(button)
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Remove this part from the song",
+        })
+      )
+    }
+    await removeBy(
+      screen.getAllByRole("button", { name: "Change people for Guitar" })[1]
+    )
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]?.map((part) => part.id)).toEqual(["g1", "b"])
+    // An empty place is what one goes on with, here as after filling one.
+    await waitFor(() =>
+      expect(place("Bass")).toContainElement(
+        document.activeElement as HTMLElement
+      )
+    )
+  })
+
+  it("leaves the keyboard on “Add part” when the last one goes", async () => {
+    const saved = await setup(true)
+    const change = screen.getByRole("button", {
+      name: "Change people for Vocals",
+    })
+    change.focus()
+    fireEvent.click(change)
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Remove this part from the song",
+      })
+    )
+    await waitFor(() => expect(saved).toEqual([[]]))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add part" })).toHaveFocus()
+    )
+  })
+
   it("lets show admins add one of the club's parts to a song with nobody on it", async () => {
     const saved = await setup(true, { parts: [] })
     fireEvent.click(screen.getByRole("button", { name: "Add part" }))

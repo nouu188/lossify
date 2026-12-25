@@ -452,7 +452,7 @@ One thing has one word, on every page, button, message, history line, server err
 | cancel | close a form | hủy |
 | delete | a thing | xóa |
 | remove | a person | đưa ra khỏi |
-| remove | a song, a part, a value | bỏ |
+| remove | a song, a part, a value | bỏ. Never straight before {part}: “Bỏ Trống” says “leave it blank”. {part}: bỏ khỏi bài |
 
 ## B 13. Vietnamese words that are easy to mix up
 
@@ -512,6 +512,11 @@ One thing has one word, on every page, button, message, history line, server err
 | Pictures added | Thêm ảnh | Thêm ảnh | Đã thêm ảnh; when Google has to show them first: Đã thêm link | Ảnh mới: {show}; {who} thêm ảnh vào {show} |
 | Somebody brings a thing | a name; Người khác, Chọn người; from Home and Setlist: Chọn người mang | Ai mang {thing}? | Đã chọn {name} mang {thing} | Đồ cần mang: {show} |
 | A thing is at the venue | Có sẵn tại chỗ | none, there is Hoàn tác | {thing}: có sẵn tại chỗ | Có sẵn tại chỗ: {things} |
+| Part removed from a song (the list of people, and the form of the song) | Bỏ vị trí này khỏi bài | none, there is Hoàn tác; in the form, with people on it: {people} đang nhận {part}. Bỏ vị trí này khỏi bài? | {part}: đã bỏ khỏi bài “{song}” | |
+| Part removed from several songs (the name over its column) | Bỏ khỏi {n} bài; one: Bỏ khỏi bài. For screen readers: {part}: bỏ khỏi {n} bài | {part}: bỏ khỏi {n} bài? and below each song with its people. One: {part}: bỏ khỏi bài “{song}”? and below only Đang nhận vị trí này: {people}, or Chưa có người nhận vị trí này. | {part}: đã bỏ khỏi {n} bài | |
+| Part not removed | Thử lại, for one song | | {part}: chưa bỏ được khỏi {n} bài. One: {part}: chưa bỏ được khỏi bài “{song}”. Then the reason: Cần có mạng. | |
+| Part that no song has any more, because somebody else was faster | | | {part}: trong setlist không còn bài nào có vị trí này. | |
+| Column closed that no song uses | for screen readers: {part}: đóng cột này | | only read out: {part}: đã đóng cột | |
 | A thing off the list | Bỏ khỏi danh sách | none, there is Hoàn tác | Đã bỏ {thing} khỏi danh sách | |
 | Album removed | Bỏ album ảnh này | none, there is Hoàn tác | Đã bỏ “{album}”. Ảnh vẫn còn trong Drive. | {who} bỏ ảnh khỏi {show} |
 | Picture removed | Bỏ ảnh này | none, there is Hoàn tác | Đã bỏ 1 ảnh. Ảnh vẫn còn trong Drive. | {who} bỏ ảnh khỏi {show} |

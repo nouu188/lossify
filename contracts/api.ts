@@ -723,6 +723,39 @@ export const setCuesSchema = z.object({
 })
 export type SetCuesInput = z.infer<typeof setCuesSchema>
 
+/**
+ * POST /spaces/:id/parts/remove → RemovePartsResultDto. Takes parts out of songs, for whoever plans the show: all of them, or
+ * none. `parts` is what the page showed: 409 changed-meanwhile, and nothing has changed, when one of them is gone or has other
+ * people by now. What people have said about these songs (readiness, own key) stays, and counts again once they are back on a
+ * part. The same goes for what they bring. The same request again from the same person, because its answer got lost, is answered
+ * the same and changes nothing, as long as the undo can be used and none of the parts is back.
+ */
+export const removePartsSchema = z.object({
+  parts: z
+    .array(
+      z.object({
+        songId: idSchema,
+        partId: idSchema,
+        memberIds: z.array(idSchema).max(LIMITS.membersPerPart),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.songsPerShow * LIMITS.partsPerSong),
+})
+export type RemovePartsInput = z.infer<typeof removePartsSchema>
+
+/**
+ * For 15 minutes POST /spaces/:id/parts/restore with `undoId` (undoSchema) puts the parts back where they stood, with
+ * everybody who is still in the show → SongDto[], only for the person who removed them. If somebody has added the same part to
+ * a song since, the people join that one. Songs that were deleted since are left out. 409 limit/reached when a song has no room
+ * for it any more, and nothing has changed.
+ */
+export interface RemovePartsResultDto {
+  /** The songs that have changed. */
+  songs: SongDto[]
+  undoId: string
+}
+
 export interface DuplicateSongDto {
   id: string
   title: string

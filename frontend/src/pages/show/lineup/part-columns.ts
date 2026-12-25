@@ -1,4 +1,4 @@
-import type { SongDto } from "@/contracts/api"
+import type { SongDto, SongPart } from "@/contracts/api"
 import { distinctParts, normalizeText } from "@/contracts/logic"
 
 /**
@@ -17,17 +17,26 @@ export function partColumns(
 
 /**
  * What a song has in one column: `present` = the song has this part at all;
- * `memberIds` = everyone on it (merged across duplicate-named parts).
+ * `parts` = all that stand there, because a song can have two of one name, or write it differently;
+ * `memberIds` = everyone on them.
  */
 export function partFor(
   song: Pick<SongDto, "parts">,
   column: string
-): { present: boolean; memberIds: string[] } {
+): { present: boolean; parts: SongPart[]; memberIds: string[] } {
   const key = normalizeText(column)
-  const matches = song.parts.filter((p) => normalizeText(p.name) === key)
-  if (matches.length === 0) return { present: false, memberIds: [] }
+  const parts = song.parts.filter((p) => normalizeText(p.name) === key)
   return {
-    present: true,
-    memberIds: [...new Set(matches.flatMap((p) => p.memberIds))],
+    present: parts.length > 0,
+    parts,
+    memberIds: [...new Set(parts.flatMap((p) => p.memberIds))],
   }
 }
+
+/** The songs that make a column stand there, in the order of `songs`. None: it was only opened. */
+export const usesOf = (songs: SongDto[], column: string) =>
+  songs
+    .map((song) => ({ song, ...partFor(song, column) }))
+    .filter(({ present }) => present)
+
+export type PartUse = ReturnType<typeof usesOf>[number]
