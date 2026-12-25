@@ -1505,6 +1505,7 @@ describe('scheduling (e2e)', () => {
         shows: [],
         hasUpcomingAvailability: false,
         freeTimeHelp: null,
+        backstage: null,
       });
     });
   });

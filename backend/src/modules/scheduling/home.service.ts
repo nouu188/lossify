@@ -25,12 +25,14 @@ import type {
   HomeSongDto,
   LineupSection,
   Readiness,
-  RehearsalDto,
   SpaceSummaryDto,
 } from '../../contracts/api';
 import type { SongTake, SpaceSong } from '../../generated/prisma/client';
+import { BackstageHome } from '../backstage/backstage-home';
 import { loadHelp } from './free-time-help';
-import { loadCallContext, toRehearsalDtos } from './rehearsals.service';
+import { loadPolls, namesIn } from './poll-loader';
+import { byAnswerDay, toPollDto } from './poll-mapper';
+import { castOf, loadCallContext, toRehearsalDtos } from './rehearsals.service';
 
 const SHOW_GRACE_MS = DAY; // shows stay on Home until a day after their event
 const NEXT_REHEARSALS = 5;
@@ -54,13 +56,12 @@ export class HomeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly backstage: BackstageHome,
   ) {}
 
   async home(userId: string, workspaceId: string): Promise<HomeDto> {
-    const { member, workspace } = await this.access.workspace(
-      userId,
-      workspaceId,
-    );
+    const access = await this.access.workspace(userId, workspaceId);
+    const { member, workspace } = access;
     const { shows, ...rest } = await this.schedule(userId, workspaceId);
     const help = await loadHelp(this.prisma, [member.id], workspace.timezone);
     const gear = await loadOwnGear(
@@ -72,6 +73,7 @@ export class HomeService {
     return {
       ...rest,
       freeTimeHelp: help.get(member.id) ?? null,
+      backstage: await this.backstage.onHome(userId, access),
       shows: shows.map((show) => ({
         ...show,
         songs: show.songs.map(toHomeSongDto),
@@ -84,7 +86,9 @@ export class HomeService {
   async schedule(
     userId: string,
     workspaceId: string,
-  ): Promise<Omit<HomeDto, 'shows' | 'freeTimeHelp'> & { shows: MyShow[] }> {
+  ): Promise<
+    Omit<HomeDto, 'shows' | 'freeTimeHelp' | 'backstage'> & { shows: MyShow[] }
+  > {
     const { member, isAdmin } = await this.access.workspace(
       userId,
       workspaceId,
@@ -113,7 +117,7 @@ export class HomeService {
         include: { takes: { where: { memberId: member.id } } },
       }),
     );
-    const rehearsals = await this.nextRehearsals(summaries, member.id);
+    const planned = await this.planned(summaries, member.id, now);
     const lineupOf = new Map(spaces.map((s) => [s.id, parseLineup(s.lineup)]));
 
     const shows = summaries.map((space): MyShow => ({
@@ -123,7 +127,7 @@ export class HomeService {
         songs.get(space.id) ?? [],
         member.id,
       ),
-      nextRehearsals: rehearsals.get(space.id) ?? [],
+      ...(planned.get(space.id) ?? { nextRehearsals: [], polls: [] }),
     }));
 
     const upcomingSlots = await this.prisma.availabilitySlot.count({
@@ -136,33 +140,61 @@ export class HomeService {
     return { shows, hasUpcomingAvailability: upcomingSlots > 0 };
   }
 
-  /** The next few rehearsals of each show that call this person. */
-  private async nextRehearsals(
+  /** The next few rehearsals of each show that call this person, and those whose time is being chosen. */
+  private async planned(
     spaces: SpaceSummaryDto[],
     memberId: string,
-  ): Promise<Map<string, RehearsalDto[]>> {
+    now: number,
+  ): Promise<Map<string, Pick<HomeShowDto, 'nextRehearsals' | 'polls'>>> {
     const ahead = await this.prisma.rehearsal.findMany({
       where: {
         spaceId: { in: spaces.map((s) => s.id) },
-        endsAt: { gt: new Date() },
+        endsAt: { gt: new Date(now) },
       },
-      select: { id: true, spaceId: true, fullCast: true, songIds: true },
+      select: {
+        id: true,
+        spaceId: true,
+        startsAt: true,
+        endsAt: true,
+        fullCast: true,
+        songIds: true,
+      },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     });
-    const songIds = ahead.flatMap((r) => parseStringArray(r.songIds));
-    const ctx = await loadCallContext(
+    const polls = await loadPolls(this.prisma, {
+      spaceId: { in: spaces.map((s) => s.id) },
+    });
+    const songIds = [...ahead, ...polls].flatMap((r) =>
+      parseStringArray(r.songIds),
+    );
+    const cast = await loadCallContext(
       this.prisma,
       spaces.map((s) => s.id),
       [...new Set(songIds)],
     );
     const isOnSong = (songId: string) =>
-      partsOfMember(ctx.partsBySongId[songId] ?? [], memberId).length > 0;
+      partsOfMember(cast.partsBySongId[songId] ?? [], memberId).length > 0;
     const mine = ahead.filter(
       (r) => r.fullCast || parseStringArray(r.songIds).some(isOnSong),
     );
+    const pollOf = new Map(polls.map((poll) => [poll.id, poll]));
+    // One whose time is chosen again asks something, however far away it is.
     const next = [...bySpace(mine).values()].flatMap((of) =>
-      of.slice(0, NEXT_REHEARSALS),
+      of.filter(
+        ({ id }, i) => i < NEXT_REHEARSALS || pollOf.get(id)?.state === 'open',
+      ),
     );
+    const nameOf = new Map(spaces.map((s) => [s.id, s.name]));
+    const reader = {
+      own: mine.map((r) => ({
+        id: r.id,
+        show: nameOf.get(r.spaceId) ?? '',
+        start: r.startsAt.getTime(),
+        end: r.endsAt.getTime(),
+      })),
+      names: await namesIn(this.prisma, polls),
+      now,
+    };
     // Home asks for your own answer. Everybody's are on the show's page, for its admins.
     const viewer = { memberId, canManage: false };
     const rows = bySpace(
@@ -172,10 +204,34 @@ export class HomeService {
         orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       }),
     );
+    const ctx = { ...cast, polls: pollOf, reader };
+    const withoutTime = bySpace(polls.filter((p) => p.rehearsalId === null));
     return new Map(
-      spaces.map(({ id }) => [
+      spaces.map(({ id, canManage }) => [
         id,
-        toRehearsalDtos(rows.get(id) ?? [], ctx, viewer),
+        {
+          nextRehearsals: toRehearsalDtos(
+            rows.get(id) ?? [],
+            ctx,
+            viewer,
+            canManage,
+          ),
+          polls: (withoutTime.get(id) ?? [])
+            .flatMap(
+              (poll) =>
+                toPollDto(poll, null, castOf(cast, id), {
+                  ...reader,
+                  memberId,
+                  canManage,
+                }) ?? [],
+            )
+            .filter(
+              (poll) =>
+                poll.times.length > 0 &&
+                poll.calledMemberIds.includes(memberId),
+            )
+            .sort(byAnswerDay),
+        },
       ]),
     );
   }

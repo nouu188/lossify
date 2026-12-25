@@ -52,6 +52,7 @@ function ShowRow({ item }: { item: OverviewShowDto }) {
   const path = `/app/shows/${show.id}`
   const songs = show.lineupCount
   const next = item.rehearsals[0]
+  const [choosing] = item.polls
   return (
     <li className="@container py-5">
       <Link
@@ -102,7 +103,11 @@ function ShowRow({ item }: { item: OverviewShowDto }) {
             more={rehearsalAnswers(texts, next)}
           />
         ) : (
-          <Fact label={t.rehearsal} fact={t.noRehearsal} />
+          <Fact
+            label={t.rehearsal}
+            to={choosing && `${path}/rehearsals?answers=${choosing.id}`}
+            fact={choosing ? texts.shared.poll.title : t.noRehearsal}
+          />
         )}
       </dl>
     </li>

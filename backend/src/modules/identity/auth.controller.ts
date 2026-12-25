@@ -102,6 +102,7 @@ export class AuthController {
   ): Promise<void> {
     await this.endCurrent(req);
     this.sessions.clearCookie(res);
+    forgetPictures(res);
   }
 
   @Post('logout-everywhere')
@@ -113,6 +114,7 @@ export class AuthController {
   ): Promise<void> {
     await this.sessions.endAll(viewer.userId);
     this.sessions.clearCookie(res);
+    forgetPictures(res);
     logSecurity('signed-out-everywhere', requestFacts(req));
   }
 
@@ -133,3 +135,7 @@ export class AuthController {
     if (token) await this.sessions.end(token);
   }
 }
+
+/** Backstage pictures are the one thing of the API that a browser keeps. On a shared computer they go with the person. */
+const forgetPictures = (res: Response) =>
+  res.setHeader('Clear-Site-Data', '"cache"');

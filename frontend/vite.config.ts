@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
 
+import { compressed } from "./build/compress.ts"
 import { firstScreen } from "./build/first-screen.ts"
 
 /** The dev port: VITE_PORT, else `--port <n>` / `--port=<n>` on the command line, else 5173. */
@@ -19,12 +20,45 @@ function devPort(): number {
 
 const port = devPort()
 
+/** What many pages share: small, and without the libraries behind the forms. */
+const isCommon = (id: string) =>
+  /\/src\/(app|components|hooks|lib)\//.test(id) &&
+  !/\/ui\/(checkbox|popover|radio|select|switch|toggle)/.test(id)
+
+/**
+ * Which modules go into one file. Everything else is cut by the pages that use it, and without this the frame of the app
+ * alone is 40 files. Measure before changing it: a larger file for all pages costs more than it saves (ARCHITECTURE.md).
+ */
+const FILES = [
+  // Libraries change rarely: apart from the app they stay in the browser after a release.
+  { name: "vendor-react", test: /node_modules\/(react|react-dom|scheduler)\// },
+  { name: "vendor-router", test: /node_modules\/react-router(-dom)?\// },
+  {
+    name: "vendor-state",
+    test: /node_modules\/(@reduxjs|react-redux|immer|redux)\//,
+  },
+  { name: "vendor-icons", test: /node_modules\/lucide-react\// },
+  // The frame of the app: what is needed on every page. The rest of these libraries comes with the pages that use it.
+  { name: "vendor-ui", tags: ["$initial" as const], test: /node_modules/ },
+  // Two little helpers. Without this line every page with a select would load the sheets as well.
+  {
+    name: "vendor-ui",
+    test: /@base-ui\/(react\/)?utils\/(clamp|scrollable)\./,
+  },
+  { name: "shell", tags: ["$initial" as const] },
+  {
+    name: "overlays",
+    test: /@base-ui\/react\/(dialog|drawer|toast)\/|\/src\/components\/(ui\/(dialog|drawer|toast)|shared\/responsive-dialog-full)\./,
+  },
+  { name: "common", test: isCommon, minShareCount: 10, maxModuleSize: 9000 },
+].map((group, i, all) => ({ ...group, priority: all.length - i }))
+
 // https://vite.dev/config/
 // Several dev servers (one per port) can run against one backend (see README "Multiple frontends").
 // Vite keeps a "command lock" under cacheDir and refuses a second `vite` for the same project unless it has
 // its own cacheDir, so every non-default port gets its own cache folder. API_TARGET points the /api proxy.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), firstScreen()],
+  plugins: [react(), tailwindcss(), firstScreen(), compressed()],
   cacheDir: port === 5173 ? undefined : `node_modules/.vite-${port}`,
   resolve: {
     alias: {
@@ -43,27 +77,7 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 600,
-    rollupOptions: {
-      output: {
-        // Vendor code changes rarely: keep it out of the app chunk so it caches on its own.
-        // Not Base UI: a page should load only the parts it uses.
-        manualChunks(id) {
-          if (!id.includes("node_modules")) return undefined
-          if (/node_modules\/(react|react-dom|scheduler)\//.test(id))
-            return "vendor-react"
-          if (
-            /node_modules\/(react-router|react-router-dom|@remix-run)\//.test(
-              id
-            )
-          )
-            return "vendor-router"
-          if (/node_modules\/(@reduxjs|react-redux|immer|redux)\//.test(id))
-            return "vendor-state"
-          if (/node_modules\/lucide-react\//.test(id)) return "vendor-icons"
-          return undefined
-        },
-      },
-    },
+    rolldownOptions: { output: { codeSplitting: { groups: FILES } } },
   },
   test: {
     environment: "jsdom",

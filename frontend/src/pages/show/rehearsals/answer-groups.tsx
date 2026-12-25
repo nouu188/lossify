@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { useSession } from "@/app/session/use-session"
 import { CopyButton } from "@/components/shared/copy-button"
 import { MemberAvatar } from "@/components/shared/member-avatar"
-import { TimeSelect } from "@/components/shared/time-select"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -23,16 +22,15 @@ import type {
 import type { Interval } from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useGlide } from "@/hooks/use-glide"
-import { useLeave } from "@/hooks/use-leave"
 import { ANSWER_ICONS, ANSWER_KINDS } from "@/lib/answer-words"
 import { chatLinks } from "@/lib/chat-links"
 import { buildAnswerReminder } from "@/lib/chat-messages"
 import { freeTimeSaid } from "@/lib/free-time"
+import { latePart } from "@/lib/late-part"
 import { compareNames, memberName } from "@/lib/names"
 import { cn } from "@/lib/utils"
 import {
   answerDetail,
-  arrivalTimes,
   groupAnswers,
   saysWhy,
   toRemind,
@@ -42,6 +40,12 @@ import {
 import { namesOf } from "@/pages/show/rehearsals/rehearsal-model"
 import { useSetAnswer } from "@/pages/show/rehearsals/use-set-answer"
 import { useTexts } from "@/texts"
+
+/** Only for somebody who comes late, and only once that is written down. */
+const timeField = latePart(async () => {
+  const code = await import("@/pages/show/rehearsals/answer-time-field")
+  return code.AnswerTimeField
+})
 
 /** Who to chase first, who to replace, who to wait for, and then everyone else. */
 const GROUPS: AnswerKind[] = ["none", "no", "late", "yes"]
@@ -90,6 +94,7 @@ export function AnswerGroups({
     memberId: string
     since?: ReturnType<typeof setAnswer>
   } | null>(null)
+  timeField.useWanted(asking !== null)
 
   const byName = [...r.calledMemberIds].sort((a, b) =>
     compareNames(nameOf(a), nameOf(b))
@@ -195,7 +200,7 @@ export function AnswerGroups({
                   names: namesOf(t, chase, memberById),
                   showName,
                   when: format.when(r.startsAt, r.endsAt),
-                  link: chatLinks.rehearsals(r.spaceId),
+                  link: chatLinks.rehearsal(r.spaceId, r.id),
                 })}
               />
             )}
@@ -238,7 +243,7 @@ export function AnswerGroups({
                     />
                   )}
                   {isAsking && (
-                    <TimeField
+                    <timeField.Part
                       name={person.name}
                       rehearsal={r}
                       note={answer.note}
@@ -343,63 +348,5 @@ function PersonMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** Longer than from one key to the next: who types "1930" passes 19:00 on the way. */
-const SETTLED_MS = 700
-
-/** Optional, so it never takes the focus. Only a time can be chosen: nobody writes a reason for somebody else. */
-function TimeField({
-  name,
-  rehearsal,
-  note,
-  onSave,
-  onDone,
-}: {
-  name: string
-  rehearsal: RehearsalDto
-  /** What they said themselves is not offered here, and stays until a time is chosen. */
-  note: string
-  onSave: (time: string) => void
-  /** The field is left. */
-  onDone: (byKey: boolean) => void
-}) {
-  const { answers: words } = useTexts("show").rehearsals
-  const format = useFormat()
-  const [times] = useState(() => {
-    const ahead = arrivalTimes(rehearsal, Date.now()).map(format.time)
-    return !/^\d\d:\d\d$/.test(note) || ahead.includes(note)
-      ? ahead
-      : [note, ...ahead]
-  })
-  const [time, setTime] = useState(times.includes(note) ? note : "")
-  const saved = useRef(time)
-  const save = () => {
-    if (time === saved.current) return
-    saved.current = time
-    onSave(time)
-  }
-  useEffect(() => {
-    const timer = window.setTimeout(save, SETTLED_MS)
-    return () => window.clearTimeout(timer)
-  })
-  useLeave(save)
-  return (
-    <TimeSelect
-      times={times}
-      emptyLabel={words.noTime}
-      placeholder={words.when}
-      value={time}
-      aria-label={words.whenFor({ name })}
-      className="mt-2 max-w-xs"
-      onChange={setTime}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return
-        event.preventDefault()
-        onDone(true)
-      }}
-      onBlur={() => onDone(false)}
-    />
   )
 }

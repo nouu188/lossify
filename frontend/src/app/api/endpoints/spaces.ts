@@ -25,8 +25,10 @@ const membershipTags = (sid: string): InvalidateTag[] => [
   "Home",
   { type: "SpaceMembers", id: sid },
   { type: "Space", id: sid },
+  { type: "Backstage", id: sid },
   { type: "Songs", id: sid },
   { type: "Rehearsals", id: sid },
+  { type: "RehearsalPolls", id: sid },
   { type: "Gear", id: sid },
   // It lists the free time of everybody in the show.
   { type: "SpaceAvailability", id: sid },
@@ -74,6 +76,8 @@ export const spacesApi = api.injectEndpoints({
       }),
       invalidatesTags: (_result, _error, { sid }) => [
         { type: "Space", id: sid },
+        // Of every show: they end by its date, and the next show at the same place shows what was kept.
+        "Backstage",
         "SpaceList",
         "Members",
         "Home",

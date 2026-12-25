@@ -39,6 +39,8 @@ export const envSchema = z
     TRUSTED_PROXY: commaList.prefault('loopback'),
     DATABASE_URL: z.string().default('file:./dev.db'),
     APP_ORIGIN: origin.optional(),
+    /** Room for backstage pictures, all clubs together, in MB. They lie beside the database. 0: nobody can add any. */
+    PICTURES_MAX_MB: z.coerce.number().int().nonnegative().default(5_000),
     /** Extra allowed browser origins, comma-separated. */
     CORS_ORIGINS: commaList.pipe(z.array(origin)).prefault(''),
     /** Folder of the built frontend. Set = this process serves the page as well (src/page.ts). */

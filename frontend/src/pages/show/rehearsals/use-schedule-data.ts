@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react"
 import { shallowEqual } from "react-redux"
 
 import { useGetSpaceAvailabilityQuery } from "@/app/api/endpoints/availability"
+import { useListPollsQuery } from "@/app/api/endpoints/rehearsal-polls"
 import {
   rehearsalsApi,
   useListRehearsalsQuery,
@@ -15,6 +16,7 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSession } from "@/app/session/use-session"
 import type {
   RehearsalDto,
+  RehearsalPollDto,
   SongDto,
   SpaceDto,
   SpaceMemberDto,
@@ -34,11 +36,13 @@ import { otherShowsBookings } from "@/pages/show/rehearsals/bookings"
 /** Of 24 hours each: the endpoint takes no more, and 62 days on the calendar can be an hour longer. */
 const FREE_TIME = LIMITS.rangeMaxDays * DAY
 const NO_ROWS: RehearsalDto[] = []
+const NO_POLLS: RehearsalPollDto[] = []
 
 /** Rehearsals, songs and people of one show, indexed for the rehearsal screens. */
 export function useScheduleData(spaceId: string) {
   const skip = spaceId === ""
   const rehearsals = useListRehearsalsQuery(spaceId, { skip })
+  const polls = useListPollsQuery(spaceId, { skip })
   const songs = useListSongsQuery(spaceId, { skip })
   const members = useListSpaceMembersQuery(spaceId, { skip })
 
@@ -56,18 +60,27 @@ export function useScheduleData(spaceId: string) {
 
   return {
     rehearsals: rehearsals.data ?? NO_ROWS,
+    /** Those without a time yet. */
+    polls: polls.data ?? NO_POLLS,
     songById,
     memberById,
-    isLoading: rehearsals.isLoading || songs.isLoading || members.isLoading,
+    isLoading:
+      rehearsals.isLoading ||
+      polls.isLoading ||
+      songs.isLoading ||
+      members.isLoading,
     /** The rehearsals here may be about to change. */
-    isFetching: rehearsals.isFetching,
-    isError: rehearsals.isError || songs.isError || members.isError,
+    isFetching: rehearsals.isFetching || polls.isFetching,
+    isError:
+      rehearsals.isError || polls.isError || songs.isError || members.isError,
     hasData:
       rehearsals.data !== undefined &&
+      polls.data !== undefined &&
       songs.data !== undefined &&
       members.data !== undefined,
     refetch: () => {
       void rehearsals.refetch()
+      void polls.refetch()
       void songs.refetch()
       void members.refetch()
     },

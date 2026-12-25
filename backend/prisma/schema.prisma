@@ -71,6 +71,8 @@ model Workspace {
   askOpen           Boolean       @default(false)
   /// Admins of shows may read the invite link and add people by email. Off until a club admin turns it on.
   showAdminsInvite  Boolean       @default(false)
+  /// Everybody in a show may add backstage pictures. Off: only admins.
+  membersAddPictures Boolean      @default(true)
   /// Lossify AI for the whole club. Off until a club admin turns it on.
   aiEnabled         Boolean       @default(false)
   /// The person who runs the server lets this club use the AI key. Off for clubs that people start themselves.
@@ -150,13 +152,18 @@ model Member {
   updatedRehearsals Rehearsal[]        @relation("RehearsalUpdatedBy")
   songTakes         SongTake[]
   replies           RehearsalReply[]
+  picturePortions   PicturePortion[]
   partsChosenFor    Member[]           @relation("PartsBy")
   invited           Member[]           @relation("InvitedBy")
   repliesSetFor     RehearsalReply[]   @relation("ReplySetBy")
   gear              GearBringer[]
   gearSetFor        GearBringer[]      @relation("GearSetBy")
+  timesSuggested    PollTime[]         @relation("TimeSuggestedBy")
+  pollAnswers       PollAnswer[]
+  pollAnswersSetFor PollAnswer[]       @relation("AnswerSetBy")
   aiConsents        AiConsent[]
   aiConversations   AiConversation[]
+  backstage         BackstagePicture[]
 
   @@unique([workspaceId, email])
   @@unique([workspaceId, userId])
@@ -213,8 +220,13 @@ model Space {
   gear        GearItem[]
   members     SpaceMember[]
   songs       SpaceSong[]
+  backstage   BackstagePicture[]
   rehearsals  Rehearsal[]
   pictures    PictureAlbum[]
+  hidden      HiddenPicture[]
+  pictureSort PictureSort?
+
+  polls RehearsalPoll[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId, eventAt])
@@ -252,6 +264,64 @@ model PictureAlbum {
 
   /// NULLs differ, so a show can have several albums of single files.
   @@unique([spaceId, folderId])
+}
+
+/// A picture that an admin took off the pages of a show, whatever album or list it is in. It stays in Google Drive.
+model HiddenPicture {
+  spaceId   String
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  driveId   String
+  /// Another hidden picture of which this file is an exact copy: a look into the folders found it. They come back together.
+  copyOf    String?
+  createdAt DateTime @default(now())
+
+  @@id([spaceId, driveId])
+}
+
+/// The pictures of a show that people sort together: which albums, who may help, and where it stands. One for each show.
+model PictureSort {
+  spaceId   String           @id
+  space     Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// Json string[]: PictureAlbum.id (no FK, so that Undo brings an album back with everything). Only albums that are in the
+  /// show count.
+  albumIds  Json
+  /// Everybody in the club may help, not only the people of the show.
+  forClub   Boolean          @default(false)
+  /// What to look for, in the words of an admin. Empty: the sentence of the app, in the language of the reader.
+  hint      String           @default("")
+  /// Json SortLeftOutDto: what the last look into the folders left out, as numbers.
+  leftOut   Json
+  /// Json string[]: those of `albumIds` that were read to their end at least once. New files in them wait once everything was
+  /// seen.
+  readIds   Json
+  /// An admin ended it. What was chosen stays.
+  stoppedAt DateTime?
+  createdAt DateTime         @default(now())
+  portions  PicturePortion[]
+}
+
+/// About 40 neighbouring pictures that one person looks through. Only ids and what people decided: never a picture, a file
+/// name or a date.
+model PicturePortion {
+  id         String      @id @default(uuid(7))
+  spaceId    String
+  sort       PictureSort @relation(fields: [spaceId], references: [spaceId], onDelete: Cascade)
+  /// PictureAlbum.id (no FK). A portion counts only while its album is in the show and in the sorting.
+  albumId    String
+  position   Int
+  /// Json DriveRef[], fixed once written.
+  pictures   Json
+  /// One letter for each picture: modules/pictures/sort-portions.ts.
+  letters    String
+  /// Who has it at the moment, at most 40 minutes after their last answer. Nobody can see it.
+  takenById  String?
+  takenBy    Member?     @relation(fields: [takenById], references: [id], onDelete: SetNull)
+  takenAt    DateTime?
+  /// Last answer of whoever has it. Null: none yet.
+  answeredAt DateTime?
+
+  @@unique([spaceId, position])
+  @@index([takenById])
 }
 
 /// One song of one show, from idea to lineup.
@@ -369,6 +439,7 @@ model Rehearsal {
   updatedAt   DateTime  @updatedAt
 
   replies RehearsalReply[]
+  poll    RehearsalPoll?
 
   @@index([spaceId, startsAt])
   @@index([updatedById])
@@ -392,6 +463,73 @@ model RehearsalReply {
   updatedAt   DateTime  @updatedAt
 
   @@id([rehearsalId, memberId])
+  @@index([memberId])
+  @@index([setById])
+}
+
+/// Everybody needed settles the time of a rehearsal together. Without `rehearsalId` it has no time yet: setting one creates the
+/// Rehearsal with the id of this row and deletes this row.
+model RehearsalPoll {
+  /// The id of its rehearsal, also when that was there first.
+  id            String     @id @default(uuid(7))
+  spaceId       String
+  space         Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// A rehearsal that is set, for which other times are possible. Its own time, place, note, songs and version count then, and
+  /// the columns for them below are not read.
+  rehearsalId   String?    @unique
+  rehearsal     Rehearsal? @relation(fields: [rehearsalId], references: [id], onDelete: Cascade)
+  /// POLL_STATES in contracts/constants.ts. "asked" and "kept" only with a rehearsal: a time is a member's wish then, and their
+  /// "yes" in PollAnswer is what keeps it.
+  state         String
+  minutes       Int        @default(0)
+  /// How long it was when people answered, if it has got longer since and they were asked again.
+  minutesBefore Int?
+  /// Empty = not known yet.
+  location      String     @default("")
+  note          String     @default("")
+  fullCast      Boolean    @default(false)
+  /// Json string[]: SpaceSong ids in run order, as in Rehearsal. No default: SQLite would store "[]" as an empty text.
+  songIds       Json
+  /// Club day "2026-12-28" until which people are asked to answer. A wish, not a lock. Empty in "asked" and "kept".
+  answerBy      String     @default("")
+  /// Goes on in Rehearsal.version once a time is set, and comes back from there with an undo. Answers do not raise it.
+  version       Int        @default(1)
+  updatedAt     DateTime   @updatedAt
+  times         PollTime[]
+
+  @@index([spaceId])
+}
+
+/// One possible time. How long it is says the poll, or its rehearsal.
+model PollTime {
+  id            String        @id @default(uuid(7))
+  pollId        String
+  poll          RehearsalPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  startsAt      DateTime
+  /// The member who added it. Null = it came from whoever runs the rehearsal, or that member has left the club.
+  suggestedById String?
+  suggestedBy   Member?       @relation("TimeSuggestedBy", fields: [suggestedById], references: [id], onDelete: SetNull)
+  answers       PollAnswer[]
+
+  @@unique([pollId, startsAt])
+  @@index([suggestedById])
+}
+
+/// "Can you come then?" Becomes the RehearsalReply when this time is set.
+model PollAnswer {
+  timeId    String
+  time      PollTime @relation(fields: [timeId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// REHEARSAL_REPLIES in contracts/constants.ts.
+  reply     String
+  /// The show admin who wrote it down for them, as in RehearsalReply.
+  setByName String?
+  setById   String?
+  setBy     Member?  @relation("AnswerSetBy", fields: [setById], references: [id], onDelete: SetNull)
+  updatedAt DateTime @updatedAt
+
+  @@id([timeId, memberId])
   @@index([memberId])
   @@index([setById])
 }
@@ -536,4 +674,37 @@ model AiRun {
   @@index([memberId, createdAt])
   @@index([userId, createdAt])
   @@index([messageId])
+}
+
+/// A picture taken in the app, for the people of one show ("Hậu trường"). The files lie beside the database, never in it.
+/// Until when anybody sees it follows from Space.eventAt: BACKSTAGE in contracts/constants.ts.
+model BackstagePicture {
+  /// Made by the device, so that a picture that is sent twice is one picture.
+  id          String    @id
+  /// Name of its files. Made by the server.
+  fileId      String    @unique
+  spaceId     String
+  space       Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// Null: that person has left the club, and the picture was kept.
+  memberId    String?
+  member      Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  note        String    @default("")
+  width       Int
+  height      Int
+  /// Both files. 0: there are none any more, or never were. Then the row is only a mark: this id does not come back.
+  bytes       Int
+  takenAt     DateTime
+  createdAt   DateTime  @default(now())
+  /// An admin of the show keeps it longer.
+  isKept      Boolean   @default(false)
+  /// When the clean-up first found its time over. It erases it three days later, or never, if the show got its right date back.
+  endedAt     DateTime?
+  /// Nobody sees it from now on; the files go 15 minutes later.
+  removedAt   DateTime?
+  /// Member.id (no FK): only this person can undo it. Null again after a day.
+  removedById String?
+
+  @@index([spaceId, takenAt])
+  @@index([memberId, createdAt])
+  @@index([removedById, removedAt])
 }

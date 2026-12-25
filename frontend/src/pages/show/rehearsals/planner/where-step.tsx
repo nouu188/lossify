@@ -1,3 +1,4 @@
+import { Pills } from "@/components/shared/pills"
 import { FieldError } from "@/components/states/field-error"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,14 +12,22 @@ export function WhereStep({
   values,
   change,
   errorFor,
+  isOptional = false,
   recentLocations,
-}: StepProps & { recentLocations: string[] }) {
-  const { where } = useTexts("show").planner
+}: StepProps & {
+  /** While the time is being chosen the place may still be open. */
+  isOptional?: boolean
+  recentLocations: string[]
+}) {
+  const { planner, polls } = useTexts("show")
+  const { where } = planner
   const error = errorFor("location")
   return (
     <div className="grid gap-5">
       <div className="grid gap-1.5">
-        <Label htmlFor="location">{where.place}</Label>
+        <Label htmlFor="location">
+          {isOptional ? polls.planner.place : where.place}
+        </Label>
         <Input
           id="location"
           value={values.location}
@@ -30,20 +39,16 @@ export function WhereStep({
         />
         <FieldError id="location-error" message={error} />
         {recentLocations.length > 0 && (
-          <ul aria-label={where.recent} className="flex flex-wrap gap-2 pt-1">
-            {recentLocations.map((place) => (
-              <li key={place} className="max-w-full">
-                <button
-                  type="button"
-                  aria-pressed={values.location === place}
-                  onClick={() => change({ location: place })}
-                  className="min-h-9 max-w-full rounded-full border border-foreground/25 px-3 py-1 text-left text-sm font-medium wrap-anywhere transition-colors duration-(--duration-fast) hover:bg-muted aria-pressed:border-foreground aria-pressed:bg-accent pointer-coarse:min-h-11"
-                >
-                  {place}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <Pills
+            aria-label={where.recent}
+            className="flex flex-wrap gap-2 pt-1"
+            options={recentLocations.map((place) => ({
+              key: place,
+              label: place,
+              isChosen: values.location === place,
+              onChoose: () => change({ location: place }),
+            }))}
+          />
         )}
       </div>
       <div className="grid gap-1.5">

@@ -11,6 +11,7 @@ import { ClubAiSettings } from "@/features/ai/ai-settings"
 import { useHashTarget } from "@/hooks/use-hash-target"
 import { PartsEditor } from "@/pages/club/settings/parts-editor"
 import { RenameClubDialog } from "@/pages/club/settings/rename-club-dialog"
+import { WhoAddsPictures } from "@/pages/club/settings/who-adds-pictures"
 import { WhoInvites } from "@/pages/club/settings/who-invites"
 import { describeZone } from "@/lib/time-zones"
 import { useTexts } from "@/texts"
@@ -38,12 +39,13 @@ export default function SettingsPage() {
       }
     >
       {club && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-2 lg:grid-rows-[auto_auto_auto_1fr]">
           <NameAndTime club={club} />
-          <div className="lg:col-start-2 lg:row-span-3 lg:row-start-1">
+          <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
             <PartsEditor wid={club.id} saved={club.parts} />
           </div>
           <WhoInvites club={club} />
+          <WhoAddsPictures club={club} />
           <div id="ai" tabIndex={-1} className="outline-none">
             <ClubAiSettings />
           </div>

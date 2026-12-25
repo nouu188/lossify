@@ -94,6 +94,10 @@ function sentenceOf(t: Words, event: ClubEventDto, format: Formatter): Piece[] {
       return t.picturesAdded({ who, show: showOf(event) })
     case "pictures-removed":
       return t.picturesRemoved({ who, show: showOf(event) })
+    case "sort-started":
+      return t.sortStarted({ who, show: showOf(event) })
+    case "sort-removed":
+      return t.sortRemoved({ who, show: showOf(event) })
     case "club-started":
       return t.clubStarted({ who })
     case "club-renamed": {
@@ -129,6 +133,10 @@ function sentenceOf(t: Words, event: ClubEventDto, format: Formatter): Piece[] {
       return t.showAdminsInviteOn({ who })
     case "show-admins-invite-off":
       return t.showAdminsInviteOff({ who })
+    case "members-pictures-on":
+      return t.membersPicturesOn({ who })
+    case "members-pictures-off":
+      return t.membersPicturesOff({ who })
     case "ai-on":
       return t.aiOn({ who })
     case "ai-off":

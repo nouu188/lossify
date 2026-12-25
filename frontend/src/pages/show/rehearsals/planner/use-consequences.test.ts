@@ -43,7 +43,7 @@ const askedAgain = (
   const data = {
     space: { id: "s1", eventAt: "2030-12-24T12:00:00.000Z", lineup: [] },
     rehearsal: { ...of, replies },
-    rehearsals: [of],
+    ...{ rehearsals: [of], polls: [] },
     otherShows: [],
     songById: new Map<string, SongDto>(),
     memberById: new Map(

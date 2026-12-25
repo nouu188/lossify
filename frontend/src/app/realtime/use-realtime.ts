@@ -2,6 +2,7 @@ import { useEffect } from "react"
 
 import type { MeDto, WireEvent } from "@/contracts/api"
 import { api, catchUp, TAB_ID } from "@/app/api/base-api"
+import { dropEarlyResponses } from "@/app/api/early-response"
 import {
   RESYNC_TAGS,
   SLOW_TAGS,
@@ -53,6 +54,8 @@ export function useRealtime(
       let timer: number | undefined
       const flush = () => {
         timer = undefined
+        // They are from before this change. What has used one already loads again now, and whatever opens later asks itself.
+        dropEarlyResponses()
         dispatch(api.util.invalidateTags([...pending.values()]))
         pending.clear()
       }

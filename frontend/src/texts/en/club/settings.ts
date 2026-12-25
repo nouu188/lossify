@@ -99,4 +99,13 @@ export const settings = {
       "They may still have the invite link. Replace it if the old one should stop working.",
     seeLink: "See the invite link",
   },
+
+  /** Who may add the pictures that are taken in Lossify itself. */
+  backstage: {
+    title: "Backstage pictures",
+    label: "Everyone in a show can add pictures",
+    text: "When this is off, only show admins and club admins can add them. Pictures already there stay.",
+    on: "Everyone in a show can now add pictures",
+    off: "Only admins can add pictures now",
+  },
 }

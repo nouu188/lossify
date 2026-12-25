@@ -86,6 +86,9 @@ const withErrors: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
   return { error }
 }
 
+/** Every few seconds while somebody sorts pictures. No number of the club follows from them. */
+const NOT_IN_OVERVIEW = new Set(["nextPortion", "savePortion"])
+
 /**
  * What needs somebody follows from everything, and this tab hears nothing of its own changes from the server.
  * A refusal means that the page missed something: the reader's role, or that a show is gone.
@@ -94,7 +97,8 @@ const withFreshPages: typeof withErrors = async (args, baseApi, extra) => {
   const res = await withErrors(args, baseApi, extra)
   if (baseApi.type !== "mutation") return res
   if (isRefusal(res.error)) baseApi.dispatch(catchUp())
-  else if (!res.error?.offline) baseApi.dispatch(refreshOverview())
+  else if (!res.error?.offline && !NOT_IN_OVERVIEW.has(baseApi.endpoint))
+    baseApi.dispatch(refreshOverview())
   return res
 }
 

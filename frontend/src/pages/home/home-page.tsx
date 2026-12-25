@@ -14,19 +14,26 @@ import { Skeleton } from "@/components/ui/skeleton"
 import type {
   ClubOverviewDto,
   FreeTimeHelpDto,
+  HomeBackstageDto,
   HomeDto,
   SpaceSummaryDto,
 } from "@/contracts/api"
+import type { Interval } from "@/contracts/logic"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
+import { useOwnFreeTime } from "@/hooks/use-own-free-time"
 import { useShortWait } from "@/hooks/use-short-wait"
+import { openTimes, readyTimes } from "@/lib/polls"
 import { isOn } from "@/lib/rehearsal-now"
 import { cn } from "@/lib/utils"
 import { HelpedNote } from "@/pages/availability/helped-note"
+import { HomeBackstage } from "@/pages/home/home-backstage"
 import { BetweenShows, LastShow, SayMine } from "@/pages/home/between-shows"
+import { ChooseTimes } from "@/pages/home/choose-times"
 import { ComingUp } from "@/pages/home/coming-up"
 import { GearLater, GearQuestions, GearSoon } from "@/pages/home/gear-to-bring"
+import { pollsOnHome } from "@/pages/home/home-polls"
 import { MySongs } from "@/pages/home/my-songs"
 import { NeedsYou } from "@/pages/home/needs-you"
 import { NextRehearsal, NextShow } from "@/pages/home/next-up"
@@ -40,7 +47,7 @@ import { useTexts } from "@/texts"
 /** "What is next, and am I ready for it?" Everything a member needs without opening a show. */
 export default function HomePage() {
   const t = useTexts()
-  const { workspaceId, membership, managesShows } = useSession()
+  const { workspaceId, membership, managesShows, memberId } = useSession()
   const now = useNow()
   const { timeZone } = useFormat()
   const query = useGetHomeQuery(workspaceId ?? "", { skip: !workspaceId })
@@ -56,6 +63,13 @@ export default function HomePage() {
   // What the shows need stands in the middle of the page: both appear together, or Home goes without it.
   const { waits, gaveUp } = useShortWait(data !== undefined && needs.isLoading)
   const overview = gaveUp || !managesShows ? undefined : needs.data
+  // One button there fills in answers from it.
+  const freeTime = useOwnFreeTime(
+    pollsOnHome(data?.shows ?? [], memberId).some(
+      ({ poll }) => openTimes(poll, memberId).length > 0
+    )
+  )
+  const button = useShortWait(freeTime.isLoading)
 
   if (membership && needsWelcome(membership))
     return <Navigate to="/app/welcome" replace />
@@ -64,10 +78,13 @@ export default function HomePage() {
     <div className="mx-auto w-full max-w-6xl pb-dock md:px-8 md:pt-8">
       <title>{`${t.common.pages.home} · Lossify`}</title>
       <QueryState
-        isLoading={query.isLoading || all.isLoading || waits}
+        isLoading={query.isLoading || all.isLoading || waits || button.waits}
         isError={query.isError || all.isError}
         hasData={
-          data !== undefined && (!isBetween || all.data !== undefined) && !waits
+          data !== undefined &&
+          (!isBetween || all.data !== undefined) &&
+          !waits &&
+          !button.waits
         }
         what={t.home.yourShows}
         onRetry={() => {
@@ -86,11 +103,17 @@ export default function HomePage() {
             <NothingOfMine
               shows={all.data ?? []}
               overview={overview}
+              backstage={data.backstage}
               hasFreeTime={data.hasUpcomingAvailability}
               help={data.freeTimeHelp}
             />
           ) : (
-            <HomeContent data={data} overview={overview} />
+            <HomeContent
+              data={data}
+              allShows={query.data?.shows.map(({ space }) => space) ?? []}
+              overview={overview}
+              freeTime={button.gaveUp ? null : freeTime.slots}
+            />
           ))}
       </QueryState>
     </div>
@@ -162,12 +185,14 @@ function ForMe({
 function NothingOfMine({
   shows,
   overview,
+  backstage,
   hasFreeTime,
   help,
 }: {
   /** All that the reader can open. */
   shows: SpaceSummaryDto[]
   overview: ClubOverviewDto | undefined
+  backstage: HomeBackstageDto | null
   hasFreeTime: boolean
   help: FreeTimeHelpDto | null
 }) {
@@ -192,7 +217,15 @@ function NothingOfMine({
     )
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:gap-12">
-      {next ? <NextShow show={next} /> : <LastShow show={last} />}
+      <div>
+        {next ? <NextShow show={next} /> : <LastShow show={last} />}
+        <HomeBackstage
+          about={backstage}
+          shows={shows}
+          posterOf={(next ?? last).id}
+          className="mt-4 max-md:px-4"
+        />
+      </div>
       <ForMe help={help} />
       {needs()}
       {!next && <BetweenShows last={last} hasFreeTime={hasFreeTime} />}
@@ -228,11 +261,17 @@ function NoShows({ hasFreeTime }: { hasFreeTime: boolean }) {
 }
 
 function HomeContent({
-  data: { shows, hasUpcomingAvailability, freeTimeHelp },
+  data: { shows, hasUpcomingAvailability, freeTimeHelp, backstage },
+  allShows,
   overview,
+  freeTime,
 }: {
   data: HomeDto
+  /** Also one that was over yesterday: its pictures are still new. */
+  allShows: SpaceSummaryDto[]
   overview: ClubOverviewDto | undefined
+  /** The reader's own. null: not known. */
+  freeTime: Interval[] | null
 }) {
   const now = useNow()
   const { timeZone } = useFormat()
@@ -258,6 +297,7 @@ function HomeContent({
     .find((r) => r.id === next?.id && isOn(r, now))
 
   const gear = useGearToBring(shows)
+  const polls = pollsOnHome(shows, useSession().memberId)
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:gap-12">
@@ -268,13 +308,23 @@ function HomeContent({
           nextShow && <NextShow show={nextShow} overview={overview} />
         )}
         <GearSoon gear={gear} posterOf={next ? next.spaceId : nextShow?.id} />
+        <HomeBackstage
+          about={backstage}
+          shows={allShows}
+          posterOf={home ? home.space.id : nextShow?.id}
+          className="mt-4 max-md:px-4"
+        />
         <ForMe help={freeTimeHelp} className="mt-8">
+          <ChooseTimes polls={polls} freeTime={freeTime} />
           <GearQuestions gear={gear} />
         </ForMe>
         {overview && (
           <NeedsYou
             overview={overview}
             onPoster={running && next?.spaceId}
+            settledAbove={polls
+              .filter(({ poll }) => readyTimes(poll).length > 0)
+              .map(({ poll }) => poll.id)}
             // Without the poster it opens the page.
             className="pt-8 max-md:px-4 md:pt-10"
           />

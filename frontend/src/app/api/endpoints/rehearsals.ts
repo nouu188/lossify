@@ -8,6 +8,7 @@ import type {
   UpdateRehearsalInput,
 } from "@/contracts/api"
 import { api } from "@/app/api/base-api"
+import { withWaiting as withAnswers } from "@/app/api/poll-answers"
 import type { AppDispatch, RootState } from "@/app/store"
 
 /** One person's answer to one rehearsal. null: they have not answered. */
@@ -50,10 +51,13 @@ function withReply(
 }
 
 const withWaiting = (r: RehearsalDto): RehearsalDto =>
-  r.calledMemberIds.reduce((shown, memberId) => {
-    const line = waiting.get(waitingKey({ rehearsalId: r.id, memberId }))
-    return line ? withReply(shown, memberId, line.reply) : shown
-  }, r)
+  r.calledMemberIds.reduce(
+    (shown, memberId) => {
+      const line = waiting.get(waitingKey({ rehearsalId: r.id, memberId }))
+      return line ? withReply(shown, memberId, line.reply) : shown
+    },
+    { ...r, again: r.again && withAnswers(r.again) }
+  )
 
 /** Shows an answer before the server has it. Afterwards the server's own copy counts, or the one from before. */
 const showReplyAtOnce =
@@ -108,6 +112,7 @@ export const rehearsalsApi = api.injectEndpoints({
       }),
       invalidatesTags: (_result, _error, { sid }) => [
         { type: "Rehearsals", id: sid },
+        "RehearsalPolls",
         "Home",
         "SpaceAvailability",
       ],
@@ -123,6 +128,7 @@ export const rehearsalsApi = api.injectEndpoints({
       }),
       invalidatesTags: (_result, _error, { sid }) => [
         { type: "Rehearsals", id: sid },
+        "RehearsalPolls",
         "Home",
         "SpaceAvailability",
       ],
@@ -204,6 +210,7 @@ export const rehearsalsApi = api.injectEndpoints({
         }),
         invalidatesTags: (_result, _error, { sid }) => [
           { type: "Rehearsals", id: sid },
+          "RehearsalPolls",
           "Home",
           "SpaceAvailability",
         ],

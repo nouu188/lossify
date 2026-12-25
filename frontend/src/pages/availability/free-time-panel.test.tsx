@@ -149,18 +149,28 @@ describe("the board", () => {
     await waitFor(() => expect(club.hours("me")).toEqual([part]))
   })
 
-  it("opens the exact times from an hour that is free in parts", async () => {
-    const club = openFreeTime({ me: [aTime(SATURDAY, "17:30", "19:00")] })
+  it("opens the halves of an hour that is free in parts, and from a half the exact times", async () => {
+    const time = aTime(SATURDAY, "17:15", "19:00")
+    const club = openFreeTime({ me: [time] })
     await show(club)
     const hour = screen.getByRole("button", {
-      name: /^Sat 26 Dec, 17:00–18:00, free 17:30–19:00/,
+      name: "Sat 26 Dec, 17:00–18:00, free 17:15–19:00, open half hours",
     })
     expect(hour).not.toHaveAttribute("aria-pressed")
+    act(() => hour.focus())
     fireEvent.click(hour)
+    expect(club.requests.every(({ method }) => method === "GET")).toBe(true)
+    const half = screen.getByRole("button", {
+      name: "Sat 26 Dec, 17:00–17:30, free 17:15–19:00, change times",
+    })
+    expect(half).toHaveFocus()
+    expect(cell("17:30–18:00")).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(half)
     const dialog = within(await screen.findByRole("dialog"))
     expect(dialog.getByRole("combobox", { name: "From" })).toHaveTextContent(
-      "17:30"
+      "17:15"
     )
+    expect(club.hours("me")).toEqual([time])
   })
 
   it("keeps a row for other hours when its last time goes", async () => {
@@ -170,6 +180,128 @@ describe("the board", () => {
     press(early)
     await waitFor(() => expect(club.hours("me")).toEqual([]))
     expect(screen.getByRole("button", { name: early })).toBeVisible()
+  })
+})
+
+describe("half hours", () => {
+  const rows = () =>
+    screen
+      .getAllByRole("rowheader")
+      .map((row) => row.textContent.trim())
+      .filter((hours) => hours.includes(":"))
+
+  it("take the last half hour of an evening away with two presses", async () => {
+    const club = openFreeTime({ me: [aTime(SATURDAY, "18:00", "21:00")] })
+    await show(club)
+    const sent: Promise<unknown>[] = []
+    club.refusal = (request) => {
+      sent.push(request.clone().json())
+      return null
+    }
+    press("20–21, half hours")
+    press("Sat 26 Dec, 20:30–21:00")
+    await saved()
+    expect(await Promise.all(sent)).toEqual([
+      { add: [], remove: [aTime(SATURDAY, "20:30", "21:00")] },
+    ])
+    expect(club.hours("me")).toEqual([aTime(SATURDAY, "18:00", "20:30")])
+  })
+
+  it("stand open where this person has had one since last week, in every week", async () => {
+    const club = openFreeTime({
+      me: [
+        aTime("2026-12-01", "08:30", "10:00"),
+        aTime("2026-12-14", "17:30", "22:00"),
+      ],
+    })
+    await show(club)
+    expect(rows()).toEqual(["17–17:30", "17:30–18"])
+    press("Go to next week")
+    expect(rows()).toEqual(["17–17:30", "17:30–18"])
+  })
+
+  it("stay when the last one goes, until somebody closes them", async () => {
+    const club = openFreeTime({ me: [aTime(SATURDAY, "17:30", "18:00")] })
+    await show(club)
+    press("Sat 26 Dec, 17:30–18:00")
+    await waitFor(() => expect(club.hours("me")).toEqual([]))
+    expect(rows()).toEqual(["17–17:30", "17:30–18"])
+    press("Sat 26 Dec, 17:30–18:00")
+    await waitFor(() => expect(club.hours("me")).toHaveLength(1))
+    press("17:30–18, half hours")
+    expect(rows()).toEqual([])
+  })
+
+  it("open where the reader brings one, and not where one comes from elsewhere", async () => {
+    const before = aTime("2026-12-12", "19:30", "20:00")
+    const club = openFreeTime({ me: [before] })
+    await show(club)
+    expect(rows()).toEqual([])
+    // It would move the rows under a finger. It is drawn to scale.
+    club
+      .of("me")
+      .slots.push({ id: "late", ...aTime(SATURDAY, "17:30", "18:00") })
+    await club.refresh()
+    await screen.findByRole("button", {
+      name: /^Sat 26 Dec, 17:00–18:00, free 17:30–18:00, open half hours/,
+    })
+    expect(rows()).toEqual([])
+    press("Sat 26 Dec, 08:00–09:00")
+    await waitFor(() => expect(club.hours("me")).toHaveLength(3))
+    expect(rows()).toEqual([])
+    // An evening of two weeks ago.
+    press(/^Same as /)
+    await waitFor(() => expect(club.hours("me")).toHaveLength(4))
+    expect(rows()).toEqual(["19–19:30", "19:30–20"])
+    press("Undo")
+    await waitFor(() => expect(club.hours("me")).toHaveLength(3))
+    expect(rows()).toEqual(["19–19:30", "19:30–20"])
+  })
+
+  it("are changed by a stroke that comes back to their closed hour, and Undo brings them back", async () => {
+    const half = aTime(SATURDAY, "17:30", "18:00")
+    const club = openFreeTime({ me: [half] })
+    await show(club)
+    press("17:30–18, half hours")
+    const hour = cell("17:00–18:00")
+    document.elementFromPoint = (x) => (x < 100 ? cell("16:00–17:00") : hour)
+    const mouse = { button: 0, pointerId: 1, pointerType: "mouse" }
+    fireEvent.pointerDown(hour, { ...mouse, clientX: 100, clientY: 0 })
+    for (const clientX of [50, 100])
+      fireEvent.pointerMove(hour, { ...mouse, clientX, clientY: 0 })
+    fireEvent.pointerUp(hour, { ...mouse, clientX: 100, clientY: 0 })
+    await waitFor(() =>
+      expect(club.hours("me")).toEqual([aTime(SATURDAY, "17:00", "18:00")])
+    )
+    expect(await screen.findByText("Changed Sat 26 Dec")).toBeVisible()
+    press("Undo")
+    await waitFor(() => expect(club.hours("me")).toEqual([half]))
+    // No press on one of the halves offers to undo that other change.
+    press("17–18, half hours")
+    press("Sat 26 Dec, 17:00–17:30")
+    await waitFor(() =>
+      expect(club.hours("me")).toEqual([aTime(SATURDAY, "17:00", "18:00")])
+    )
+    press("Sat 26 Dec, 17:00–17:30")
+    await waitFor(() => expect(club.hours("me")).toEqual([half]))
+    expect(screen.queryByText(/afternoon Sat|Sat .* afternoon/)).toBeNull()
+  })
+
+  it("open for noon as well, which keeps its name", async () => {
+    const club = openFreeTime()
+    await show(club)
+    press("Noon 12–13, half hours")
+    expect(rows()).toEqual(["Noon 12–12:30", "12:30–13"])
+    press("Sat 26 Dec, 12:30–13:00")
+    await waitFor(() =>
+      expect(club.hours("me")).toEqual([aTime(SATURDAY, "12:30", "13:00")])
+    )
+    press("Noon 12–12:30, half hours")
+    expect(
+      screen.getByRole("button", {
+        name: "Sat 26 Dec, noon, 12:00–13:00, free 12:30–13:00, open half hours",
+      })
+    ).toBeVisible()
   })
 })
 

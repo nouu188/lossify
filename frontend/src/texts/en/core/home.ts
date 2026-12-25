@@ -62,6 +62,8 @@ export const home = {
       `${count(songs, "song")}${mine > 0 ? `, and you performed ${mine}` : ""}`,
     yourSongs: "Songs you performed",
     pictures: "See the pictures",
+    /** The same button while people sort them. */
+    sort: "Sort pictures",
   },
   whatsNext: {
     title: "What's next",
@@ -87,6 +89,14 @@ export const home = {
     /** `inCharge`: the reader can choose who plays what. */
     none: ({ inCharge }: { inCharge: boolean }) =>
       `You don't have a song yet. ${inCharge ? "Choose who plays what in the show's setlist." : "Once a show admin gives you a part, you can practise it from here."}`,
+  },
+
+  /** Rehearsals whose time is being chosen. The heading is `shared.poll.title`. */
+  choosing: {
+    /** `name`: shared.poll.name */
+    of: ({ show, name }: { show: string; name: string }) => `${show}: ${name}`,
+    answered: "You've answered. You can change it until the time is set.",
+    answer: "Answer",
   },
 
   /** What the reader brings to their shows. */

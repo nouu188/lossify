@@ -1,11 +1,17 @@
+import { forgetBackstage } from "@/features/backstage/here"
 import { clearDrafts } from "@/hooks/use-draft"
+import { forgetOriginals } from "@/lib/originals"
 import { personHere, setPersonHere } from "@/lib/person-here"
 import { forgetStage } from "@/lib/stage-memory"
+import { forgetSorting } from "@/pages/show/pictures/sort/sort-waiting"
 
 /** Removes what the person using this device typed or saved on it. */
 function forgetPerson() {
   clearDrafts()
   forgetStage()
+  forgetSorting()
+  forgetOriginals()
+  forgetBackstage()
 }
 
 /**

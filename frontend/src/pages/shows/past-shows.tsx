@@ -3,8 +3,10 @@ import { Link } from "react-router-dom"
 import { CoverThumb } from "@/components/shared/cover-thumb"
 import { Button } from "@/components/ui/button"
 import type { SpaceSummaryDto } from "@/contracts/api"
+import { useFocusAgain } from "@/hooks/use-focus-again"
 import { useFormat } from "@/hooks/use-format"
-import { useHasPictures } from "@/pages/show/pictures/use-has-pictures"
+import { useCameFrom } from "@/hooks/use-way-back"
+import { usePicturesShortcut } from "@/pages/show/pictures/use-pictures-shortcut"
 import { lineupFact, myPastFact } from "@/pages/shows/show-facts"
 import { SHELF, ShowCover } from "@/pages/shows/upcoming-shelf"
 import { useTexts } from "@/texts"
@@ -33,7 +35,10 @@ export function PastShows({
   const isFresh =
     latest !== undefined &&
     format.daysUntil(latest.eventAt, now) >= -PICTURES_FOR_DAYS
-  const hasPictures = useHasPictures(isFresh ? latest.id : null)
+  const pictures = usePicturesShortcut(isFresh ? latest.id : null)
+  const isSorted = pictures === "sort"
+  const from = useCameFrom()
+  const { button, onLeave } = useFocusAgain("sort")
   return (
     <section>
       <h2 className="mb-2 font-poster text-section">{t.shows.past}</h2>
@@ -72,16 +77,25 @@ export function PastShows({
                 {lineupFact(t, show)}
               </p>
             </Link>
-            {hasPictures && show === latest && (
+            {pictures && show === latest && (
               <Button
+                ref={button}
                 variant="outline"
                 size="sm"
                 className="mr-2"
-                aria-label={t.shows.picturesOf({ show: show.name })}
+                aria-label={(isSorted ? t.shows.sortOf : t.shows.picturesOf)({
+                  show: show.name,
+                })}
                 nativeButton={false}
-                render={<Link to={`/app/shows/${show.id}/pictures`} />}
+                render={
+                  <Link
+                    to={`/app/shows/${show.id}/pictures${isSorted ? "/sort" : ""}`}
+                    state={from}
+                    onClick={onLeave}
+                  />
+                }
               >
-                {t.shows.pictures}
+                {isSorted ? t.shows.sort : t.shows.pictures}
               </Button>
             )}
           </li>

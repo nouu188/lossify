@@ -12,22 +12,15 @@ import { PageState } from "@/components/states/page-state"
 import { QueryState } from "@/components/states/query-state"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { useFormat } from "@/hooks/use-format"
 import { buildSetlistText } from "@/lib/chat-messages"
 import { copyText } from "@/lib/clipboard"
+import { latePart } from "@/lib/late-part"
 import { notify } from "@/lib/notify"
 import { isNotFound } from "@/lib/problem"
 import { orderNames, runningOrder } from "@/pages/show/setlist/running-order"
@@ -46,6 +39,12 @@ const DEFAULTS: SetlistOptionValues = {
   tempo: true,
   notes: true,
 }
+
+/** Only for a browser that lets no button copy. */
+const byHand = latePart(async () => {
+  const { CopyByHand } = await import("@/pages/show/setlist/copy-by-hand")
+  return CopyByHand
+})
 
 /** The running order to print, to send to the sound engineer, or to read on the way to the venue. */
 export default function SetlistPage() {
@@ -94,8 +93,11 @@ export default function SetlistPage() {
         })),
       })),
     })
-    if (await copyText(text)) notify.success(t.setlist.copied)
-    else setUncopied(text)
+    if (await copyText(text)) return notify.success(t.setlist.copied)
+    byHand.get().then(
+      () => setUncopied(text),
+      () => notify.error(t.common.needsConnection)
+    )
   }
 
   return (
@@ -202,24 +204,11 @@ export default function SetlistPage() {
         </div>
       </div>
 
-      <Dialog
-        open={uncopied !== null}
-        onOpenChange={(open) => !open && setUncopied(null)}
-      >
-        <DialogContent finalFocus={copyButton}>
-          <DialogHeader>
-            <DialogTitle>{t.setlist.byHand.title}</DialogTitle>
-            <DialogDescription>{t.setlist.byHand.why}</DialogDescription>
-          </DialogHeader>
-          <Textarea
-            readOnly
-            aria-label={t.setlist.byHand.text}
-            value={uncopied ?? ""}
-            className="h-72 max-h-[50dvh] text-sm"
-            onFocus={(event) => event.currentTarget.select()}
-          />
-        </DialogContent>
-      </Dialog>
+      <byHand.Part
+        text={uncopied}
+        onClose={() => setUncopied(null)}
+        opener={copyButton}
+      />
     </Page>
   )
 }

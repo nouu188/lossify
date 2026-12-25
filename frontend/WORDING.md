@@ -143,6 +143,9 @@ Nobody who grew up with Vietnamese has read this yet. The choices stand until on
 | 14 | **món đồ** for whatever somebody brings | đồ; nhạc cụ và thiết bị | Whether “5/8 món đồ” sounds natural for guitars and cables |
 | 15 | **Có sẵn tại chỗ** | Chỗ diễn có sẵn | Which one is clear without a sentence around it |
 | 16 | **Giá nhạc**, **Dây jack**, **Ổ cắm kéo dài** as suggestions for the list | Chân giá nhạc; dây line, dây 6 ly | What members say to each other when they pack |
+| 17 | Over a picture: **rõ chủ thể**, **Phân vân thì cứ chọn** | thấy rõ người trong ảnh; Chưa chắc thì cứ chọn | Whether somebody who never takes pictures understands it at one glance |
+| 18 | **Cùng lọc ảnh** (asking everybody) beside **Lọc ảnh** (doing it) | Nhờ mọi người lọc ảnh, Lọc ảnh | Whether the two buttons are told apart |
+| 19 | **Chốt giờ này**, **Đang chọn giờ**, “Người tập cùng xem được câu trả lời của bạn.” | Quyết định giờ này; Đang thống nhất giờ; “Mọi người trong buổi tập xem được …” | Whether “chốt” is what your club says once a time stands |
 
 The first parts of a new club and “Phần 1” are stored in the club for good, so they are worth a look before real clubs start. The consent, deletion and storage texts also need somebody who compares them with the English and with the law. Whoever changes the meaning of the consent text raises `AI_CONSENT_VERSION`.
 
@@ -257,6 +260,16 @@ One thing has one word, on every page, button, message, history line, server err
 | Now, Next rehearsal | Đang diễn ra; Buổi tập tới | Sentence: Buổi tập tới, 2 ngày nữa. The ones after it: Các buổi tiếp theo |
 | calendar link | link lịch; the heading in Cá nhân: Đồng bộ lịch | |
 | Time zone | Múi giờ | |
+| choosing a time; Set the time now, Choose together | đang chọn giờ; Chốt giờ ngay, Cùng chọn giờ | Never “bình chọn”, “thăm dò”, “vote”, and never “chọn giờ rảnh”. In English never “poll”, and never “fix” |
+| a suggested time, with a number or “một” | khung giờ: 3 khung giờ đã chọn; Bỏ khung giờ này? | “3 giờ” is three o'clock, or three hours. Without a number “giờ” is right: Giờ khác, Thêm giờ này |
+| Can come, Late, Can't come (to one of several times) | Đến được, Đến muộn, Không đến được; said back: Bạn đến được. | Only what is possible. “Bạn sẽ đến”, You're coming, belongs to a rehearsal that has a time |
+| Set this time; set | Chốt giờ này; Đã chốt: thứ Năm 31/12, 19:00–21:00 | In the row for 72 hours: Đã chốt giờ. Moved by hand is “dời”, also then |
+| When can you come?; for somebody else: When can Minh An come? | Giờ nào bạn đến được?; Giờ nào Minh An đến được? | The question above the times. Will you be there?, Bạn đến được không?, asks about one that is set |
+| Suggest another time | Đề xuất giờ khác | “đề xuất” always with “giờ” here. Alone it is the tab with songs |
+| Answer by Sun 27 Dec | Hạn trả lời: Chủ nhật 27/12 | That day still counts. On the day itself: hôm nay |
+| Nobody is missing; Everyone can come | Không ai vắng; Mọi người đều đến được | The first one also with somebody who comes late |
+| Choose a new time, Keep this time | Chọn lại giờ, Giữ nguyên giờ | The old time stands meanwhile: Chưa chốt giờ mới thì vẫn tập giờ cũ |
+| no answer | chưa trả lời | To none of the times |
 
 ## B 5. Free time and answers
 
@@ -270,8 +283,9 @@ One thing has one word, on every page, button, message, history line, server err
 | Added: …; Removed: … | Thêm: cả ngày CN 27/12; T2 28/12, 21:00–22:00 | The day first, then the hours. A semicolon between days, because the comma belongs to the hours. English has commas between days: “Mon 28 Dec 21:00–22:00” |
 | Added for 4 weeks from 28 Dec: Mon 07:00–09:00 | Thêm trong 4 tuần từ 28/12: T2, 07:00–09:00 | The same times on the same weekday in several weeks are said once |
 | All day, Morning, Noon, Afternoon, Evening | Cả ngày, Sáng, Trưa, Chiều, Tối | The rows of the board. In a message in small letters and before the day: “Đã chọn tối T4 23/12”. Spoken: “buổi tối” |
-| 18–22, 17:30–22:00 | 18–22, 17:30–22:00 | On the board full hours have no minutes. Everywhere else a time has them: 18:00–22:00 |
-| times such as 17:30 | giờ lẻ như 17:30 | “giờ lẻ” only with the example beside it, or spoken at a date. In the sheet: Rảnh từ mấy giờ đến mấy giờ? |
+| 18–22, 17:30–22 | 18–22, 17:30–22 | On the board a full hour has no minutes. Everywhere else a time has them: 18:00–22:00 |
+| half an hour, half hours | nửa tiếng, từng nửa tiếng | On the board and in the planner. Not “30 phút”, not “chia đôi” |
+| exact times | giờ lẻ | Only spoken at a date. In the sheet: Rảnh từ mấy giờ đến mấy giờ? |
 | Same as last week | Giống tuần trước, Giống tuần này; from the third week on, and for a week further back: Giống tuần 7–13/12 | Adds, takes nothing away: “Đã thêm giờ rảnh giống tuần trước” |
 | Copy to the 2 empty weeks | Chép sang 2 tuần còn trống | “chép sang” only for weeks. For messages and links it is “sao chép” |
 | Also free then on | Cũng rảnh giờ này vào | Before the days of the week |
@@ -328,6 +342,7 @@ One thing has one word, on every page, button, message, history line, server err
 | Not enough people for (was: Short of) | Thiếu người: {parts}; one: {part}: 3 bài chưa có người | “Thiếu Trống” alone could be the drum kit. In a sentence about one rehearsal it is clear: “Vắng An thì “Tình Cờ” thiếu Trống.” |
 | Every part has someone (was: is covered) | Vị trí nào cũng có người | |
 | offline, Saved copy, Needs a connection | Không có mạng, Bản đã lưu, Cần có mạng | A check: “Kiểm tra mạng rồi thử lại.” |
+| Can't reach Lossify | Chưa kết nối được với Lossify | The network is there, the server is not. Never “Không có mạng” then |
 | isn't available, doesn't exist, You can't open this | Không mở được {what}; Không có trang này; Bạn không xem được trang này | |
 | Couldn't load … | Chưa tải được … | chưa = trying again helps; không = it doesn't |
 | Couldn't reach Lossify | Chưa kết nối được với Lossify | The server is what is missing, not the phone's connection |
@@ -468,6 +483,10 @@ One thing has one word, on every page, button, message, history line, server err
 | Rehearsal planned | Xếp lịch tập | Xếp lịch tập | Đã xếp lịch tập | Buổi tập: {show} |
 | Rehearsal moved | Dời buổi tập | Dời buổi tập | Đã dời buổi tập; in a row: Đã dời | Dời buổi tập: {show}; place only: Đổi địa điểm buổi tập: {show} |
 | Rehearsal cancelled | Hủy buổi tập | Hủy buổi tập thứ Sáu 25/12? | Đã hủy buổi tập | Hủy buổi tập: {show} |
+| Choosing begun | Bắt đầu chọn giờ | Cùng chọn giờ | Đã bắt đầu chọn giờ | Chọn giờ tập: {show} |
+| Time set | Chốt giờ này | none, there is Hoàn tác; without a place: Tập ở đâu? | Đã chốt: {day}, {time}, {place}; undone: Buổi tập quay lại phần chọn giờ, or Buổi tập giữ nguyên giờ where the time was only suggested for a set rehearsal | Đã chốt giờ tập: {show} |
+| Chosen again | Chọn lại giờ | Chọn lại giờ | Đã bắt đầu chọn giờ | Chọn lại giờ tập: {show} |
+| Time kept | Giữ nguyên giờ | none | Buổi tập giữ nguyên giờ | Giữ nguyên giờ tập: {show} |
 | Song deleted | Xóa bài | Xóa bài “{song}”? | Đã xóa bài “{song}”; undone: Đã đưa “{song}” về Đề xuất | |
 | Show deleted | Xóa chương trình | Xóa chương trình {show}? | Đã xóa chương trình | {who} xóa {show} |
 | New invite link | Đổi link mời | Đổi link mời? | Đã đổi link mời | {who} đổi link mời |
@@ -496,6 +515,9 @@ One thing has one word, on every page, button, message, history line, server err
 | A thing off the list | Bỏ khỏi danh sách | none, there is Hoàn tác | Đã bỏ {thing} khỏi danh sách | |
 | Album removed | Bỏ album ảnh này | none, there is Hoàn tác | Đã bỏ “{album}”. Ảnh vẫn còn trong Drive. | {who} bỏ ảnh khỏi {show} |
 | Picture removed | Bỏ ảnh này | none, there is Hoàn tác | Đã bỏ 1 ảnh. Ảnh vẫn còn trong Drive. | {who} bỏ ảnh khỏi {show} |
+| Sorting pictures | Cùng lọc ảnh | Cùng lọc ảnh | – | Cùng lọc ảnh: {show}; {who} nhờ mọi người lọc ảnh của {show} |
+| Result of sorting removed | Bỏ kết quả lọc ảnh | Bỏ kết quả lọc ảnh? | none, its section goes | {who} bỏ kết quả lọc ảnh của {show} |
+| Backstage picture deleted | Xóa ảnh này | Only for one of somebody else: Xóa ảnh này? | Đã xóa ảnh. | |
 | Setlist for the chat | Sao chép setlist | | Đã sao chép setlist | {show}, {day}, {venue}, then the songs |
 
 ## B 15. Room
@@ -515,9 +537,9 @@ Measured in the app's own fonts.
 |---|---|---|
 | picture | ảnh; counted: 300 ảnh | Without “tấm” |
 | profile picture | ảnh đại diện | Never “ảnh” alone |
-| album | album ảnh | One for each folder and for each paste of single pictures. Without a name: Ảnh thêm ngày 25/12, and a second one of that day: Ảnh thêm ngày 25/12 (2). In the sheet: album ảnh số 2 |
+| album | album ảnh | One for each folder and for each paste of single pictures. Without a name: Ảnh thêm ngày 25/12, and a second one of that day: Ảnh thêm ngày 25/12 (2). A folder until Google has said what it is called: Thư mục thêm ngày 25/12. In the sheet: album ảnh số 2 |
 | folder | thư mục | Only of Drive |
-| Add, remove pictures | Thêm ảnh; Bỏ ảnh này, Bỏ album ảnh này | Never “xóa”: the picture stays in Drive. “đã bị xóa” is only what somebody did there |
+| Add, remove pictures in Drive | Thêm ảnh; Bỏ ảnh này, Bỏ album ảnh này | Never “xóa” for pictures in Drive: the picture stays there. “đã bị xóa” is only what somebody did there |
 | Open in Drive | Mở trong Drive | “Google Drive” where it comes up first, then “Drive” |
 | shared (in Drive) | mở quyền xem cho người có link | Not “chia sẻ” (B 13). The button: Cách mở quyền xem, *How to share in Drive* |
 | Share, Download (a picture) | Chia sẻ ảnh này, Tải ảnh này về | On phones, on computers |
@@ -525,6 +547,26 @@ Measured in the app's own fonts.
 | Zoom in | Phóng to | |
 | Fold, Unfold, Close (the dock) | Thu gọn ảnh, Mở rộng ảnh, Đóng ảnh | The dock has no name on the screen |
 | costumes, poster | ảnh trang phục, poster | A picture of costumes, not the costumes |
+| sort pictures | lọc ảnh | Never “phân loại” or “duyệt”. Always with “ảnh”: “Lọc” alone is *filter* |
+| sort together | Cùng lọc ảnh | Asks everybody. “Lọc ảnh” is the button for doing it |
+| choose, skip (a picture) | Chọn, Bỏ qua | Never “giữ”, “loại” or “xóa”. “Bỏ qua” is also Discard for a suggestion of the AI; the two are never on one page. “Bỏ ảnh này” takes the picture out of the show |
+| press, tap (on the sorting page) | bấm | Because one of its buttons is called “Chọn” |
+| the 40 pictures somebody gets | “40 ảnh”, “khoảng 40 ảnh” | Never “lượt” or “phần”. In the code: portion |
+| Best | Đẹp nhất | At most two of the 40 |
+| whoever edits the pictures | người chỉnh ảnh | |
+| originals | ảnh gốc | “Lấy ảnh gốc” opens the sheet, “Tải 20 ảnh” does it |
+| duplicates | ảnh trùng | |
+| Ask to remove this picture | Nhờ bỏ ảnh này | A message, not a request that is stored |
+| Backstage | Hậu trường; one of them: ảnh hậu trường | The pictures people take in the app. The name of the row and the album, never a verb |
+| Take a picture; Choose pictures | Chụp ảnh; Chọn ảnh có sẵn, short Ảnh có sẵn | Never “tải lên” |
+| Camera | máy ảnh; the key that turns it: Đổi camera | “máy ảnh” is the device and the app of the phone |
+| Let everyone see it | Cho mọi người xem | The solid button. Not “gửi”, “đăng” or “chia sẻ”: it says what happens. “gửi” only for what is on its way: đang chờ gửi, không gửi được, tự gửi vào ngày mai |
+| Everyone in X and club admins can see pictures here; Nobody has seen this yet | Mọi người trong X và quản trị viên câu lạc bộ xem được ảnh ở đây; Chưa ai thấy ảnh này | Before the picture is taken, and before it is let go: never as if they could see it already. On another page it says which one: *Nobody has seen the 3 pictures you just chose*, Chưa ai thấy 3 ảnh bạn vừa chọn |
+| the picture from this device (before it is let go) | ảnh từ máy này | Not “ảnh đã chọn”: that is what sorting has chosen |
+| Discard (before anybody has seen it); Delete (a backstage picture) | Bỏ ảnh; Xóa ảnh này | It is gone for everybody, so “xóa” is right. After it: Đã xóa ảnh. |
+| Keep, Kept | Giữ lại, Đã giữ lại; Giữ lại đến tháng 1/2029 cho chương trình sau ở đây | “giữ lại” only for backstage pictures that stay when the others go. Never for choosing among pictures |
+| are deleted on 14 Feb | tự xóa ngày 14/2 | Not “hết hạn”, and not “sau ngày”: they go in the course of that day |
+| Last time here | Lần trước ở đây | The show before at the same place |
 | Google's own words | in “…”, exactly as in Drive: “Quyền truy cập chung”, “Bất kỳ ai có đường liên kết”, “Sao chép đường liên kết” | From `texts/google-words.ts`. The only place for “bất kỳ” and “liên kết” |
 
 ## B 17. Bringing things

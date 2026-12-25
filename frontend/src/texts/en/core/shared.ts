@@ -1,11 +1,33 @@
-import type { When } from "@/texts/day"
-import { send, when } from "@/texts/en/words"
+import type { Day, When } from "@/texts/day"
+import {
+  atStart,
+  count,
+  day,
+  first,
+  minutes,
+  send,
+  when,
+} from "@/texts/en/words"
 import { unbroken } from "@/texts/say"
+import type { Who } from "@/texts/values"
 
 interface Writer {
   /** null: they have left the club. */
   name: string | null
 }
+
+/** A rehearsal without a time is called by its songs. `song`: the first one, null when it has none left. */
+export interface PollName {
+  song: string | null
+  songs: number
+  fullCast: boolean
+}
+const bySongs = ({ song, songs }: PollName) =>
+  songs > 1 ? `“${song}” and ${count(songs - 1, "more song")}` : `“${song}”`
+
+/** "You, An and 3 more". The reader first, as nobody looks for themselves behind the names. */
+const canCome = ({ names, you }: Who) =>
+  atStart(first(you ? ["you", ...names] : names, 3))
 
 /** What components/, hooks/ and app/ say, and the words for states that stand on many pages. */
 export const shared = {
@@ -33,9 +55,17 @@ export const shared = {
     newTime: send("the new time"),
     newPlace: send("the new place"),
     cancellation: send("a cancellation message"),
+    /** While the time of a rehearsal is being chosen, and once it is set or stays. */
+    times: send("the times"),
+    setTime: send("the rehearsal time"),
+    keptTime: send("a message that it stays"),
     pictures: send("a message about the pictures"),
     /** Who brings what to a show. */
     gear: send("the list"),
+    /** Asks everybody to sort the pictures of a show. */
+    sorting: send("a request for help"),
+    sorted: send("a message that it's done"),
+    editor: send("a message for the editor"),
   },
   copy: "Copy",
   copied: "Copied",
@@ -149,6 +179,141 @@ export const shared = {
     movedAway: ({ when: w, place }: { when: When; place: string }) =>
       `Moved. It was ${when(w)}, ${place}.`,
     newPlace: ({ place }: { place: string }) => `New place. It was ${place}.`,
+    /** For three days after its time was chosen together. */
+    timeSet: "Time set.",
+  },
+  /**
+   * Choosing the time of a rehearsal together. Until it is set people say what is possible: "can come", never "coming".
+   */
+  poll: {
+    title: "Choosing a time",
+    name: (r: PollName) => {
+      if (r.fullCast) return "Everyone in the show"
+      return r.song === null ? "Rehearsal" : bySongs(r)
+    },
+    /** The same inside a sentence: "Set the time for …". */
+    nameInside: (r: PollName) => {
+      if (r.fullCast) return "everyone's rehearsal"
+      return r.song === null ? "this rehearsal" : bySongs(r)
+    },
+    about: ({ minutes: n, place }: { minutes: number; place: string }) =>
+      `${minutes(n)}${place ? `, ${place}.` : ". No place yet."}`,
+    /** `day`: null when it is today. */
+    answerBy: ({ day: d }: { day: Day | null }) =>
+      `Answer by ${d ? day(d) : "today"}`,
+    question: "When can you come?",
+    /** Whoever had said that they can come is asked again. */
+    longer: ({ before, now }: { before: number; now: number }) =>
+      `The rehearsal is longer now, ${minutes(now)} instead of ${minutes(before)}, so you're asked again.`,
+    whoSees: "The others can see your answers.",
+    answers: { yes: "Can come", late: "Late", no: "Can't come" },
+    /** The reader's own answer, once every time has one. */
+    said: {
+      yes: "You can come.",
+      late: "You'd be late.",
+      no: "You can't come.",
+    },
+    /** A show admin wrote the reader's answer down. */
+    addedBy: ({ name }: Writer) =>
+      `Your answer was added by ${name ?? "a former member"}.`,
+    /** Names only for who can come. `late`, `no`: how many. */
+    whoCan: ({ yes, late, no }: { yes: Who; late: number; no: number }) =>
+      [
+        (yes.you || yes.names.length > 0) && `${canCome(yes)} can come`,
+        late > 0 && unbroken(`${late} late`),
+        no > 0 && unbroken(`${no} can't come`),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    everyone: "Everyone can come",
+    nobodyMissing: "Nobody is missing",
+    noAnswers: "No answers yet",
+    /** For whoever runs it. The same as `shared.answers.counts`, about what is possible. */
+    counts: ({
+      yes,
+      late,
+      no,
+      none,
+    }: Record<"yes" | "late" | "no" | "none", number>) => {
+      const needed = yes + late + no + none
+      if (needed === 0) return "Nobody needed yet"
+      if (needed > 1 && none === needed)
+        return `${needed} people, no answers yet`
+      if (needed > 1 && yes === needed)
+        return `${needed === 2 ? "Both" : `All ${needed}`} can come`
+      return [
+        [yes, "can come"] as const,
+        [late, "late"] as const,
+        [no, "can't come"] as const,
+        [none, "no answer"] as const,
+      ]
+        .filter(([n]) => n > 0)
+        .map(([n, said]) => unbroken(`${n} ${said}`))
+        .join(", ")
+    },
+    /** `name`: null when it was the reader. */
+    suggestedBy: ({ name }: { name: string | null }) =>
+      `Suggested by ${name ?? "you"}.`,
+
+    /** "Can come" to every time that lies in the reader's free time. */
+    useFreeTime: "Use my free time",
+    /** In the place of that button once it was pressed. */
+    usedFreeTime: (times: number) => `${count(times, "time")} answered`,
+    /** What is left after that. `times`: how many. */
+    restNo: (times: number): string =>
+      `The other ${times === 1 ? "time" : "times"}: Can't come`,
+    /** In the place of that one. */
+    allAnswered: "All times answered",
+    change: "Change answers",
+
+    suggest: "Suggest another time",
+    takeBack: "Take it back",
+    notTakenBack: "Couldn't take this time off.",
+    form: {
+      free: "When you're free",
+      other: "Another time",
+      date: "Date",
+      start: "Start",
+      /** The rehearsal ends when it does; nobody chooses that here. `isSet`: it has a time already. */
+      length: ({ minutes: n, isSet }: { minutes: number; isSet: boolean }) =>
+        `${minutes(n)}, ${isSet ? "as it is now" : "like the other times"}.`,
+      send: "Suggest this time",
+      failed: "Couldn't save this time.",
+      added: "Your time was added",
+      /** For a rehearsal that is set. */
+      forAdmins:
+        "Your suggested time is saved. Show admins will see it on Home.",
+    },
+    /** The reader's own, for a rehearsal that is set. */
+    mine: ({ when: w }: { when: When }) => `You suggested ${when(w)}.`,
+    mineKept: ({ when: w }: { when: When }) =>
+      `You suggested ${when(w)}. The time stays as it is.`,
+
+    /** A rehearsal that has a time gets another one. */
+    present: ({ when: w }: { when: When }) =>
+      `Now: ${when(w)}. The old time stands until a new one is set.`,
+    presentShort: "A new time is being chosen.",
+
+    set: "Set this time",
+    notSet: "Couldn't set the time.",
+    /** Somebody has changed the songs, the length or the times meanwhile. */
+    hasChanged:
+      "The rehearsal has just changed. Look at it again, then set the time.",
+    /** Nobody has said yet where it is. */
+    place: {
+      question: "Where is it?",
+      place: "Place",
+      recent: "Recent places",
+      action: "Set the time",
+    },
+    /** Right after pressing. `place` may be empty. */
+    isSet: ({ when: w, place }: { when: When; place: string }) =>
+      `Set: ${when(w)}${place && `, ${place}`}`,
+    changedSince: "Couldn't undo. The rehearsal has changed since.",
+    /** Somebody has planned the same one for the time from before. */
+    oldTimeTaken: "Couldn't undo. Another rehearsal is at the old time now.",
+    /** The undone time is a question again. */
+    unset: "The time is being chosen again",
   },
 
   /** How well someone knows a song. */

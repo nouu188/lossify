@@ -156,7 +156,7 @@ export const people = {
     question: ({ name }: { name: string }) => `Remove ${name} from the club?`,
     /** `linkWorks`: there is an invite link, and it is turned off with this. */
     text: ({ name, linkWorks }: { name: string; linkWorks: boolean }) =>
-      `${name} will be removed from every show, and their parts, answers and free time will be deleted.${linkWorks ? " The invite link will be turned off, so it can't be used to rejoin." : ""} This can't be undone.`,
+      `${name} will be removed from every show, and their parts, answers and free time will be deleted. The backstage pictures ${name} took are deleted too, except the ones that are kept.${linkWorks ? " The invite link will be turned off, so it can't be used to rejoin." : ""} This can't be undone.`,
     /** A checkbox. `n`: people they have invited who have not joined yet. */
     withInvitations: ({ name, n }: { name: string; n: number }) =>
       `Also withdraw ${n === 1 ? "the open invitation" : `the ${n} open invitations`} from ${name}`,

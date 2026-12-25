@@ -217,7 +217,9 @@ describe('identity (e2e)', () => {
       const onLaptop = await openEvents(club.id, laptop);
       const onPhone = await openEvents(club.id, phone);
 
-      await http(app, laptop).post('/api/auth/logout').expect(204);
+      const out = await http(app, laptop).post('/api/auth/logout').expect(204);
+      // Backstage pictures are the only thing of the API that a browser keeps.
+      expect(out.headers['clear-site-data']).toBe('"cache"');
       await until(() => onLaptop.ended);
       hub.publish({
         workspaceId: club.id,
@@ -244,6 +246,7 @@ describe('identity (e2e)', () => {
 
       const res = await http(app, laptop).post('/api/auth/logout-everywhere');
       expect(res.status).toBe(204);
+      expect(res.headers['clear-site-data']).toBe('"cache"');
       expect(setCookies(res)[0]).toMatch(new RegExp(`^${NAME}=;`));
       expect(await meStatus(laptop)).toBe(401);
       expect(await meStatus(phone)).toBe(401);

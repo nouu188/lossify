@@ -1,4 +1,5 @@
 import type { CoreTexts } from "@/texts/en/core"
+import { backstage } from "@/texts/vi/core/backstage"
 import { common } from "@/texts/vi/core/common"
 import { copied } from "@/texts/vi/core/copied"
 import { dates } from "@/texts/vi/core/dates"
@@ -41,6 +42,7 @@ const texts: CoreTexts = {
   frame,
   home,
   shows,
+  backstage,
 }
 
 export default texts

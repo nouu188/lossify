@@ -25,6 +25,7 @@ export function ConfirmDialog({
   pending = false,
   typeToConfirm,
   finalFocus,
+  dark,
   onConfirm,
   children,
 }: {
@@ -39,6 +40,8 @@ export function ConfirmDialog({
   typeToConfirm?: string
   /** For a button that goes away with what it confirmed. null: back to the button, as always. */
   finalFocus?: () => HTMLElement | null
+  /** Over a page that is dark in either theme. */
+  dark?: boolean
   onConfirm: () => void
   /** Something else to choose with it. */
   children?: ReactNode
@@ -64,6 +67,7 @@ export function ConfirmDialog({
       // A checkbox in front of the field would take the first space of the name that somebody types straight away.
       initialFocus={typeToConfirm === undefined ? undefined : nameField}
       finalFocus={finalFocus}
+      dark={dark}
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

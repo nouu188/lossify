@@ -6,11 +6,14 @@ import { cn } from "@/lib/utils"
 /** One suggested time. Its circle stands under the edge of the page, and the tint of the chosen one goes beyond it. */
 export function TimeChoice({
   selected,
+  isOneOfMany = false,
   onPick,
   className,
   children,
 }: {
   selected: boolean
+  /** Several can be chosen: then it is a square. */
+  isOneOfMany?: boolean
   onPick: () => void
   className?: string
   children: ReactNode
@@ -29,7 +32,8 @@ export function TimeChoice({
       <span
         aria-hidden="true"
         className={cn(
-          "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border",
+          "mt-0.5 grid size-5 shrink-0 place-items-center border",
+          isOneOfMany ? "rounded-[4px]" : "rounded-full",
           selected
             ? "border-primary bg-primary text-primary-foreground"
             : "border-input"

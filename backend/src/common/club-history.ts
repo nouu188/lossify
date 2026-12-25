@@ -25,6 +25,7 @@ const ALWAYS = new Set<ClubEventKind>([
   'admin-removed',
   'show-admin-removed',
   'pictures-removed',
+  'sort-removed',
   'invite-on',
   'invite-reset',
   'invite-off',
@@ -32,6 +33,7 @@ const ALWAYS = new Set<ClubEventKind>([
   'ask-link-reset',
   'ask-link-off',
   'show-admins-invite-off',
+  'members-pictures-off',
 ]);
 /** Done to one person after another, it stays one line with the number of them. */
 const ADDED_UP: readonly ClubEventKind[] = [

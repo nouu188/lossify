@@ -86,6 +86,8 @@ export interface World {
   rehearsals: number
   /** What everybody here is down to bring. */
   gear: string[]
+  /** Backstage pictures of the person that others can see. */
+  pictures: number
   /** What Undo says, instead of bringing somebody back. */
   restoreFails: boolean
   /** What everything about one person of the show is refused with. */
@@ -106,6 +108,7 @@ export function openShow(changes: Partial<World>, children: ReactNode) {
     peopleOf: {},
     rehearsals: 0,
     gear: [],
+    pictures: 0,
     restoreFails: false,
     refuses: null,
     busy: [],
@@ -211,6 +214,7 @@ export function openShow(changes: Partial<World>, children: ReactNode) {
           })
         ),
         gear: world.gear,
+        pictures: world.pictures,
       })
     if (more === "restore") {
       const back = gone.get(id)

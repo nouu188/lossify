@@ -5,6 +5,15 @@ import { keepAppOffline } from "@/app/offline-shell"
 vi.mock("@/app/member-pages", () => ({
   memberPages: { stage: () => Promise.resolve() },
 }))
+const loaded = vi.hoisted(() => ({ sender: false }))
+vi.mock("@/features/backstage/waiting-sender", () => {
+  loaded.sender = true
+  return { default: () => null }
+})
+vi.mock("@/features/backstage/load-full", () => ({
+  loadFull: () => Promise.resolve(),
+}))
+vi.mock("@/pages/show/pictures/camera/print-full", () => ({}))
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -38,4 +47,6 @@ it("keeps the app offline on a device without the fallback fonts", async () => {
     { timeout: 4000 }
   )
   expect(vietnamese).toHaveBeenCalled()
+  // Without signal is when pictures wait.
+  expect(loaded.sender).toBe(true)
 })

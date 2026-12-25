@@ -48,6 +48,15 @@ it('lists folders of Google Drive only when there is a key', () => {
   expect(keyIn({ GOOGLE_DRIVE_API_KEY: 'a-key' })).toBe('a-key');
 });
 
+it('has room for backstage pictures unless told otherwise, and 0 turns them off', () => {
+  const room = (PICTURES_MAX_MB?: string) =>
+    envSchema.parse({ PICTURES_MAX_MB }).PICTURES_MAX_MB;
+  expect(room()).toBe(5_000);
+  expect(room('0')).toBe(0);
+  expect(refused({ PICTURES_MAX_MB: '-1' })).toEqual(['PICTURES_MAX_MB']);
+  expect(refused({ PICTURES_MAX_MB: 'much' })).toEqual(['PICTURES_MAX_MB']);
+});
+
 it('names whom to ask about personal data only when somebody was named', () => {
   const contact = (PRIVACY_CONTACT?: string) =>
     envSchema.parse({ PRIVACY_CONTACT }).PRIVACY_CONTACT;

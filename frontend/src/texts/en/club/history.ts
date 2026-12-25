@@ -92,6 +92,10 @@ export const history = {
     say`${who} added pictures to ${aShow(show)}`,
   picturesRemoved: ({ who, show }: Show) =>
     say`${who} removed pictures from ${aShow(show)}`,
+  sortStarted: ({ who, show }: Show) =>
+    say`${who} asked for help sorting the pictures of ${aShow(show)}`,
+  sortRemoved: ({ who, show }: Show) =>
+    say`${who} removed the sorted pictures of ${aShow(show)}`,
   clubStarted: ({ who }: Who) => say`${who} started the club`,
   clubRenamed: ({ who, from, to }: Who & FromTo<Name>) =>
     say`${who} renamed the club from ${from} to ${to}`,
@@ -114,6 +118,10 @@ export const history = {
     say`${who} allowed show admins to invite people`,
   showAdminsInviteOff: ({ who }: Who) =>
     say`${who} stopped show admins from inviting people`,
+  membersPicturesOn: ({ who }: Who) =>
+    say`${who} let everyone in a show add backstage pictures`,
+  membersPicturesOff: ({ who }: Who) =>
+    say`${who} let only admins add backstage pictures`,
   aiOn: ({ who }: Who) => say`${who} turned on Lossify AI for the club`,
   aiOff: ({ who }: Who) => say`${who} turned off Lossify AI for the club`,
 

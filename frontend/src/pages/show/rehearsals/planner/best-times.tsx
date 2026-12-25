@@ -20,7 +20,8 @@ export function BestTimes({
   windows,
   durationMinutes,
   usualStart,
-  selectedStart,
+  chosenStarts,
+  several = false,
   nameOf,
   saidAbout,
   onPick,
@@ -29,7 +30,9 @@ export function BestTimes({
   durationMinutes: number
   /** "19:00": where to start inside a window that is longer than the rehearsal. */
   usualStart: string
-  selectedStart: number | null
+  chosenStarts: number[]
+  /** More than one can be chosen. */
+  several?: boolean
   nameOf: (memberId: string) => string
   /** What their free time says about a time they are not free at. */
   saidAbout: (memberId: string, start: number) => FreeTimeSaid
@@ -55,7 +58,8 @@ export function BestTimes({
           return (
             <li key={window.start}>
               <TimeChoice
-                selected={selectedStart === start}
+                selected={chosenStarts.includes(start)}
+                isOneOfMany={several}
                 onPick={() => onPick(start)}
               >
                 <span className="flex flex-wrap justify-between gap-x-4">

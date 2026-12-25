@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { Link, useMatch, useParams, useSearchParams } from "react-router-dom"
 
 import { useGetWorkspaceQuery } from "@/app/api/endpoints/workspace"
 import { useSession } from "@/app/session/use-session"
@@ -14,7 +14,13 @@ import { isOverForAdmins, lineupSongIds, showNeeds } from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
 import { useShowOver } from "@/hooks/use-show-over"
+import { plannedWith } from "@/lib/polls"
 import { isNotFound } from "@/lib/problem"
+import {
+  everyHour,
+  severalTimes,
+  timeFields,
+} from "@/pages/show/rehearsals/planner/late-parts"
 import { Planner, type Again } from "@/pages/show/rehearsals/planner/planner"
 import {
   useFreeTime,
@@ -27,7 +33,10 @@ const ShowFormDialog = lazy(() => import("@/pages/show/show-form-dialog"))
 
 /** Plan or edit a rehearsal (show admins). Loads everything first, then mounts the form once. */
 export default function RehearsalEditorPage() {
-  const { spaceId = "", rehearsalId } = useParams()
+  const { spaceId = "", rehearsalId, pollId } = useParams()
+  /** Other times for a rehearsal that has one. */
+  const isAgain =
+    useMatch("/app/shows/:spaceId/rehearsals/:rehearsalId/again") !== null
   const [params] = useSearchParams()
   const { space, canManage, error, refetch } = useSpaceRoute()
   const { workspaceId, memberId, timezone, isClubAdmin } = useSession()
@@ -46,6 +55,11 @@ export default function RehearsalEditorPage() {
   const workspace = useGetWorkspaceQuery(workspaceId ?? "", {
     skip: !workspaceId,
   })
+  // From the club's charts: the page then begins at the hours, so they have to be there.
+  const opensByHour = !rehearsalId && !pollId && params.get("view") === "hours"
+  const canOpenByHour = everyHour.useWanted()
+  timeFields.useWanted()
+  severalTimes.useWanted()
 
   // Also when it was open before: then the names and free time of the show are still in memory.
   if (error && isNotFound(error)) return <PageState kind="gone" />
@@ -79,7 +93,7 @@ export default function RehearsalEditorPage() {
       />
     )
 
-  if (space && isOver && !rehearsalId) {
+  if (space && isOver && !rehearsalId && !pollId) {
     const mayMove =
       isClubAdmin || !isOverForAdmins(Date.parse(space.eventAt), now)
     return (
@@ -133,7 +147,44 @@ export default function RehearsalEditorPage() {
       />
     )
 
-  const ready = space !== undefined && data.hasData && !freeTime.isLoading
+  const poll = data.polls.find((p) => p.id === pollId)
+  if (pollId && data.hasData && !poll) {
+    // The link of a rehearsal stays the same when its time is set.
+    const set = data.rehearsals.find((r) => r.id === pollId)
+    return (
+      <PageState
+        kind="gone"
+        title={set ? t.polls.planner.isSet : planner.gone}
+        description={
+          set ? format.dayTimeRange(set.startsAt, set.endsAt) : planner.goneWhy
+        }
+        action={
+          <>
+            {set && (
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    replace
+                    to={`/app/shows/${spaceId}/rehearsals/${set.id}/edit`}
+                  />
+                }
+              >
+                {t.rehearsals.edit}
+              </Button>
+            )}
+            {back}
+          </>
+        }
+      />
+    )
+  }
+
+  const ready =
+    space !== undefined &&
+    data.hasData &&
+    !freeTime.isLoading &&
+    (canOpenByHour || !opensByHour)
   const inLineup = lineupSongIds(space?.lineup ?? [])
   // "unplanned" comes from the Club area, which knows how many songs are left but not which.
   const songs = params.get("songs") ?? ""
@@ -143,7 +194,7 @@ export default function RehearsalEditorPage() {
           lineup: space?.lineup ?? [],
           songs: [...data.songById.values()],
           members: [],
-          rehearsals: data.rehearsals,
+          rehearsals: plannedWith(data.rehearsals, data.polls),
           withFreeTime: null,
           now,
         }).notRehearsed.map((song) => song.id)
@@ -170,11 +221,13 @@ export default function RehearsalEditorPage() {
         >
           {space && (
             <Planner
-              key={`${rehearsalId ?? "new"}.${round}`}
+              key={`${rehearsalId ?? pollId ?? "new"}.${round}`}
               data={{
                 space,
                 rehearsal,
+                poll,
                 rehearsals: data.rehearsals,
+                polls: data.polls,
                 otherShows: others.bookings,
                 songById: data.songById,
                 memberById: data.memberById,
@@ -184,9 +237,10 @@ export default function RehearsalEditorPage() {
                 now,
                 timeZone: timezone,
               }}
+              onlyTimes={isAgain}
               prefillSongIds={askedFor.filter((id) => inLineup.includes(id))}
               prefillStart={at > now ? at : undefined}
-              opensByHour={!rehearsalId && params.get("view") === "hours"}
+              opensByHour={opensByHour}
               again={again}
               onAnother={(next) => {
                 setAgain(next)

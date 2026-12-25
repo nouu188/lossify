@@ -10,7 +10,7 @@ const NAMED = 2
  */
 export function withoutThem(
   t: TextsOf<"show">,
-  replies: RehearsalDto["replies"],
+  replies: Pick<RehearsalDto["replies"][number], "memberId" | "reply">[],
   songs: Pick<SongDto, "title" | "parts">[],
   nameOf: (memberId: string) => string
 ): string[] {

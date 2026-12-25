@@ -33,7 +33,8 @@ export interface ViewState {
   over?: Over
 }
 export interface Over {
-  what: "dock" | "full"
+  /** `run`: backstage pictures over a page, without the dock. */
+  what: "dock" | "full" | "run"
   /** `performance.timeOrigin`: after a reload no picture is open any more, and the entry means nothing. */
   visit: number
   /** This entry and the one under it share one place on the page. */

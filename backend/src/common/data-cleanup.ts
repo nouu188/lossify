@@ -12,8 +12,9 @@ import {
 
 /**
  * Strips a person from every song part in the given shows (default: every show of their club) and
- * deletes what they said there (song takes, rehearsal replies, what they bring). A thing that nobody brings
- * any more keeps its row: the undo of a removal puts the person back on it.
+ * deletes what they said there (song takes, rehearsal replies, which times suit them, what they bring). A thing that nobody
+ * brings any more keeps its row: the undo of a removal puts the person back on it. A time they suggested stays too: others may
+ * have answered it.
  * Bumps the version of each changed song. Returns the ids of the shows whose songs look different now.
  */
 export async function stripMemberFromSpaces(
@@ -46,6 +47,9 @@ export async function stripMemberFromSpaces(
   await tx.rehearsalReply.deleteMany({
     where: { memberId, rehearsal: inTargets },
   });
+  await tx.pollAnswer.deleteMany({
+    where: { memberId, time: { poll: inTargets } },
+  });
   await tx.gearItem.updateMany({
     where: { ...inTargets, bringers: { some: { memberId } } },
     data: { version: { increment: 1 } },
@@ -71,7 +75,7 @@ export async function stripMemberFromSpaces(
 
 /** What is different after somebody has left the club. */
 export interface LeftShows {
-  /** They were in these, or somebody they invited is not an admin of them any more. */
+  /** They were in these or had backstage pictures there, or somebody they invited is not an admin of them any more. */
   shows: Set<string>;
   /** Songs of these lost somebody. */
   songSpaces: Set<string>;
@@ -105,6 +109,10 @@ export async function deleteMembers(
     where: { setById: { in: memberIds } },
     data: { setByName: FORMER_MEMBER },
   });
+  await tx.pollAnswer.updateMany({
+    where: { setById: { in: memberIds } },
+    data: { setByName: FORMER_MEMBER },
+  });
   await tx.gearBringer.updateMany({
     where: { setById: { in: memberIds } },
     data: { setByName: FORMER_MEMBER },
@@ -113,10 +121,24 @@ export async function deleteMembers(
     where: { partsById: { in: memberIds } },
     data: { partsByName: FORMER_MEMBER },
   });
+  const pictures = await tx.backstagePicture.findMany({
+    where: { ...inThese, removedAt: null },
+    select: { spaceId: true },
+    distinct: ['spaceId'],
+  });
+  // Their backstage pictures go with them. What an admin kept stays with the show, without a name.
+  await tx.backstagePicture.deleteMany({
+    where: {
+      ...inThese,
+      OR: [{ isKept: false }, { removedAt: { not: null } }],
+    },
+  });
   await forgetHelpers(tx, memberIds);
   const lowered = await lowerInvitationsOf(tx, memberIds);
   await tx.member.deleteMany({ where: { id: { in: memberIds } } });
-  const changed = [...places, ...lowered].flatMap((p) => p.spaceId ?? []);
+  const changed = [...places, ...pictures, ...lowered].flatMap(
+    (p) => p.spaceId ?? [],
+  );
   return { shows: new Set(changed), songSpaces, lowered };
 }
 
@@ -242,8 +264,8 @@ export async function putReplyBack(
 }
 
 /**
- * Removes song ids from every rehearsal run order in a show. Bumps the version of each changed rehearsal.
- * Returns how many rehearsals changed.
+ * Removes song ids from every rehearsal run order in a show, also of those without a time yet. Bumps the version of each
+ * changed one. Returns how many changed.
  */
 export async function stripSongsFromRehearsals(
   tx: Tx,
@@ -262,6 +284,20 @@ export async function stripSongsFromRehearsals(
     if (next.length === current.length) continue;
     await tx.rehearsal.update({
       where: { id: rehearsal.id },
+      data: { songIds: asJson(next), version: { increment: 1 } },
+    });
+    changed++;
+  }
+  const polls = await tx.rehearsalPoll.findMany({
+    where: { spaceId, rehearsalId: null },
+    select: { id: true, songIds: true },
+  });
+  for (const poll of polls) {
+    const current = parseStringArray(poll.songIds);
+    const next = current.filter((id) => !drop.has(id));
+    if (next.length === current.length) continue;
+    await tx.rehearsalPoll.update({
+      where: { id: poll.id },
       data: { songIds: asJson(next), version: { increment: 1 } },
     });
     changed++;

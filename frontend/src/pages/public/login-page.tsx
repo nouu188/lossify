@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { useGetAuthConfigQuery, useGetMeQuery } from "@/app/api/endpoints/auth"
 import { useAppSelector } from "@/app/hooks"
 import { safeReturnTo } from "@/app/session/return-to"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { chatLinks } from "@/lib/chat-links"
 import { inAppHere } from "@/lib/in-app-browser"
 import { PublicPage } from "@/pages/public/public-page"
@@ -15,6 +16,8 @@ export default function LoginPage() {
   const [params] = useSearchParams()
   const returnTo = safeReturnTo(params.get("returnTo"))
   const config = useGetAuthConfigQuery()
+  // What stands under the ways to sign in would move down when they arrive.
+  const { waits } = useShortWait(config.isLoading)
   const me = useGetMeQuery()
   const sessionEnded = useAppSelector(
     (state) => state.appState.session === "ended"
@@ -62,16 +65,18 @@ export default function LoginPage() {
   return (
     <PublicPage tab={t.tab} title={title} lead={lead}>
       <SignInBox address={chatLinks.login(returnTo)} to="lossify" />
-      <div className="grid justify-items-start gap-3 text-sm text-pretty text-muted-foreground">
-        <p>
-          {startingClub
-            ? t.clubIsHere
-            : config.data?.clubSignUp
-              ? t.newHereOrStart({ link: underlined("/start") })
-              : t.newHere}
-        </p>
-        <p>{underlined("/privacy")(texts.common.pages.privacy)}</p>
-      </div>
+      {!waits && (
+        <div className="grid justify-items-start gap-3 text-sm text-pretty text-muted-foreground">
+          <p>
+            {startingClub
+              ? t.clubIsHere
+              : config.data?.clubSignUp
+                ? t.newHereOrStart({ link: underlined("/start") })
+                : t.newHere}
+          </p>
+          <p>{underlined("/privacy")(texts.common.pages.privacy)}</p>
+        </div>
+      )}
     </PublicPage>
   )
 }

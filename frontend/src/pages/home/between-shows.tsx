@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { SpaceSummaryDto } from "@/contracts/api"
 import { lineupSongIds, partsOfMember } from "@/contracts/logic"
+import { useFocusAgain } from "@/hooks/use-focus-again"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
-import { useHasPictures } from "@/pages/show/pictures/use-has-pictures"
+import { useCameFrom } from "@/hooks/use-way-back"
+import { usePicturesShortcut } from "@/pages/show/pictures/use-pictures-shortcut"
 import { useTexts } from "@/texts"
 
 /** The poster between two shows: the last one, for as long as nothing else is ahead. */
@@ -20,7 +22,9 @@ export function LastShow({ show }: { show: SpaceSummaryDto }) {
   const t = useTexts()
   const format = useFormat()
   const now = useNow()
-  const hasPictures = useHasPictures(show.id)
+  const pictures = usePicturesShortcut(show.id)
+  const from = useCameFrom()
+  const { button, onLeave } = useFocusAgain("sort")
   return (
     <InkPoster
       cover={show.cover}
@@ -35,13 +39,20 @@ export function LastShow({ show }: { show: SpaceSummaryDto }) {
           >
             {t.common.openShow}
           </Button>
-          {hasPictures && (
+          {pictures && (
             <Button
+              ref={button}
               variant="ink-outline"
               nativeButton={false}
-              render={<Link to={`/app/shows/${show.id}/pictures`} />}
+              render={
+                <Link
+                  to={`/app/shows/${show.id}/pictures${pictures === "sort" ? "/sort" : ""}`}
+                  state={from}
+                  onClick={onLeave}
+                />
+              }
             >
-              {t.home.last.pictures}
+              {pictures === "sort" ? t.home.last.sort : t.home.last.pictures}
             </Button>
           )}
         </div>

@@ -68,6 +68,8 @@ const rehearsal = (names: string[], answered: string[]): RehearsalDto => ({
   })),
   previous: null,
   changedAt: null,
+  again: null,
+  canSuggestTime: false,
   updatedBy: null,
   version: 1,
   updatedAt: at(0),

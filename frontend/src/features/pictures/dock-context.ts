@@ -15,6 +15,8 @@ export type DockSource =
   /** The sheet music of a song. */
   | { songId: string }
   | { sorted: SortList }
+  /** The album "Backstage", or only what is kept of it. */
+  | { backstage: true; only?: "kept" }
 
 export interface Docked {
   spaceId: string
@@ -36,12 +38,12 @@ export interface PictureDockState {
   isColumn: boolean
   /**
    * `pressed`: what somebody pressed for it. `backCloses`: they look through an album, and below lg, where the picture
-   * covers a part of the page, Back closes it first.
+   * covers a part of the page, Back closes it first. `isFull`: on the whole screen at once.
    */
   open: (
     what: Pick<Docked, "spaceId" | "from" | "driveId">,
     pressed: Element,
-    options?: { backCloses?: boolean }
+    options?: { backCloses?: boolean; isFull?: boolean }
   ) => void
   change: (what: Partial<Pick<Docked, "from" | "driveId" | "folded">>) => void
   /** Somebody closes it. */
@@ -77,7 +79,7 @@ export function useDockState(): PictureDockState {
     isDrawn,
     setDrawn,
     isColumn,
-    open: (what, pressed, { backCloses = false } = {}) =>
+    open: (what, pressed, { backCloses = false, isFull = false } = {}) =>
       dockCode.open(() => {
         // The first time its code may take a while, and the reader may have gone on.
         if (!pressed.isConnected) return
@@ -87,7 +89,8 @@ export function useDockState(): PictureDockState {
           folded: false,
           opened: (before?.opened ?? 0) + 1,
         }))
-        if (backCloses && !isColumn && !over) void put("dock")
+        if (isFull) void put("full")
+        else if (backCloses && !isColumn && !over) void put("dock")
       }),
     change: (what) => setDocked((now) => now && { ...now, ...what }),
     // The dock ends when this arrives at the entry below.

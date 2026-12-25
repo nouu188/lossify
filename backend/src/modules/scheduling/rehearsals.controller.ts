@@ -12,25 +12,35 @@ import { IdParam } from '../../common/zod.pipe';
 import { Ctx, CurrentViewer } from '../../common/request-context';
 import type { RequestContext, Viewer } from '../../common/request-context';
 import {
+  chooseAgainSchema,
   createRehearsalSchema,
   replyRehearsalSchema,
+  suggestTimeSchema,
   undoSchema,
   updateRehearsalSchema,
 } from '../../contracts/api';
 import type {
+  ChooseAgainInput,
   CreateRehearsalInput,
   RehearsalDto,
+  RehearsalPollDto,
   RehearsalWriteResultDto,
   ReplyRehearsalInput,
   SetReplyResultDto,
+  SuggestTimeInput,
   UndoInput,
+  UnsetTimeResultDto,
   UpdateRehearsalInput,
 } from '../../contracts/api';
+import { RehearsalPollsService } from './rehearsal-polls.service';
 import { RehearsalsService } from './rehearsals.service';
 
 @Controller('spaces/:spaceId/rehearsals')
 export class RehearsalsController {
-  constructor(private readonly rehearsals: RehearsalsService) {}
+  constructor(
+    private readonly rehearsals: RehearsalsService,
+    private readonly polls: RehearsalPollsService,
+  ) {}
 
   @Get()
   list(
@@ -130,6 +140,50 @@ export class RehearsalsController {
       body,
       ctx,
     );
+  }
+
+  @Put(':rehearsalId/poll')
+  chooseAgain(
+    @IdParam('spaceId') spaceId: string,
+    @IdParam('rehearsalId') rehearsalId: string,
+    @Body$(chooseAgainSchema) body: ChooseAgainInput,
+    @Ctx() ctx: RequestContext,
+  ): Promise<RehearsalPollDto> {
+    return this.polls.chooseAgain(
+      ctx.viewer.userId,
+      spaceId,
+      rehearsalId,
+      body,
+      ctx,
+    );
+  }
+
+  @Post(':rehearsalId/times')
+  @HttpCode(HttpStatus.OK)
+  suggestOther(
+    @IdParam('spaceId') spaceId: string,
+    @IdParam('rehearsalId') rehearsalId: string,
+    @Body$(suggestTimeSchema) body: SuggestTimeInput,
+    @Ctx() ctx: RequestContext,
+  ): Promise<RehearsalPollDto> {
+    return this.polls.suggestOther(
+      ctx.viewer.userId,
+      spaceId,
+      rehearsalId,
+      body,
+      ctx,
+    );
+  }
+
+  @Post(':rehearsalId/unset')
+  @HttpCode(HttpStatus.OK)
+  unset(
+    @IdParam('spaceId') spaceId: string,
+    @IdParam('rehearsalId') rehearsalId: string,
+    @Body$(undoSchema) body: UndoInput,
+    @Ctx() ctx: RequestContext,
+  ): Promise<UnsetTimeResultDto> {
+    return this.polls.unset(ctx.viewer.userId, spaceId, rehearsalId, body, ctx);
   }
 
   @Delete(':rehearsalId')

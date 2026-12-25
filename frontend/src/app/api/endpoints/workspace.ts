@@ -25,6 +25,7 @@ const EVERYWHERE = [
   "Members",
   "SpaceMembers",
   "SpaceList",
+  "Backstage",
   "Me",
   "Songs",
   "Rehearsals",
@@ -48,8 +49,9 @@ export const workspaceApi = api.injectEndpoints({
         method: "PATCH",
         body,
       }),
-      // The instruments stand in the order of the club's parts.
-      invalidatesTags: ["Workspace", "Me", "Ai", "Gear"],
+      // The instruments stand in the order of the club's parts. It also says who may add backstage pictures, and Home has a
+      // button for that.
+      invalidatesTags: ["Workspace", "Me", "Ai", "Gear", "Backstage", "Home"],
     }),
     getPartNames: build.query<
       PartNameDto[],

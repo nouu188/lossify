@@ -6,15 +6,31 @@ import {
 } from "@/app/api/endpoints/rehearsals"
 import { useSession } from "@/app/session/use-session"
 import { PendingButton } from "@/components/shared/pending-button"
+import { SuggestTime } from "@/components/shared/suggest-time"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { RehearsalDto, RehearsalReply as Reply } from "@/contracts/api"
 import { LIMITS } from "@/contracts/constants"
+import { MINUTE } from "@/contracts/logic"
 import { discardDraft, readDraft, writeDraft } from "@/hooks/use-draft"
+import { useFormat } from "@/hooks/use-format"
+import { useNow } from "@/hooks/use-now"
 import { ANSWER_ICONS, ANSWER_KINDS } from "@/lib/answer-words"
 import { notify } from "@/lib/notify"
+import { newsText } from "@/lib/rehearsal-move"
 import { cn } from "@/lib/utils"
 import { useTexts } from "@/texts"
+
+export function AnswerIcon({
+  reply,
+  className,
+}: {
+  reply: Reply
+  className?: string
+}) {
+  const Icon = ANSWER_ICONS[reply]
+  return <Icon className={cn("shrink-0", className)} aria-hidden="true" />
+}
 
 /**
  * The three answers. Nothing looks chosen before somebody chose. In a narrow place they share its whole width, so that
@@ -23,19 +39,24 @@ import { useTexts } from "@/texts"
 export function ReplyButtons({
   chosen,
   onInk = false,
-  disabled,
+  inPoll = false,
+  disabled = false,
   className,
   onChoose,
 }: {
   chosen?: Reply
   onInk?: boolean
-  disabled: boolean
+  /** About one of several times: tinted, as many filled ones under each other would hide everything else. */
+  inPoll?: boolean
+  disabled?: boolean
   className?: string
-  onChoose: (reply: Reply) => void
+  /** `button`: the one that was pressed. */
+  onChoose: (reply: Reply, button: Element) => void
 }) {
   const t = useTexts()
   const plain = onInk ? "ink-outline" : "outline"
-  const filled = onInk ? "ink" : "default"
+  const filled = inPoll ? "outline" : onInk ? "ink" : "default"
+  const words = inPoll ? t.shared.poll.answers : t.shared.answers
   return (
     <div className={cn("@container/answers", className)}>
       <div className="flex flex-wrap gap-2 @max-sm/answers:gap-1.5">
@@ -47,14 +68,18 @@ export function ReplyButtons({
               key={reply}
               variant={isMine ? filled : plain}
               size={onInk ? "default" : "sm"}
-              autoFocus={isMine}
+              autoFocus={isMine && !inPoll}
               aria-pressed={isMine}
               aria-disabled={disabled || undefined}
-              className="@max-sm/answers:flex-auto @max-sm/answers:gap-1 @max-sm/answers:px-1.5 @max-sm/answers:text-[0.8125rem]"
-              onClick={() => onChoose(reply)}
+              className={cn(
+                "@max-sm/answers:flex-auto @max-sm/answers:gap-1 @max-sm/answers:px-1.5 @max-sm/answers:text-[0.8125rem]",
+                inPoll &&
+                  "aria-pressed:border-primary aria-pressed:ink-tint aria-pressed:hover:ink-tint"
+              )}
+              onClick={(event) => onChoose(reply, event.currentTarget)}
             >
               {isMine && <Icon aria-hidden="true" />}
-              {t.shared.answers[reply]}
+              {words[reply]}
             </Button>
           )
         })}
@@ -75,7 +100,11 @@ export function RehearsalReply({
   besideDate = false,
   className,
 }: {
-  rehearsal: ShownRehearsal & Pick<RehearsalDto, "replies">
+  rehearsal: ShownRehearsal &
+    Pick<
+      RehearsalDto,
+      "replies" | "previous" | "changedAt" | "again" | "canSuggestTime"
+    >
   onInk?: boolean
   besideDate?: boolean
   className?: string
@@ -119,7 +148,11 @@ export function RehearsalReply({
       question.current?.focus({ preventScroll: true })
   }, [step, isAsking])
 
+  const now = useNow()
+  const format = useFormat()
   const draftKey = `reply.${rehearsal.id}`
+  /** They were asked when they will be there, and closed it. */
+  const askedKey = `asked-when.${rehearsal.id}`
   const [typed, setTyped] = useState(() => readDraft<string>(draftKey) || null)
   const note = typed ?? mine?.note ?? ""
 
@@ -174,9 +207,15 @@ export function RehearsalReply({
       </div>
     )
 
-  const Icon = ANSWER_ICONS[mine.reply]
   const canNote = mine.reply !== "yes"
-  const noting = canNote && (step === "noting" || typed !== null)
+  // They said "late" to one of several times, where nobody asks when they will be there.
+  const asksWhen =
+    mine.reply === "late" &&
+    !mine.note &&
+    step === null &&
+    newsText(t, rehearsal, now, format) !== null &&
+    !readDraft(askedKey)
+  const noting = canNote && (step === "noting" || typed !== null || asksWhen)
   const changed = note.trim() !== mine.note
   const quiet = onInk ? "ink-ghost" : "ghost"
 
@@ -184,7 +223,7 @@ export function RehearsalReply({
     <div className={cn("grid gap-1", className)}>
       <div className="flex flex-wrap items-center gap-x-4">
         <p id={saidId} className="flex items-center gap-2 font-semibold">
-          <Icon className="size-5 shrink-0" aria-hidden="true" />
+          <AnswerIcon reply={mine.reply} className="size-5" />
           {mine.setBy
             ? words.writtenBy[mine.reply]({
                 name: mine.setBy.memberId && mine.setBy.name,
@@ -192,7 +231,7 @@ export function RehearsalReply({
             : words.said[mine.reply]}
         </p>
         {/* Pulled left by their own padding, so the words line up when the buttons wrap. */}
-        <div className="-ml-2 flex [&_button]:px-2">
+        <div className="-ml-2 flex flex-wrap [&_button]:px-2">
           <Button
             ref={changeButton}
             variant={quiet}
@@ -211,6 +250,21 @@ export function RehearsalReply({
             >
               {mine.note ? words.editNote : words.addNote}
             </Button>
+          )}
+          {canNote && rehearsal.canSuggestTime && (
+            <SuggestTime
+              variant={quiet}
+              id={rehearsal.id}
+              spaceId={rehearsal.spaceId}
+              minutes={
+                (Date.parse(rehearsal.endsAt) -
+                  Date.parse(rehearsal.startsAt)) /
+                MINUTE
+              }
+              times={[rehearsal, ...(rehearsal.again?.times ?? [])]}
+              poll={null}
+              fallbackFocus={() => changeButton.current}
+            />
           )}
         </div>
       </div>
@@ -233,6 +287,7 @@ export function RehearsalReply({
             else {
               type(null)
               setStep("done")
+              writeDraft(askedKey, true)
             }
           }}
         >

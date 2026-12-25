@@ -159,6 +159,7 @@ export const songsApi = api.injectEndpoints({
       invalidatesTags: (_result, _error, { sid }) => [
         "Home",
         { type: "Rehearsals", id: sid },
+        { type: "RehearsalPolls", id: sid },
         { type: "Gear", id: sid },
       ],
     }),
@@ -242,6 +243,7 @@ export const songsApi = api.injectEndpoints({
       invalidatesTags: (_result, _error, { sid }) => [
         { type: "Songs", id: sid },
         { type: "Rehearsals", id: sid },
+        { type: "RehearsalPolls", id: sid },
         { type: "Gear", id: sid },
         "SpaceList",
         "Home",
@@ -296,6 +298,7 @@ export const songsApi = api.injectEndpoints({
         "Home",
         "SpaceList",
         { type: "Rehearsals", id: sid },
+        { type: "RehearsalPolls", id: sid },
         { type: "Gear", id: sid },
       ],
     }),

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { DEFAULT_PARTS, INKS, LIMITS, MOTIFS, askToJoinSchema, createRehearsalSchema, createSongSchema, createSpaceSchema, replyRehearsalSchema, updateSongSchema } from "./api"
+import { BACKSTAGE, DEFAULT_PARTS, INKS, LIMITS, MOTIFS, addBackstageSchema, answerPollSchema, askToJoinSchema, chooseAgainSchema, createRehearsalSchema, createSongSchema, createSpaceSchema, replyRehearsalSchema, setTimeSchema, startPollSchema, updatePollSchema, updateSongSchema } from "./api"
 import {
   addDaysYmd,
   addSection,
+  answerDay,
   applyChange,
   blocksToWrite,
   bringDay,
@@ -18,10 +19,12 @@ import {
   coversRange,
   deleteSection,
   distinctParts,
+  endsSameDay,
   gearIsOpen,
   gearKey,
   insertSong,
   isOverForAdmins,
+  isSamePlace,
   HOUR,
   isVoicePart,
   joinChanges,
@@ -32,9 +35,12 @@ import {
   moveSection,
   moveSong,
   needsInstrument,
+  nobodyMissing,
   normalizeText,
   orderForLessWaiting,
   partNames,
+  pictureDay,
+  picturesOnHome,
   rankWindows,
   rehearsalWarnings,
   removeSong,
@@ -50,6 +56,7 @@ import {
   songDedupeKey,
   subtractIntervals,
   tempoText,
+  whyDue,
   zonedParts,
   zonedToInstant,
   type FreeTimeChange,
@@ -560,6 +567,71 @@ describe("rehearsal warnings", () => {
   })
 })
 
+describe("backstage pictures", () => {
+  it("lie at the day of the show until six in the morning", () => {
+    expect(pictureDay(at("2027-01-15", "01:30"), TZ)).toBe("2027-01-14")
+    expect(pictureDay(new Date(at("2027-01-15", "05:59")), TZ)).toBe("2027-01-14")
+    expect(pictureDay(at("2027-01-15", "06:00"), TZ)).toBe("2027-01-15")
+  })
+
+  describe("on Home", () => {
+    const events = [
+      { spaceId: "show", startsAt: at("2026-12-26", "19:00") },
+      { spaceId: "noon", startsAt: at("2026-12-26", "14:00"), endsAt: at("2026-12-26", "17:00") },
+      { spaceId: "later", startsAt: at("2026-12-28", "09:00"), endsAt: at("2026-12-28", "11:00") },
+    ]
+    const on = (ymd: string, hm: string) => picturesOnHome(events, at(ymd, hm), TZ)
+
+    it("offers a show all day from six to six, and a rehearsal from an hour before to an hour after", () => {
+      expect(on("2026-12-26", "05:59")).toBeNull()
+      expect(on("2026-12-26", "06:00")).toEqual({ spaceId: "show", isNow: true })
+      expect(on("2026-12-27", "05:00")).toEqual({ spaceId: "show", isNow: true })
+      expect(on("2026-12-28", "07:59")).toBeNull()
+      expect(on("2026-12-28", "08:00")).toEqual({ spaceId: "later", isNow: true })
+      expect(on("2026-12-28", "12:00")).toEqual({ spaceId: "later", isNow: true })
+    })
+
+    it("takes the one that begins nearest to now when several are on", () => {
+      expect(on("2026-12-26", "14:00")?.spaceId).toBe("noon")
+      expect(on("2026-12-26", "16:00")?.spaceId).toBe("noon")
+      expect(on("2026-12-26", "17:00")?.spaceId).toBe("show")
+    })
+
+    it("goes on until the end of the next day, no longer as something that is on", () => {
+      expect(on("2026-12-27", "06:00")).toEqual({ spaceId: "show", isNow: false })
+      expect(on("2026-12-28", "05:59")).toEqual({ spaceId: "show", isNow: false })
+      expect(on("2026-12-28", "06:00")).toBeNull()
+      expect(on("2026-12-28", "12:01")).toEqual({ spaceId: "later", isNow: false })
+      expect(on("2026-12-30", "06:00")).toBeNull()
+    })
+  })
+
+  it("know the same place by its name", () => {
+    for (const [a, b] of [["Hội trường A", "hoi truong a, tầng 2"], ["Nhà văn hoá", "Nhà văn hoá"]]) {
+      expect(isSamePlace(a, b)).toBe(true)
+      expect(isSamePlace(b, a)).toBe(true)
+    }
+    for (const [a, b] of [["Hội trường A", "Hội trường A2"], ["", ""], ["", "Hội trường A"]])
+      expect(isSamePlace(a, b)).toBe(false)
+  })
+
+  it("come with text fields, as a form sends them", () => {
+    const takenAt = new Date(at("2026-12-26", "18:42")).toISOString()
+    expect(addBackstageSchema.parse({ note: "  Dây ở\nthùng 2 ", takenAt, isKept: "true" })).toEqual({
+      note: "Dây ở thùng 2",
+      takenAt,
+      isKept: true,
+    })
+    // A phone with a broken clock has still taken a picture.
+    expect(addBackstageSchema.parse({ takenAt: "yesterday", isKept: "false" })).toEqual({
+      note: "",
+      takenAt: undefined,
+      isKept: false,
+    })
+    expect(addBackstageSchema.safeParse({ note: "x".repeat(BACKSTAGE.noteMax + 1) }).success).toBe(false)
+  })
+})
+
 describe("schemas", () => {
   it("validates song input with friendly messages", () => {
     const bad = createSongSchema.safeParse({ title: "  ", recordingUrl: "youtube.com/x" })
@@ -748,6 +820,196 @@ describe("what a show still needs", () => {
     const songs = [song("a", { parts }), song("idea")]
     expect(show({ songs }).noFreeTime.map((p) => p.name)).toEqual(["Đan", "Zoe"])
     expect(show({ songs, withFreeTime: null }).noFreeTime).toEqual([])
+  })
+})
+
+describe("choosing the time of a rehearsal together", () => {
+  // A Thursday.
+  const NOW = at("2026-12-24", "10:00")
+  const evening = (ymd: string) => at(ymd, "19:00")
+  const iso = (ms: number) => new Date(ms).toISOString()
+
+  it("suits everybody when each of them comes, on time or late", () => {
+    const said = (memberId: string, reply: "yes" | "late" | "no") => ({ memberId, reply })
+    expect(nobodyMissing(["m1", "m2"], [said("m1", "yes"), said("m2", "late")])).toBe(true)
+    expect(nobodyMissing(["m1", "m2"], [said("m1", "yes"), said("m2", "no")])).toBe(false)
+    expect(nobodyMissing(["m1", "m2"], [said("m1", "yes"), said("m3", "yes")])).toBe(false)
+    expect(nobodyMissing(["m1"], [said("m1", "yes"), said("m3", "no")])).toBe(true)
+    expect(nobodyMissing([], [])).toBe(false)
+    expect(nobodyMissing([], [said("m3", "yes")])).toBe(false)
+  })
+
+  it("ends on the day it begins, 24:00 included, in club time", () => {
+    expect(endsSameDay(at("2026-12-28", "22:00"), 120, TZ)).toBe(true)
+    expect(endsSameDay(at("2026-12-28", "22:01"), 120, TZ)).toBe(false)
+    // 07:00 there, midnight in London.
+    expect(endsSameDay(at("2026-12-28", "06:00"), 120, TZ)).toBe(true)
+    expect(endsSameDay(at("2026-12-28", "06:00"), 120, "Europe/London")).toBe(false)
+  })
+
+  it("asks for an answer within two days, earlier when the times are nearer", () => {
+    const by = (...days: string[]) => answerDay(days.map(evening), NOW, TZ)
+    expect(by("2026-12-29", "2026-12-31")).toBe("2026-12-26")
+    expect(by("2026-12-27")).toBe("2026-12-26")
+    // One time tomorrow does not ruin it for the later ones, whatever the order.
+    expect(by("2026-12-29", "2026-12-25")).toBe("2026-12-26")
+    expect(by("2026-12-26")).toBe("2026-12-25")
+    expect(by("2026-12-25", "2026-12-26")).toBe("2026-12-25")
+    expect(by("2026-12-25")).toBe("2026-12-24")
+    expect(by("2026-12-24")).toBe("2026-12-24")
+    expect(by("2026-12-24", "2026-12-25")).toBe("2026-12-24")
+  })
+
+  it("counts only times that are ahead for the day to answer", () => {
+    expect(answerDay([], NOW, TZ)).toBe("")
+    expect(answerDay([NOW, NOW - HOUR], NOW, TZ)).toBe("")
+    expect(answerDay([NOW - HOUR, evening("2026-12-26")], NOW, TZ)).toBe("2026-12-25")
+  })
+
+  it("counts the days in club time", () => {
+    const times = [evening("2026-12-31")]
+    expect(answerDay(times, at("2026-12-24", "23:59"), TZ)).toBe("2026-12-26")
+    expect(answerDay(times, at("2026-12-25", "00:00"), TZ)).toBe("2026-12-27")
+    // Still the 24th in London.
+    expect(answerDay(times, at("2026-12-25", "00:00"), "Europe/London")).toBe("2026-12-26")
+  })
+
+  describe("tells whoever runs it to set a time", () => {
+    const poll = (more: Partial<Parameters<typeof whyDue>[0]> = {}) => ({
+      times: [{ startsAt: iso(evening("2026-12-29")), nobodyMissing: false }],
+      called: 5,
+      waiting: 2,
+      answerBy: "2026-12-26",
+      ...more,
+    })
+    const time = (ymd: string, nobodyMissing = false) => ({ startsAt: iso(evening(ymd)), nobodyMissing })
+
+    it("not while people still have time to answer", () => {
+      expect(whyDue(poll(), NOW, TZ)).toBeNull()
+      // The answer day itself still counts.
+      expect(whyDue(poll(), at("2026-12-26", "23:59"), TZ)).toBeNull()
+    })
+
+    it("as soon as one time suits everybody", () => {
+      expect(whyDue(poll({ times: [time("2026-12-28"), time("2026-12-29", true)] }), NOW, TZ)).toBe("nobody-missing")
+    })
+
+    it("once everybody has answered, but not because nobody is needed", () => {
+      expect(whyDue(poll({ waiting: 0 }), NOW, TZ)).toBe("all-answered")
+      expect(whyDue(poll({ called: 0, waiting: 0 }), NOW, TZ)).toBeNull()
+    })
+
+    it("when the day to answer is over", () => {
+      expect(whyDue(poll(), at("2026-12-27", "00:00"), TZ)).toBe("day-over")
+    })
+
+    it("on the day to answer when the first time is tomorrow or today", () => {
+      const near = poll({ times: [time("2026-12-26")], answerBy: "2026-12-25" })
+      expect(whyDue(near, NOW, TZ)).toBeNull()
+      expect(whyDue(near, at("2026-12-25", "00:00"), TZ)).toBe("first-is-near")
+      const now = poll({ times: [time("2026-12-24")], answerBy: "2026-12-24" })
+      expect(whyDue(now, NOW, TZ)).toBe("first-is-near")
+    })
+
+    it("with the first reason that holds", () => {
+      const all = poll({ times: [time("2026-12-28", true)], waiting: 0 })
+      const late = at("2026-12-27", "09:00")
+      expect(whyDue(all, late, TZ)).toBe("nobody-missing")
+      expect(whyDue({ ...all, times: [time("2026-12-28")] }, late, TZ)).toBe("all-answered")
+      expect(whyDue({ ...all, times: [time("2026-12-28")], waiting: 1 }, late, TZ)).toBe("day-over")
+    })
+
+    it("not for times that have begun", () => {
+      const later = at("2026-12-28", "20:00")
+      expect(whyDue(poll({ times: [time("2026-12-28", true)] }), later, TZ)).toBeNull()
+      expect(
+        whyDue(poll({ times: [time("2026-12-28", true), time("2026-12-31")], answerBy: "2026-12-29" }), later, TZ),
+      ).toBeNull()
+    })
+  })
+
+  it("counts its songs as planned for as long as one of the times is possible", () => {
+    const song = { id: "a", recordingUrl: "https://youtu.be/x", tone: "Em", parts: [{ id: "p", name: "Bass", memberIds: ["m1"] }] }
+    const show = (now: number) =>
+      showNeeds({
+        lineup: [{ id: "s", name: "Demo", songIds: ["a"] }],
+        songs: [song],
+        members: [],
+        rehearsals: [{ endsAt: iso(at("2026-12-29", "21:00")), songIds: ["a"] }],
+        withFreeTime: null,
+        now,
+      }).notRehearsed
+    expect(show(NOW)).toEqual([])
+    expect(show(at("2026-12-29", "21:00"))).toEqual([song])
+  })
+
+  describe("requests", () => {
+    const ids = Array.from({ length: 11 }, (_, i) => `0197a1b2-0000-7000-8000-0000000000${String(i + 10)}`)
+    const times = ids.map((_, i) => iso(NOW + (i + 1) * 24 * HOUR))
+    const start = { minutes: 120, songIds: [ids[0]], times: times.slice(0, 3) }
+    const reasons = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+      result.error?.issues.map(({ message }) => message)
+
+    it("begins with one to six different times, and may leave the place open", () => {
+      expect(startPollSchema.parse({ ...start, times: times.slice(0, 1) })).toEqual({
+        ...start,
+        times: times.slice(0, 1),
+        location: "",
+        note: "",
+        fullCast: false,
+      })
+      expect(startPollSchema.safeParse({ ...start, times: times.slice(0, LIMITS.timesPerPoll) }).success).toBe(true)
+      expect(reasons(startPollSchema.safeParse({ ...start, times: [] }))).toEqual([why("poll/none")])
+      expect(reasons(startPollSchema.safeParse({ ...start, times: times.slice(0, LIMITS.timesPerPoll + 1) }))).toEqual([
+        why("poll/max-times", { max: LIMITS.timesPerPoll }),
+      ])
+      // The same moment, written in another zone.
+      const same = ["2026-12-29T12:00:00.000Z", "2026-12-29T19:00:00.000+07:00"]
+      expect(reasons(startPollSchema.safeParse({ ...start, times: same }))).toEqual([why("poll/twice")])
+    })
+
+    it("needs songs or everybody, and a length that a rehearsal can have", () => {
+      expect(reasons(startPollSchema.safeParse({ ...start, songIds: [] }))).toEqual([why("song/none")])
+      expect(startPollSchema.safeParse({ ...start, songIds: [], fullCast: true }).success).toBe(true)
+      const lasting = (minutes: number) => startPollSchema.safeParse({ ...start, minutes })
+      expect(lasting(15).success).toBe(true)
+      expect(lasting(14).success).toBe(false)
+      expect(lasting(90.5).success).toBe(false)
+      expect(lasting(LIMITS.rehearsalMaxHours * 60).success).toBe(true)
+      expect(reasons(lasting(LIMITS.rehearsalMaxHours * 60 + 1))).toEqual([
+        why("rehearsal/too-long", { max: LIMITS.rehearsalMaxHours }),
+      ])
+    })
+
+    it("changes only the times that it names", () => {
+      expect(chooseAgainSchema.parse({ version: 3 })).toEqual({ addTimes: [], removeTimeIds: [], version: 3 })
+      expect(chooseAgainSchema.safeParse({ addTimes: times.slice(0, 1) }).success).toBe(false)
+      const { times: _times, ...fields } = start
+      expect(updatePollSchema.parse({ ...fields, version: 1, removeTimeIds: [ids[1]] })).toMatchObject({
+        addTimes: [],
+        removeTimeIds: [ids[1]],
+      })
+      expect(reasons(updatePollSchema.safeParse({ ...fields, songIds: [], version: 1 }))).toEqual([why("song/none")])
+    })
+
+    it("answers one to ten times, each once", () => {
+      const answers = (n: number) => ({ answers: ids.slice(0, n).map((timeId) => ({ timeId, reply: "yes" })) })
+      expect(answerPollSchema.safeParse(answers(0)).success).toBe(false)
+      expect(answerPollSchema.safeParse(answers(10)).success).toBe(true)
+      expect(answerPollSchema.safeParse(answers(11)).success).toBe(false)
+      expect(answerPollSchema.safeParse({ answers: [{ timeId: ids[0], reply: null }] }).success).toBe(true)
+      const [first] = answers(1).answers
+      expect(answerPollSchema.safeParse({ answers: [first, { ...first, reply: "no" }] }).success).toBe(false)
+    })
+
+    it("sets a time with or without a place", () => {
+      const set = { timeId: ids[0], version: 1 }
+      expect(setTimeSchema.parse(set)).toEqual(set)
+      expect(setTimeSchema.parse({ ...set, location: "  Phòng   CLB " }).location).toBe("Phòng CLB")
+      expect(reasons(setTimeSchema.safeParse({ ...set, location: " " }))).toEqual([
+        why("field/missing", { field: "location" }),
+      ])
+    })
   })
 })
 

@@ -1,10 +1,55 @@
 import type { CoreTexts } from "@/texts/en/core"
+import type { PollName } from "@/texts/en/core/shared"
 import type { When } from "@/texts/day"
 import { unbroken } from "@/texts/say"
-import { atStart, count, dayShort, send } from "@/texts/vi/words"
+import {
+  atStart,
+  count,
+  dayInside,
+  dayShort,
+  minutes,
+  send,
+  whenInside,
+  who,
+} from "@/texts/vi/words"
 
 /** Short, because it stands in rows. */
 const when = (w: When) => `${dayShort(w.day)}, ${w.time}`
+
+const bySongs = ({ song, songs }: PollName) =>
+  songs > 1 ? `“${song}” và ${count(songs - 1, "bài")} khác` : `“${song}”`
+
+const counts: CoreTexts["shared"]["answers"]["counts"] = ({
+  yes,
+  late,
+  no,
+  none,
+  isOver = false,
+}) => {
+  const called = yes + late + no + none
+  const silent = isOver ? "không trả lời" : "chưa trả lời"
+  if (called === 0) return isOver ? "Không có người tập" : "Chưa có người tập"
+  if (called === 1) {
+    if (yes) return "Đến được"
+    if (late) return "Đến muộn"
+    return no ? "Không đến được" : atStart(silent)
+  }
+  if (none === called)
+    return `${count(called, "người")}, ${isOver ? "không" : "chưa"} ai trả lời`
+  if (yes === called) return `Cả ${count(called, "người")} đều đến được`
+  return (
+    [
+      [yes, "đến được"] as const,
+      [late, "đến muộn"] as const,
+      [no, "không đến được"] as const,
+      [none, silent] as const,
+    ]
+      .filter(([n]) => n > 0)
+      // Lines break only behind a comma: "1 không đến" says something else.
+      .map(([n, said]) => unbroken(count(n, said)))
+      .join(", ")
+  )
+}
 
 export const shared: CoreTexts["shared"] = {
   send: {
@@ -23,8 +68,14 @@ export const shared: CoreTexts["shared"] = {
     newTime: send("tin báo lịch mới"),
     newPlace: send("tin báo địa điểm mới"),
     cancellation: send("tin báo hủy"),
+    times: send("tin chọn giờ"),
+    setTime: send("tin báo giờ tập"),
+    keptTime: send("tin giữ nguyên giờ"),
     pictures: send("tin báo ảnh mới"),
     gear: send("danh sách"),
+    sorting: send("lời nhờ lọc ảnh"),
+    sorted: send("tin đã lọc xong"),
+    editor: send("tin cho người chỉnh ảnh"),
   },
   copy: "Sao chép",
   copied: "Đã sao chép",
@@ -41,32 +92,7 @@ export const shared: CoreTexts["shared"] = {
       time
         ? `Đến lúc ${time}, ${by ?? "bạn"} ghi giúp`
         : `${atStart(by ?? "bạn")} ghi giúp`,
-    counts: ({ yes, late, no, none, isOver = false }) => {
-      const called = yes + late + no + none
-      const silent = isOver ? "không trả lời" : "chưa trả lời"
-      if (called === 0)
-        return isOver ? "Không có người tập" : "Chưa có người tập"
-      if (called === 1) {
-        if (yes) return "Đến được"
-        if (late) return "Đến muộn"
-        return no ? "Không đến được" : atStart(silent)
-      }
-      if (none === called)
-        return `${count(called, "người")}, ${isOver ? "không" : "chưa"} ai trả lời`
-      if (yes === called) return `Cả ${count(called, "người")} đều đến được`
-      return (
-        [
-          [yes, "đến được"] as const,
-          [late, "đến muộn"] as const,
-          [no, "không đến được"] as const,
-          [none, silent] as const,
-        ]
-          .filter(([n]) => n > 0)
-          // Lines break only behind a comma: "1 không đến" says something else.
-          .map(([n, said]) => unbroken(count(n, said)))
-          .join(", ")
-      )
-    },
+    counts,
   },
   reply: {
     question: "Bạn đến được không?",
@@ -112,6 +138,90 @@ export const shared: CoreTexts["shared"] = {
     moved: ({ when: w }) => `Đã dời. Lịch cũ: ${when(w)}.`,
     movedAway: ({ when: w, place }) => `Đã dời. Lịch cũ: ${when(w)}, ${place}.`,
     newPlace: ({ place }) => `Đã đổi địa điểm. Địa điểm cũ: ${place}.`,
+    timeSet: "Đã chốt giờ.",
+  },
+  poll: {
+    title: "Đang chọn giờ",
+    name: (r) => {
+      if (r.fullCast) return "Tập cả chương trình"
+      return r.song === null ? "Buổi tập" : bySongs(r)
+    },
+    nameInside: (r) => {
+      if (r.fullCast) return "cả chương trình"
+      return r.song === null ? "buổi này" : bySongs(r)
+    },
+    about: ({ minutes: n, place }) =>
+      `${minutes(n)}${place ? `, ${place}.` : ". Chưa có địa điểm."}`,
+    answerBy: ({ day }) => `Hạn trả lời: ${day ? dayInside(day) : "hôm nay"}`,
+    question: "Giờ nào bạn đến được?",
+    longer: ({ before, now }) =>
+      `Buổi tập dài thêm, từ ${minutes(before)} thành ${minutes(now)}, nên cần trả lời lại.`,
+    whoSees: "Người tập cùng xem được câu trả lời của bạn.",
+    answers: { yes: "Đến được", late: "Đến muộn", no: "Không đến được" },
+    said: {
+      yes: "Bạn đến được.",
+      late: "Bạn đến muộn.",
+      no: "Bạn không đến được.",
+    },
+    addedBy: ({ name }) => `${name ?? "Một thành viên cũ"} ghi giúp bạn.`,
+    whoCan: ({ yes, late, no }) =>
+      [
+        (yes.you || yes.names.length > 0) && `${atStart(who(yes, 3))} đến được`,
+        late > 0 && unbroken(count(late, "đến muộn")),
+        no > 0 && unbroken(count(no, "không đến được")),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    everyone: "Mọi người đều đến được",
+    nobodyMissing: "Không ai vắng",
+    noAnswers: "Chưa ai trả lời",
+    counts: ({ yes, late, no, none }) => counts({ yes, late, no, none }),
+    suggestedBy: ({ name }) => `${name ?? "Bạn"} đề xuất.`,
+
+    useFreeTime: "Dùng giờ rảnh đã điền",
+    usedFreeTime: (times) => `Đã trả lời ${count(times, "khung giờ")}`,
+    restNo: (times) =>
+      `${times === 1 ? "Giờ" : "Các giờ"} còn lại: Không đến được`,
+    allAnswered: "Đã trả lời hết",
+    change: "Đổi câu trả lời",
+
+    suggest: "Đề xuất giờ khác",
+    takeBack: "Bỏ giờ này",
+    notTakenBack: "Chưa bỏ được giờ này.",
+    form: {
+      free: "Giờ bạn rảnh",
+      other: "Giờ khác",
+      date: "Ngày",
+      start: "Bắt đầu",
+      length: ({ minutes: n, isSet }) =>
+        `Tập ${minutes(n)} như ${isSet ? "giờ đang có" : "các giờ khác"}.`,
+      send: "Đề xuất giờ này",
+      failed: "Chưa lưu được giờ này.",
+      added: "Đã thêm giờ của bạn",
+      forAdmins: "Đã lưu giờ bạn đề xuất. Người phụ trách sẽ thấy ở Trang chủ.",
+    },
+    mine: ({ when: w }) => `Bạn đã đề xuất ${whenInside(w)}.`,
+    mineKept: ({ when: w }) =>
+      `Bạn đã đề xuất ${whenInside(w)}. Giờ tập giữ nguyên.`,
+
+    present: ({ when: w }) =>
+      `Giờ đang có: ${whenInside(w)}. Chưa chốt giờ mới thì vẫn tập giờ cũ.`,
+    presentShort: "Đang chọn lại giờ.",
+
+    set: "Chốt giờ này",
+    notSet: "Chưa chốt được giờ.",
+    hasChanged: "Buổi tập vừa có thay đổi. Bạn xem lại rồi chốt giờ.",
+    place: {
+      question: "Tập ở đâu?",
+      place: "Địa điểm",
+      recent: "Địa điểm dùng gần đây",
+      action: "Chốt giờ",
+    },
+    isSet: ({ when: w, place }) =>
+      `Đã chốt: ${whenInside(w)}${place && `, ${place}`}`,
+    changedSince: "Không hoàn tác được vì buổi tập đã thay đổi.",
+    oldTimeTaken: "Không hoàn tác được vì giờ cũ đã có buổi tập khác.",
+    unset: "Buổi tập quay lại phần chọn giờ",
   },
 
   readiness: {

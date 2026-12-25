@@ -4,6 +4,7 @@ import { Link } from "react-router-dom"
 import { useListSongsQuery } from "@/app/api/endpoints/songs"
 import { useSession } from "@/app/session/use-session"
 import { InkPoster } from "@/components/shared/ink-poster"
+import { OwnWish } from "@/components/shared/own-wish"
 import { RehearsalReply } from "@/components/shared/rehearsal-reply"
 import { Button } from "@/components/ui/button"
 import type {
@@ -18,7 +19,7 @@ import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
 import { rehearsalAnswers } from "@/lib/answer-summary"
 import type { Formatter } from "@/lib/format"
-import { moveText, recentMove } from "@/lib/rehearsal-move"
+import { newsText } from "@/lib/rehearsal-move"
 import { isOn } from "@/lib/rehearsal-now"
 import { myFact } from "@/pages/shows/show-facts"
 import { useTexts, type Texts } from "@/texts"
@@ -72,7 +73,7 @@ export function NextRehearsal({
     songs.length > 0 && window && (window.start > start || window.end < end)
   const words = t.home.rehearsal
   const day = format.dayOf(rehearsal.startsAt)
-  const previous = recentMove(rehearsal, now)
+  const news = newsText(t, rehearsal, now, format)
   const mine = rehearsal.fullCast
     ? home.songs
     : home.songs.filter((s) => rehearsal.songIds.includes(s.songId))
@@ -105,7 +106,10 @@ export function NextRehearsal({
               {t.needs.running.action}
             </Button>
           )}
-          <RehearsalReply key={rehearsal.id} rehearsal={rehearsal} onInk />
+          <div className="grid gap-1">
+            <RehearsalReply key={rehearsal.id} rehearsal={rehearsal} onInk />
+            <OwnWish rehearsal={rehearsal} onInk />
+          </div>
         </div>
       }
     >
@@ -131,10 +135,9 @@ export function NextRehearsal({
         {running && (
           <p className="font-semibold">{rehearsalAnswers(t, running)}</p>
         )}
-        {previous && (
-          <p className="font-semibold text-pretty">
-            {moveText(t, rehearsal, previous, format)}
-          </p>
+        {news && <p className="font-semibold text-pretty">{news}</p>}
+        {rehearsal.again?.state === "open" && (
+          <p className="font-semibold">{t.shared.poll.presentShort}</p>
         )}
         {partOfIt && mine.length > 0 && (
           <p>

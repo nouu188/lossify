@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   aFolder,
   anAlbum,
+  aSort,
   fileLink,
   files,
   folderLink,
@@ -63,8 +64,9 @@ const nameField = () => screen.queryByLabelText(/^(Album name|Name of album)/)
 
 describe("the sheet", () => {
   it("adds what a message from the chat holds", async () => {
-    const { requests } = openShow({ albums: [] })
-    await sheet()
+    const { requests } = openShow({ albums: [], backstage: { mayAdd: true } })
+    // Also the way for those who have the pictures on their phone.
+    expect((await sheet()).getByText(/go to Backstage/)).toBeVisible()
     expect(button("Add")).toHaveAttribute("aria-disabled", "true")
     paste(`poster nè: ${fileLink(1)}, ${fileLink(2)} cảm ơn!`)
     expect(screen.getByText("2 pictures")).toBeVisible()
@@ -329,6 +331,21 @@ describe("the box after adding", () => {
     await wait(50)
     expect(screen.queryByText("Pictures added")).toBeNull()
     expect(screen.getByText("No pictures yet")).toBeVisible()
+  })
+
+  it("has no Undo once people sort the new album", async () => {
+    const { now, refresh } = openShow({ albums: [], listsFolders: true })
+    now.adds = [anAlbum()]
+    await sheet()
+    paste(fileLink(1))
+    await add()
+    now.sort = aSort()
+    const inBox = () =>
+      within(box().parentElement!).queryByRole("button", { name: "Undo" })
+    expect(inBox()).not.toBeNull()
+    refresh()
+    await wait(50)
+    expect(inBox()).toBeNull()
   })
 
   it("does not come to those who only look", async () => {

@@ -18,11 +18,11 @@ import {
   serverFormErrors,
   songTimes,
   startWithin,
-  validateRehearsal,
   valuesFromRehearsal,
   warningText,
   type RehearsalFormValues,
 } from "@/pages/show/rehearsals/rehearsal-model"
+import { validateRehearsal } from "@/pages/show/rehearsals/planner/checks"
 import { en } from "@/test/setup-texts"
 
 const t = { ...en.core, ...en.show }
@@ -38,6 +38,9 @@ const base: RehearsalFormValues = {
   end: "21:00",
   location: " Phòng CLB ",
   note: "",
+  together: false,
+  times: [],
+  without: [],
 }
 
 describe("validateRehearsal", () => {

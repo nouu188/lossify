@@ -63,8 +63,8 @@ const situation = (
   timeZone: TZ,
   ...more,
 })
-const week = (s: Situation) => {
-  const { rows, cells } = countHours(s, WEEK, FREE_HOURS)
+const week = (s: Situation, halves?: number[]) => {
+  const { rows, cells } = countHours(s, WEEK, FREE_HOURS, halves)
   const cell = (ymd: string, hour: number) =>
     cells[rows.findIndex(({ from }) => from === hour)][WEEK.indexOf(ymd)]
   return {
@@ -88,6 +88,33 @@ describe("the numbers", () => {
       0, 2, 3, 2, 1,
     ])
     expect(open(TUE, 18).start).toBe(at(TUE, 18))
+  })
+
+  it("counts each half of an hour that is open", () => {
+    const { open, rows } = week(
+      situation({
+        an: [time(TUE, 17.5, 22)],
+        binh: [time(TUE, 17, 18)],
+        chi: [time(TUE, 17.75, 22)],
+      }),
+      [17]
+    )
+    expect(rows).toHaveLength(16)
+    expect([17, 17.5, 18].map((h) => open(TUE, h).free)).toEqual([1, 2, 2])
+    expect(open(TUE, 17.5)).toMatchObject({
+      hour: time(TUE, 17.5, 18),
+      start: at(TUE, 17.5),
+    })
+  })
+
+  it("does not begin in a half that has begun", () => {
+    const now = at(THU, 17) + 10 * MINUTE
+    const { open, cell } = week(situation({}, { now }), [17])
+    expect(cell(THU, 17)).toBe("over")
+    expect(open(THU, 17.5).start).toBe(at(THU, 17.5))
+    expect(open(FRI, 17).start).toBe(at(FRI, 17))
+    // As one hour it begins with its second half, as before.
+    expect(week(situation({}, { now })).open(THU, 17).start).toBe(at(THU, 17.5))
   })
 
   it("leaves out who is in another rehearsal, of any show", () => {
@@ -250,7 +277,7 @@ describe("the best time of the week", () => {
 
 describe("a pressed hour", () => {
   const press = (s: Situation, ymd: string, hour: number, minutes = 120) => {
-    const { rows, open } = week(s)
+    const { rows, open } = week(s, hour % 1 ? [Math.floor(hour)] : [])
     return said(startFor(s, open(ymd, hour), rows, minutes))
   }
 
@@ -258,6 +285,7 @@ describe("a pressed hour", () => {
     expect(press(situation({}), SAT, 17)).toBe(`${SAT} 17:00`)
     const late = situation({}, { now: at(SAT, 17) + 25 * MINUTE })
     expect(press(late, SAT, 17)).toBe(`${SAT} 17:30`)
+    expect(press(situation({}), SAT, 17.5)).toBe(`${SAT} 17:30`)
   })
 
   it("ends with the last row", () => {

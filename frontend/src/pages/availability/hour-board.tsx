@@ -16,8 +16,9 @@ import {
 } from "@/contracts/logic"
 import {
   type HourRow,
+  isHalf,
+  isHour,
   isMarkedWith,
-  isOneHour,
   openRange,
   rangeOf,
   stateOf,
@@ -45,7 +46,7 @@ export interface BoardCell {
  * stands, or a finger would lose the one it began on.
  */
 export function HourBoard({
-  rows,
+  rows: latest,
   days,
   slots,
   now,
@@ -53,6 +54,7 @@ export function HourBoard({
   isReady,
   onMark,
   onDay,
+  onHalves,
   ...grid
 }: {
   "aria-labelledby": string
@@ -69,13 +71,19 @@ export function HourBoard({
   corner: ReactNode
   /** All of them are free now, or none. */
   onMark: (cells: BoardCell[], on: boolean) => void
-  /** Exact times: from the day above a column, or from an hour that is only free in parts. */
+  /** Exact times: from the day above a column, or from half an hour that is only free in parts. */
   onDay: (ymd: string) => void
+  onHalves: (hour: number) => void
 }) {
   const t = useTexts().freeTime
   const board = useRef<HTMLDivElement>(null)
-  /** A stroke that is not saved yet. */
-  const [stroke, setStroke] = useState<{ from: Spot; to: Spot } | null>(null)
+  /** A stroke that is not saved yet. Rows that come or go meanwhile wait for its end: its places are numbers of rows. */
+  const [stroke, setStroke] = useState<{
+    from: Spot
+    to: Spot
+    rows: HourRow[]
+  } | null>(null)
+  const rows = stroke?.rows ?? latest
 
   const ahead = ({ row, col }: Spot) =>
     openRange(days[col], rows[row - 1], timeZone, now)
@@ -110,17 +118,20 @@ export function HourBoard({
     if (cells.length > 0) onMark(cells, on)
   }
   const strokes = {
-    show: (from: Spot, to: Spot) => setStroke({ from, to }),
+    show: (from: Spot, to: Spot) => setStroke({ from, to, rows }),
     save,
     drop: () => setStroke(null),
   }
   const { className, ...hand } = usePainting(board, strokes)
 
-  const press = (spot: Spot) => {
+  const press = ({ spot, openHalves }: GridCell) => {
     const cell = cellAt(spot)
     if (!cell) return
-    if (cell.row.kind === "hour" && cell.state === "some") onDay(cell.ymd)
-    else onMark([cell], cell.state !== "on")
+    // It has minutes that this row cannot say.
+    const isOdd = isHour(cell.row) && cell.state === "some"
+    if (!isOdd) onMark([cell], cell.state !== "on")
+    else if (isHalf(cell.row)) onDay(cell.ymd)
+    else openHalves()
   }
 
   const painted = stroke && marked(stroke.from, stroke.to)
@@ -143,6 +154,7 @@ export function HourBoard({
       aria-busy={!isReady}
       isOpen={(spot) => isReady && ahead(spot) !== null}
       onDay={isReady ? onDay : undefined}
+      onHalves={onHalves}
       stretch={strokes}
       className={cn(className, stroke && "cursor-grabbing")}
     >
@@ -154,7 +166,7 @@ export function HourBoard({
           range={ahead(cell.spot)}
           timeZone={timeZone}
           isReady={isReady}
-          onPress={() => press(cell.spot)}
+          onPress={() => press(cell)}
         />
       )}
     </HourGrid>
@@ -193,15 +205,18 @@ function Cell({
     part: isHeading ? (row.part as keyof typeof t.parts) : undefined,
     ...clockOf(whole, timeZone),
   })
-  // Minutes that no press on a whole hour can say: it opens the exact times.
-  const isOdd = !isHeading && state === "some"
+  const isOdd = isHour(row) && state === "some"
   const times = slots
     .filter((slot) => overlaps(slot, whole))
     .map((slot) => clockOf(slot, timeZone))
   return (
     <HourCell
       cell={cell}
-      aria-label={isOdd ? `${name}, ${t.spoken.some(times)}` : name}
+      aria-label={
+        isOdd
+          ? `${name}, ${isHalf(row) ? t.spoken.some(times) : t.spoken.someHalves(times)}`
+          : name
+      }
       aria-pressed={
         isOdd ? undefined : state === "some" ? "mixed" : state === "on"
       }
@@ -210,11 +225,11 @@ function Cell({
         "text-primary-foreground",
         // Noon, a heading of one hour, shows the time itself.
         isHeading &&
-          !isOneHour(row) &&
+          !isHour(row) &&
           state === "on" &&
           (isOver ? "bg-primary/35" : "bg-primary hover:bg-primary"),
         isHeading &&
-          !isOneHour(row) &&
+          !isHour(row) &&
           state === "some" &&
           (isOver
             ? "bg-primary/10"
@@ -230,6 +245,7 @@ function Cell({
           {...block}
           isOver={isOver}
           isTall={isHeading}
+          isUpper={isHalf(row) && row.from % 1 === 0}
         />
       ))}
       {isHeading &&
@@ -266,7 +282,13 @@ function FreeBlock({
   label,
   isOver,
   isTall,
-}: Block & { isOver: boolean; isTall: boolean }) {
+  isUpper,
+}: Block & {
+  isOver: boolean
+  isTall: boolean
+  /** The upper half of an hour has no gap below it. */
+  isUpper: boolean
+}) {
   return (
     <>
       <span
@@ -281,18 +303,22 @@ function FreeBlock({
           "absolute inset-x-0 top-(--top) bottom-(--bottom) rounded-cover bg-primary forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none",
           goesUp &&
             "-top-px rounded-t-none @max-[14rem]:top-0 @max-[14rem]:rounded-t-cover",
-          goesDown &&
-            "-bottom-px rounded-b-none @max-[14rem]:bottom-0 @max-[14rem]:rounded-b-cover",
+          goesDown && [
+            "rounded-b-none @max-[14rem]:rounded-b-cover",
+            !isUpper && "-bottom-px @max-[14rem]:bottom-0",
+          ],
           isOver && "opacity-35 forced-colors:opacity-100"
         )}
       />
-      {label && label.hours >= 0.75 && (
+      {label && label.rows >= 0.75 && (
         <span
           aria-hidden="true"
-          style={{ "--from": top, "--hours": label.hours } as CSSProperties}
+          style={{ "--from": top, "--rows": label.rows } as CSSProperties}
           className={cn(
             // Over several rows.
-            "@container pointer-events-none absolute inset-x-0 top-[calc(var(--row)*var(--from)-1px)] z-1 grid h-[calc(var(--row)*var(--hours))] place-items-center overflow-hidden leading-[1.1] font-semibold @max-[14rem]:hidden forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none",
+            "@container pointer-events-none absolute inset-x-0 top-[calc(var(--row)*var(--from)-1px)] z-1 grid h-[calc(var(--row)*var(--rows))] place-items-center overflow-hidden leading-[1.1] font-semibold @max-[14rem]:hidden forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none",
+            // Two lines in one row.
+            label.rows <= 1 && "leading-none",
             isTall ? "[--row:var(--part)]" : "[--row:var(--hour)]",
             isOver && "text-foreground"
           )}

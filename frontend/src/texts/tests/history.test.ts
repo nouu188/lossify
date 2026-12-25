@@ -66,6 +66,12 @@ describe("the history in Vietnamese", () => {
     ],
     [{ kind: "pictures-added" }, "Hà Thu thêm ảnh vào Tình Ca"],
     [{ kind: "pictures-removed", actorIsYou: true }, "Bạn bỏ ảnh khỏi Tình Ca"],
+    [{ kind: "sort-started" }, "Hà Thu nhờ mọi người lọc ảnh của Tình Ca"],
+    [{ kind: "sort-removed" }, "Hà Thu bỏ kết quả lọc ảnh của Tình Ca"],
+    [
+      { kind: "members-pictures-off" },
+      "Hà Thu chỉ để người phụ trách thêm ảnh hậu trường",
+    ],
     [
       {
         kind: "show-changed",

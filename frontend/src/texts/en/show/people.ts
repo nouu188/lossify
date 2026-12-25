@@ -280,7 +280,7 @@ export const people = {
     stillIn: ({ names, show }: { names: string[]; show: string }) =>
       `${nameOrNumber(names)} ${isOrAre(names)} still in ${show}`,
     stillInWhy: (_people: number) =>
-      "They already have a part there, or have answered about a rehearsal.",
+      "They already have a part there, have answered about a rehearsal or something to bring, or have added a backstage picture.",
     undoFailed: ({ names, show }: { names: string[]; show: string }) =>
       `Couldn't undo. ${nameOrNumber(names)} ${isOrAre(names)} still in ${show}.`,
   },
@@ -429,6 +429,11 @@ export const people = {
         ? `${taken} You'll also be removed from ${booked}.`
         : taken
     },
+    /** Backstage pictures of the reader that others can see. */
+    pictures: (n: number): string =>
+      n === 1
+        ? "The backstage picture you took stays. Delete it before you go if you don't want to leave it behind."
+        : "The backstage pictures you took stay. Before you go, delete any you don't want to leave behind.",
     left: ({ show }: { show: string }) => `You left ${show}`,
     failed: "Couldn't leave the show. Try again.",
   },

@@ -31,6 +31,9 @@ const LOGGED: Partial<Record<ProblemCode, SecurityEvent>> = {
   'rate-limited': 'rate-limited',
 };
 
+/** What multer says when a phone loses its network while it sends a picture. It will try again. */
+const BROKEN_OFF = ['Request aborted', 'Request closed'];
+
 function mapException(exception: unknown): Mapped {
   if (exception instanceof AppError) {
     return {
@@ -70,6 +73,13 @@ function mapException(exception: unknown): Mapped {
         code: 'forbidden',
         because: because('forbidden'),
       };
+    // Only a picture gets here, bodyErrors() answers for everything else.
+    if (status === 413)
+      return {
+        status,
+        code: 'validation/failed',
+        because: because('backstage/not-a-picture'),
+      };
     if (status === 404)
       return { status, code: 'not-found', because: because('not-found') };
     return { status, code: 'internal', because: because('internal') };
@@ -89,6 +99,12 @@ function mapException(exception: unknown): Mapped {
       };
     }
   }
+  if (exception instanceof Error && BROKEN_OFF.includes(exception.message))
+    return {
+      status: 400,
+      code: 'validation/failed',
+      because: because('unreadable'),
+    };
   return { status: 500, code: 'internal', because: because('internal') };
 }
 

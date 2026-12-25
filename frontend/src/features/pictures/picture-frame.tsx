@@ -45,7 +45,7 @@ export function PictureFrame({
       </div>
       {children}
       {end && <div className="shrink-0 px-4 py-2">{end}</div>}
-      <div className="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-1.5 pb-[env(safe-area-inset-bottom)]">
+      <div className="grid min-h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-1.5 pb-[env(safe-area-inset-bottom)] @max-xs:grid-cols-[minmax(0,1fr)_auto]">
         {bottom}
       </div>
     </>

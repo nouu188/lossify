@@ -212,7 +212,7 @@ export const people: ShowTexts["people"] = {
     withoutSongsWhy: "Đã quá lâu, không khôi phục được bài cũ.",
     stillIn: ({ names, show }) => `${nameOrNumber(names)} vẫn ở trong ${show}`,
     stillInWhy: (people) =>
-      `${people === 1 ? "Người này" : "Họ"} đã có bài hoặc đã trả lời một buổi tập.`,
+      `${people === 1 ? "Người này" : "Họ"} đã có bài, đã trả lời về buổi tập hoặc đồ cần mang, hoặc đã thêm ảnh hậu trường.`,
     undoFailed: ({ names, show }) =>
       `Chưa hoàn tác được. ${nameOrNumber(names)} vẫn ở trong ${show}.`,
   },
@@ -310,6 +310,8 @@ export const people: ShowTexts["people"] = {
       const taken = `Bạn rời đi thì cần người nhận thay ${all(named)}.`
       return rehearsals > 0 ? `${taken} Bạn cũng rút khỏi ${booked}.` : taken
     },
+    pictures: (n) =>
+      `Ảnh hậu trường bạn đã chụp vẫn ở lại. Muốn xóa${n === 1 ? "" : " ảnh nào"} thì xóa trước khi rời.`,
     left: ({ show }) => `Bạn đã rời ${show}`,
     failed: "Chưa rời được chương trình. Thử lại.",
   },

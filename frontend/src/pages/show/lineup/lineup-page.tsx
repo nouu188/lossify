@@ -38,6 +38,7 @@ import { useMediaQuery } from "@/hooks/use-media-query"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow } from "@/hooks/use-now"
 import { useShowOver } from "@/hooks/use-show-over"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
 import { canWait } from "@/lib/needs"
 import { useDeleteSong } from "@/pages/show/ideas/use-delete-song"
@@ -62,7 +63,7 @@ import {
   type MoveTarget,
 } from "@/pages/show/lineup/use-lineup-actions"
 import { useLineupDrag } from "@/pages/show/lineup/use-lineup-drag"
-import { useTodos } from "@/pages/show/lineup/use-todos"
+import { useTodos, useTodosLoading } from "@/pages/show/lineup/use-todos"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { AddPartMenu } from "@/pages/song/edit/add-part-menu"
 import { useTexts } from "@/texts"
@@ -77,18 +78,20 @@ export default function LineupPage() {
   const { spaceId, space } = useSpaceRoute()
   const songs = useListSongsQuery(spaceId, { skip: spaceId === "" })
   const isOver = useShowOver(space)
+  // What is still to do stands above the songs, which would move down when it arrives.
+  const { waits } = useShortWait(useTodosLoading(space))
   // A show from before there was this list has nothing to switch to.
   const gear = useGetGearQuery(spaceId, { skip: spaceId === "" || !isOver })
   const views = space &&
     (!isOver || (gear.data && gear.data.things.length > 0)) && (
       <SetlistViews spaceId={spaceId} />
     )
-  if (!songs.data || !space)
+  if (!songs.data || !space || waits)
     return (
       <div className="space-y-6">
         {views}
         <QueryState
-          isLoading={songs.isLoading}
+          isLoading={songs.isLoading || waits}
           isError={songs.isError}
           hasData={false}
           what={t.lineup.what}

@@ -1,19 +1,28 @@
-import { ImageOff } from "lucide-react"
+import { Clock, ImageOff, TriangleAlert } from "lucide-react"
 import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type RefObject,
 } from "react"
+import { useLocation } from "react-router-dom"
 
 import { drivePicture } from "@/contracts/links"
-import { usePictureDock } from "@/features/pictures/dock-context"
+import { useWordsOf } from "@/features/backstage/use-backstage"
+import {
+  usePictureDock,
+  type DockSource,
+} from "@/features/pictures/dock-context"
 import { StillMark } from "@/features/pictures/still-mark"
 import { SMALL_PX, withoutEnding } from "@/features/pictures/picture-file"
+import { useViewParams } from "@/hooks/use-view-params"
+import { notify } from "@/lib/notify"
 import { cn } from "@/lib/utils"
 import type { Picture } from "@/pages/show/pictures/use-album-pictures"
 import { useNearness, type Watch } from "@/pages/show/pictures/use-nearness"
@@ -41,19 +50,58 @@ export interface Loaded {
   isClosed: boolean
 }
 
-/** The squares of an album. One stop for Tab, the arrow keys go on from there. */
+const isSame = (a: DockSource, b: DockSource) =>
+  JSON.stringify(a) === JSON.stringify(b)
+
+/** An address with a picture in it opens it at once, on the whole screen: "please remove this one". */
+function useAddressedPicture(
+  spaceId: string,
+  from: DockSource,
+  pictures: Picture[],
+  box: RefObject<HTMLElement | null>
+) {
+  const t = useTexts()
+  const { hash } = useLocation()
+  const { view, setView } = useViewParams()
+  const { open } = usePictureDock()
+  const driveId = hash.slice(1)
+  // A backstage picture has no address of its own.
+  const album =
+    "albumId" in from ? from.albumId : "sorted" in from ? "chosen" : null
+  const isMeant = driveId !== "" && view.album === album
+  const show = useEffectEvent(() => {
+    if (!box.current) return
+    if (pictures.some((one) => one.driveId === driveId))
+      return open({ spaceId, from, driveId }, box.current, { isFull: true })
+    notify.error(t.problems["picture/gone"])
+    // Without the picture: a reload would say it again.
+    setView({})
+  })
+  useEffect(() => {
+    if (isMeant) show()
+  }, [isMeant, driveId])
+}
+
+/** The squares of an album or a list. One stop for Tab, the arrow keys go on from there. */
 export function PictureGrid({
   spaceId,
-  albumId,
+  from,
   pictures,
+  before = 0,
+  all = pictures.length,
+  isWhole = all <= FEW,
   shown = pictures.length,
   round,
   onLoaded,
 }: {
   spaceId: string
-  albumId: string
-  /** All of the album, also those that are not drawn: "Picture 3 of 300". */
+  from: DockSource
+  /** All of them, also those that are not drawn: "Picture 3 of 300". */
   pictures: Picture[]
+  /** These are only a part of the album: how many come before them, and how many there are. */
+  before?: number
+  all?: number
+  isWhole?: boolean
   /** How many are drawn. */
   shown?: number
   /** Another one asks again for those that failed. */
@@ -64,11 +112,9 @@ export function PictureGrid({
   const watch = useNearness()
   const box = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState<string | null>(null)
+  useAddressedPicture(spaceId, from, pictures, box)
 
-  const isOpenHere =
-    docked?.spaceId === spaceId &&
-    "albumId" in docked.from &&
-    docked.from.albumId === albumId
+  const isOpenHere = docked?.spaceId === spaceId && isSame(docked.from, from)
   const openId = isOpenHere ? (docked.driveId ?? pictures[0].driveId) : null
   const squares = pictures.slice(0, shown)
   const stop =
@@ -94,11 +140,9 @@ export function PictureGrid({
   const press = (event: MouseEvent) => {
     const square = squareOf(event)
     if (square)
-      open(
-        { spaceId, from: { albumId }, driveId: square.dataset.docks ?? null },
-        square,
-        { backCloses: true }
-      )
+      open({ spaceId, from, driveId: square.dataset.docks ?? null }, square, {
+        backCloses: true,
+      })
   }
   const onKeyDown = (event: KeyboardEvent) => {
     const tiles = [
@@ -120,7 +164,6 @@ export function PictureGrid({
     tiles[to]?.focus()
   }
 
-  const isWhole = pictures.length <= FEW
   return (
     <div className="@container">
       <div
@@ -135,8 +178,8 @@ export function PictureGrid({
           <Tile
             key={picture.driveId}
             picture={picture}
-            at={i + 1}
-            all={pictures.length}
+            at={before + i + 1}
+            all={all}
             isWhole={isWhole}
             isOpen={isDrawn && picture.driveId === openId}
             isStop={picture.driveId === stop}
@@ -164,7 +207,7 @@ export function GreySquares({ count }: { count: number }) {
 }
 
 const Tile = memo(function Tile({
-  picture: { driveId, name, type },
+  picture: { driveId, name, type, backstage },
   at,
   all,
   isWhole,
@@ -185,6 +228,7 @@ const Tile = memo(function Tile({
   onResult: (driveId: string, result: Result | null) => void
 }) {
   const { pictures: t } = useTexts("pictures")
+  const wordsOf = useWordsOf()
   const tile = useRef<HTMLButtonElement>(null)
   const [isNear, setNear] = useState(false)
   const [is, setIs] = useState<
@@ -230,6 +274,7 @@ const Tile = memo(function Tile({
       ? t.tile.failed({ at })
       : [
           t.tile.place({ at, all }),
+          backstage && wordsOf(backstage).spoken,
           name && withoutEnding(name),
           type === "video" && t.tile.video,
           type === "pdf" && t.tile.pdf,
@@ -256,7 +301,7 @@ const Tile = memo(function Tile({
           referrerPolicy="no-referrer"
           decoding="async"
           draggable={false}
-          src={drivePicture(driveId, SMALL_PX)}
+          src={backstage ? backstage.small : drivePicture(driveId, SMALL_PX)}
           onLoad={() => {
             setIs("loaded")
             onResult(driveId, "loaded")
@@ -278,6 +323,15 @@ const Tile = memo(function Tile({
       {is === "failed" && (
         <span className="absolute inset-0 grid place-items-center text-muted-foreground">
           <ImageOff className="size-6" aria-hidden="true" />
+        </span>
+      )}
+      {backstage && backstage.is !== "here" && (
+        <span className="absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full bg-paper text-on-paper [&_svg]:size-3.5">
+          {backstage.is === "waiting" ? (
+            <Clock aria-hidden="true" />
+          ) : (
+            <TriangleAlert aria-hidden="true" />
+          )}
         </span>
       )}
       {(type === "video" || type === "pdf") && (

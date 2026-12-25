@@ -1,10 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react"
-import {
-  Outlet,
-  ScrollRestoration,
-  useMatches,
-  type UIMatch,
-} from "react-router-dom"
+import { Outlet, useMatches, type UIMatch } from "react-router-dom"
 
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useRealtime } from "@/app/realtime/use-realtime"
@@ -15,25 +10,37 @@ import {
   onlineChanged,
   workspaceSelected,
 } from "@/features/app-state/app-state-slice"
+import { useHasWaited } from "@/features/backstage/use-has-waited"
 import {
   PictureDockContext,
   useDockState,
 } from "@/features/pictures/dock-context"
 import { loadDock } from "@/features/pictures/load-dock"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import type { ViewState } from "@/hooks/use-view-params"
+import { useOnline } from "@/hooks/use-online"
 import { AppHeader } from "@/layouts/app-header"
 import { AppSidebar } from "@/layouts/app-sidebar"
 import { BottomNav } from "@/layouts/bottom-nav"
-import { PageAnnouncer } from "@/layouts/page-announcer"
 import { cn } from "@/lib/utils"
 import { FillFreeTime } from "@/pages/availability/fill-free-time"
+import { showsWaiting } from "@/pages/show/pictures/sort/sort-waiting"
 import { useTexts } from "@/texts"
 
 // Opened by few visits: its code loads on the first Ctrl K.
 const CommandPalette = lazy(async () => ({
   default: (await import("@/layouts/command-palette")).CommandPalette,
 }))
+// Nobody sees it. If its code does not come, the pages go on without it: the camera and the next visit send as well.
+const WaitingSender = lazy(() =>
+  import("@/features/backstage/waiting-sender").catch(() => ({
+    default: () => null,
+  }))
+)
+const AnswerSender = lazy(() =>
+  import("@/pages/show/pictures/sort/answer-sender").catch(() => ({
+    default: () => null,
+  }))
+)
 const PictureDock = lazy(async () => ({
   default: (await loadDock()).PictureDock,
 }))
@@ -58,6 +65,10 @@ export function AppLayout() {
   const focus = matches.some((match) => match.handle?.focus)
   const hasDock = matches.every((match) => match.handle?.dock !== false)
   const pictureDock = useDockState()
+  const hasWaited = useHasWaited()
+  /** This layout is new after each visit of the sorting page. */
+  const [hasAnswers] = useState(() => showsWaiting().length > 0)
+  const isOnline = useOnline()
   /** Then the dock is a window in the corner in which the assistant opens. */
   const isWindow = useMediaQuery("(48rem <= width < 64rem)")
   const [search, setSearch] = useState({ open: false, used: false })
@@ -141,14 +152,16 @@ export function AppLayout() {
               />
             </Suspense>
           )}
-          <PageAnnouncer />
-          {/* Every page opened from outside has the key "default": without its path it would start where the last one was left. */}
-          <ScrollRestoration
-            getKey={({ key, pathname, state }) =>
-              (state as ViewState | null)?.over?.scrollKey ??
-              (key === "default" ? pathname : key)
-            }
-          />
+          {hasWaited && (
+            <Suspense>
+              <WaitingSender />
+            </Suspense>
+          )}
+          {hasAnswers && isOnline && (
+            <Suspense>
+              <AnswerSender />
+            </Suspense>
+          )}
         </div>
       </FillFreeTime>
     </PictureDockContext>

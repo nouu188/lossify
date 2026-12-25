@@ -10,12 +10,15 @@ import type { Send } from "@/texts/values"
 /** After saving: Lossify messages nobody, so the text for the group chat is the next thing to do. */
 export function SavedPanel({
   heading,
+  text,
   send,
   warnings,
   backTo,
   onAnother,
 }: {
   heading: string
+  /** What to do with the message. */
+  text?: string
   /** The message and the button that takes it along. null: the rehearsal is over, so nobody has to be told. */
   send: { message: string; what: Send } | null
   warnings: string[]
@@ -43,7 +46,7 @@ export function SavedPanel({
         </h1>
         {send && (
           <p className="mt-1 text-pretty text-muted-foreground">
-            {planner.saved.text}
+            {text ?? planner.saved.text}
           </p>
         )}
       </div>

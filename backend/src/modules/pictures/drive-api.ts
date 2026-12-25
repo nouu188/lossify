@@ -32,8 +32,8 @@ export function troubleOf({ status }: OutboundError): Trouble {
 }
 
 /**
- * The two questions this server asks Google Drive, always about a folder that a show admin added. Only when Google was in
- * trouble is remembered, nothing of what it says.
+ * The two questions this server asks Google Drive, always about a folder that a show admin added, or for sorting one that
+ * Google named inside it. Only when Google was in trouble is remembered, nothing of what it says.
  */
 @Injectable()
 export class DriveApi {

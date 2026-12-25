@@ -49,13 +49,17 @@ export async function whatIsLost(
     gear: await tx.gearBringer.findMany({
       where: { memberId, item: { spaceId } },
     }),
+    pollAnswers: await tx.pollAnswer.findMany({
+      where: { memberId, time: { poll: { spaceId } } },
+      include: { time: { select: { poll: { select: { state: true } } } } },
+    }),
   };
 }
 
 /**
- * Role, parts, takes, answers and things to bring as they were. Somebody who is in the show again already only gets back
- * their places on parts that are still empty: they may have emptied their own words since, and an admin may have added them
- * on purpose without the role. What they were to bring is asked anew.
+ * Role, parts, takes, answers, times that suit them and things to bring as they were. Somebody who is in the show again
+ * already only gets back their places on parts that are still empty: they may have emptied their own words since, and an admin
+ * may have added them on purpose without the role. What they were to bring is asked anew.
  */
 export async function bringBack(
   tx: Tx,
@@ -79,6 +83,7 @@ export async function bringBack(
   await bringBackRole(tx, place, lost, actor);
   const songs = await bringBackPlaces(tx, place, lost);
   const hasTakes = await bringBackTakes(tx, place, lost);
+  await bringBackPollAnswers(tx, place, lost);
   return {
     isAdminAgain: lost.role === 'admin',
     songsChanged: songs.changed || hasTakes,
@@ -177,6 +182,30 @@ async function bringBackReplies(
     await putReplyBack(tx, reply);
   }
   return skipped;
+}
+
+/**
+ * Only for times that are still there. One that got longer is another time, with another id. An answer to a question that is
+ * over by now would say that they had suggested that time.
+ */
+async function bringBackPollAnswers(
+  tx: Tx,
+  { spaceId, memberId }: Place,
+  lost: RemovedPerson,
+): Promise<void> {
+  const times = await tx.pollTime.findMany({
+    where: { poll: { spaceId }, answers: { none: { memberId } } },
+    include: { poll: { select: { state: true } } },
+  });
+  const timeById = new Map(times.map((time) => [time.id, time]));
+  const answers = lost.pollAnswers.flatMap(({ time: then, ...answer }) => {
+    const time = timeById.get(answer.timeId);
+    const isOver = then.poll.state === 'open' && time?.poll.state !== 'open';
+    return time && !isOver ? answer : [];
+  });
+  await tx.pollAnswer.createMany({
+    data: await whoCanComeBack(tx, spaceId, answers),
+  });
 }
 
 /**

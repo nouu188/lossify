@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import { loadEnv } from '../src/config/env';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { picturesOf } from '../src/modules/backstage/pictures-folder';
 
 // Complete copy of the SQLite database, safe while the API runs. Copying the .db file by hand is not: the newest
 // changes are still in the -wal file next to it.
@@ -25,6 +26,9 @@ async function main(): Promise<void> {
     await prisma.$disconnect();
   }
   console.log(`Backup written: ${target}`);
+  console.log(
+    `Backstage pictures are not in it. To move the server, copy ${picturesOf(env.DATABASE_URL)} as well.`,
+  );
 }
 
 main().catch((error: unknown) => {

@@ -12,8 +12,12 @@ const VALID_MS = 10_000
 export function takeEarlyResponse(
   input: RequestInfo | URL
 ): Promise<Response> | undefined {
-  if (!window.__early || !(input instanceof Request) || input.method !== "GET")
+  if (!window.__early || !(input instanceof Request)) return undefined
+  if (input.method !== "GET") {
+    // What was asked for before a change may not know of it.
+    dropEarlyResponses()
     return undefined
+  }
   const { pathname, search } = new URL(input.url)
   const response = window.__early[pathname + search]
   delete window.__early[pathname + search]

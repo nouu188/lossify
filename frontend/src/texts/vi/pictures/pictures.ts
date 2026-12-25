@@ -27,7 +27,7 @@ export const pictures: PicturesTexts["pictures"] = {
   emptyWhy:
     "Poster, ảnh trang phục và ảnh buổi diễn sẽ nằm ở đây khi người phụ trách thêm vào.",
   hint: (who) =>
-    `Muốn thêm hoặc bỏ ảnh, hoặc không xem được ảnh, thì hỏi ${whom(who)}.`,
+    `Muốn thêm hoặc bỏ album ảnh, hoặc không xem được ảnh, thì hỏi ${whom(who)}.`,
 
   album: {
     count: ({ pictures, videos, pdfs }) =>
@@ -47,6 +47,8 @@ export const pictures: PicturesTexts["pictures"] = {
     all: "Tất cả album ảnh",
     addedOn: ({ day, nth }) =>
       `Ảnh thêm ngày ${date(day)}${nth > 1 ? ` (${nth})` : ""}`,
+    folderAddedOn: ({ day, nth }) =>
+      `Thư mục thêm ngày ${date(day)}${nth > 1 ? ` (${nth})` : ""}`,
     loading: "Đang tải ảnh…",
 
     fromDrive: "Thêm hoặc bỏ ảnh trong thư mục trên Drive.",
@@ -146,6 +148,7 @@ export const pictures: PicturesTexts["pictures"] = {
     people:
       "Ai có link Drive cũng xem được ảnh. Chỉ thêm ảnh mà người trong ảnh đồng ý cho câu lạc bộ chia sẻ.",
     failed: "Chưa thêm được ảnh. Link bạn dán vẫn còn.",
+    phone: "Ảnh chụp bằng điện thoại thì thêm vào Hậu trường.",
   },
 
   added: {

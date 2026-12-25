@@ -106,6 +106,9 @@ export const planner = {
       rehearsals === 0
         ? "Not in a rehearsal yet"
         : `In ${count(rehearsals, "rehearsal")}`,
+    /** Beside it: of one or more of them the time is still being chosen. `isOnly`: it is in no other. */
+    choosing: ({ isOnly }: { isOnly: boolean }): string =>
+      isOnly ? "Time being chosen" : "one more time being chosen",
     /** The same, without the one that is being changed. */
     bookedInOther: (rehearsals: number) =>
       rehearsals === 0
@@ -212,10 +215,10 @@ export const planner = {
     chosenWeek: "has the chosen time",
     best: "Most people free",
     none: "Nobody is free long enough. Try a shorter rehearsal, or choose a time yourself.",
-    how: "The number is how many people are free for that whole hour.",
+    how: "The number is how many people are free for all of that time. Choose an hour on the left to see its half hours.",
     /** Only spoken. */
     howByKeyboard:
-      "Use the arrow keys to move, Page Up and Page Down for the next part of the day, and space to choose where the rehearsal starts.",
+      "Use the arrow keys to move, Page Up and Page Down for the next part of the day, and space to choose where the rehearsal starts. Home leads to the hour at the start of the row, and space opens its half hours.",
     planned: "Rehearsal already planned",
     /** Only spoken, for one hour. `from`: "17:30" when it has begun. */
     cell: ({

@@ -14,8 +14,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
 import { Toaster } from "@/components/ui/toast"
-import type { MembershipDto, SpaceDto, UpdateSpaceInput } from "@/contracts/api"
+import type {
+  BackstagePictureDto,
+  MembershipDto,
+  SpaceDto,
+  UpdateSpaceInput,
+} from "@/contracts/api"
 import { writeDraft } from "@/hooks/use-draft"
+import { aPicture } from "@/pages/show/pictures/backstage.fixture"
 import ShowFormDialog from "@/pages/show/show-form-dialog"
 import { json, stubApi } from "@/test/api"
 import { enterDate } from "@/test/fields"
@@ -163,7 +169,8 @@ function Page({ space }: { space: SpaceDto }) {
 const openAs = (
   space: SpaceDto,
   answer: () => Response,
-  me: Partial<MembershipDto> = {}
+  me: Partial<MembershipDto> = {},
+  pictures: BackstagePictureDto[] = []
 ) => {
   store.dispatch(api.util.resetApiState())
   const requests = stubApi((request) =>
@@ -174,7 +181,7 @@ const openAs = (
             user: { id: "u" },
             memberships: [{ workspaceId: "w", memberId: "me", ...me }],
           })
-        : json([])
+        : json(request.url.endsWith("/backstage") ? { pictures } : [])
   )
   render(
     <Provider store={store}>
@@ -284,6 +291,28 @@ it.each([
     ).toBeVisible()
   }
 )
+
+it("says that a date more than a month ago takes the backstage pictures away", async () => {
+  const ahead = { ...opened, eventAt: "2099-01-13T12:30:00.000Z" }
+  const plain = aPicture("plain", 1)
+  const kept = aPicture("kept", 1, { isKept: true })
+  // Nothing would go.
+  openAs(ahead, () => json({}), { role: "admin" }, [kept])
+  await chooseDate("10/1/2026")
+  await act(() => new Promise((later) => setTimeout(later, 50)))
+  expect(await screen.findByText("This date is in the past.")).toBeVisible()
+  cleanup()
+
+  openAs(ahead, () => json({}), { role: "admin" }, [plain, kept])
+  await chooseDate("10/1/2026")
+  expect(
+    await screen.findByText(
+      /^This date is in the past\. Its backstage pictures will be gone too/
+    )
+  ).toBeVisible()
+  inVietnamese()
+  expect(screen.getByText(/Ảnh hậu trường cũng sẽ mất/)).toBeVisible()
+})
 
 it("lets club admins give a show that is over a new date", async () => {
   const sent = openAs(over, () => json(over), { role: "admin" })

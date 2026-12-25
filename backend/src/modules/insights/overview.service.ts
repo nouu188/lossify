@@ -11,8 +11,18 @@ import type {
   OverviewShowDto,
   PersonRefDto,
 } from '../../contracts/api';
-import { DAY, byName, calledMemberIds, showNeeds } from '../../contracts/logic';
+import {
+  DAY,
+  MINUTE,
+  byName,
+  calledMemberIds,
+  showNeeds,
+} from '../../contracts/logic';
 import { PrismaService } from '../../database/prisma.service';
+import { loadPolls } from '../scheduling/poll-loader';
+import type { PollRow } from '../scheduling/poll-loader';
+import { pollNow, toOverviewPoll } from '../scheduling/poll-mapper';
+import type { PollNow } from '../scheduling/poll-mapper';
 import { findClashes } from './clashes';
 import type { CalledRehearsal } from './clashes';
 import { visibleTo } from './insight-scope';
@@ -28,7 +38,14 @@ const REPORTED_DAYS = 30;
 
 interface PlannedRehearsal extends CalledRehearsal {
   location: string;
+  fullCast: boolean;
   songIds: string[];
+}
+/** A rehearsal whose time is being chosen. null: it has no time yet. */
+interface Choosing {
+  poll: PollRow;
+  rehearsal: PlannedRehearsal | null;
+  current: PollNow;
 }
 interface Reply {
   memberId: string;
@@ -59,6 +76,10 @@ export class OverviewService {
     const nextOf = (show: UpcomingShow) =>
       plannedFor(show).slice(0, NEXT_REHEARSALS);
     const replies = await this.repliesTo(shows.flatMap(nextOf));
+    const polls = await loadPolls(this.prisma, {
+      spaceId: { in: shows.map((show) => show.space.id) },
+      state: { in: ['open', 'asked'] },
+    });
     const gear = await loadGear(
       this.prisma,
       shows.map((show) => show.space.id),
@@ -92,11 +113,12 @@ export class OverviewService {
       noSong: joinedWho((p) => !onSongs.has(p.memberId)),
       noParts: joinedWho((p) => p.capabilities.length === 0),
       shows: shows.map((show) => {
+        const choosing = choosingIn(show, polls, plannedFor(show), now);
         const needs = showNeeds({
           lineup: show.lineup,
           songs: show.songs,
           members: refs(show.members.map((m) => m.memberId)),
-          rehearsals: plannedFor(show),
+          rehearsals: [...plannedFor(show), ...choosing.map(asPlanned)],
           withFreeTime,
           now,
         });
@@ -117,6 +139,9 @@ export class OverviewService {
               replies.get(rehearsal.id) ?? [],
               refs,
             ),
+          ),
+          polls: choosing.map(({ poll, rehearsal, current }) =>
+            toOverviewPoll(poll, rehearsal, current, refs),
           ),
           gear: toOverviewGear(
             listOf({
@@ -223,6 +248,42 @@ export class OverviewService {
     return new Set(rows.map((r) => r.memberId));
   }
 }
+
+/** Of this show, with a time ahead, the soonest first. */
+function choosingIn(
+  show: UpcomingShow,
+  polls: PollRow[],
+  planned: PlannedRehearsal[],
+  now: number,
+): Choosing[] {
+  const cast = {
+    partsBySongId: Object.fromEntries(show.songs.map((s) => [s.id, s.parts])),
+    titleOf: new Map(show.songs.map((s) => [s.id, s.title])),
+    memberIds: show.members.map((m) => m.memberId),
+  };
+  return polls
+    .filter((poll) => poll.spaceId === show.space.id)
+    .flatMap((poll): Choosing[] => {
+      const rehearsal = planned.find((r) => r.id === poll.rehearsalId) ?? null;
+      // Its rehearsal is over.
+      if (poll.rehearsalId && !rehearsal) return [];
+      const current = pollNow(poll, rehearsal, cast, now);
+      if (!current || current.times.length === 0) return [];
+      return [{ poll, rehearsal, current }];
+    })
+    .sort((a, b) => firstStart(a) - firstStart(b));
+}
+
+const firstStart = ({ current }: Choosing) =>
+  current.times[0].startsAt.getTime();
+
+/** For showNeeds: it ends at the end of its last time. */
+const asPlanned = ({ current: { times, minutes, songIds } }: Choosing) => ({
+  endsAt: new Date(
+    times[times.length - 1].startsAt.getTime() + minutes * MINUTE,
+  ),
+  songIds,
+});
 
 function toOverviewRehearsal(
   rehearsal: PlannedRehearsal,

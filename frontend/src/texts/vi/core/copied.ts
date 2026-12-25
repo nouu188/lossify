@@ -1,6 +1,8 @@
+import { SORT } from "@/contracts/constants"
 import type { CoreTexts } from "@/texts/en/core"
 import type { Day } from "@/texts/day"
 import type {
+  Closing,
   CopiedGearTime,
   CopiedPlace,
   CopiedRehearsal,
@@ -13,6 +15,7 @@ import {
   day,
   dayInside,
   either,
+  minutes,
   span,
   when,
   whenInside,
@@ -32,16 +35,28 @@ const ofWeek = (week?: { first: Day; last: Day }) =>
 const gearBy = (venue: string, by: CopiedGearTime) =>
   `${venue ? `${venue} ` : ""}trước ${by.time}${by.day ? `, ${dayInside(by.day)}` : ""}`
 
+type Named = { show: string; name: string | null }
+const inside = ({ show, name }: Named) =>
+  `buổi tập ${show}${name ? `, ${name}` : ""}`
+/** The name stands between two commas here. */
+const rehearsalOf = (m: Named) => `${atStart(inside(m))}${m.name ? "," : ""}`
+const closing = ({ waiting, link }: Closing, question: string) =>
+  waiting === "nobody" || waiting === undefined
+    ? `${question} ở đây nhé: ${link}`
+    : waiting && `Còn ${all(waiting)} chưa trả lời. Báo ở đây nhé: ${link}`
+
 /** What to play and who comes. */
-const program = ({ called, note }: CopiedRehearsal) =>
+const program = ({ called, note }: Pick<CopiedRehearsal, "called" | "note">) =>
   lines(
     note,
-    called && `Thứ tự bài: ${called.songs.join(", ")}`,
+    called &&
+      `${called.songs.length === 1 ? "Bài" : "Thứ tự bài"}: ${called.songs.join(", ")}`,
     called
       ? called.names.length > 0 && `Người tập: ${called.names.join(", ")}`
       : "Tập cả chương trình"
   )
-const youAll = ({ called }: CopiedRehearsal) => called?.given ?? "mọi người"
+const youAll = ({ called }: Pick<CopiedRehearsal, "called">) =>
+  called?.given ?? "mọi người"
 
 /** Written as one member writes to the others: the matter first, no "bạn", one "nhé" with the request. */
 export const copied: CoreTexts["copied"] = {
@@ -61,7 +76,7 @@ export const copied: CoreTexts["copied"] = {
             ? `Lịch cũ: ${whenInside(r.before.when)}, ${r.before.place}`
             : `Lịch cũ: ${whenInside(r.before.when)}`,
           program(r),
-          `Với lịch mới, ${youAll(r)} đến được không? Trả lời lại ở đây nhé: ${r.link}`
+          closing(r, `Với lịch mới, ${youAll(r)} đến được không? Trả lời lại`)
         )
       : lines(
           `Đổi địa điểm buổi tập: ${r.show}`,
@@ -80,6 +95,54 @@ export const copied: CoreTexts["copied"] = {
         `Người tập: ${r.called.names.join(", ")}`,
       `Buổi này ${youAll(r)} nghỉ nhé.`
     ),
+
+  poll: {
+    chooseTime: (p) =>
+      lines(
+        `Chọn giờ tập: ${p.show}`,
+        ...p.times.map(when),
+        p.place && `Địa điểm: ${p.place}`,
+        program(p),
+        p.answerBy && `Hạn trả lời: ${dayInside(p.answerBy)}`,
+        p.longer
+          ? `Buổi tập dài thành ${minutes(p.longer)}. ${atStart(youAll(p))} trả lời lại ở đây nhé: ${p.link}`
+          : `${atStart(youAll(p))} đến được giờ nào? Trả lời ở đây nhé: ${p.link}`
+      ),
+    chooseAgain: (p) =>
+      lines(
+        `Chọn lại giờ tập: ${p.show}`,
+        `Giờ đang có: ${whenInside(p.now)}`,
+        "Giờ khác:",
+        ...p.times.map(when),
+        p.answerBy && `Hạn trả lời: ${dayInside(p.answerBy)}`,
+        "Chưa chốt giờ mới thì vẫn tập giờ cũ.",
+        `${atStart(youAll(p))} đến được giờ nào? Trả lời ở đây nhé: ${p.link}`
+      ),
+    remindOne: (m) =>
+      `${rehearsalOf(m)} đang chọn giờ. ${m.given} đến được giờ nào? Trả lời ở đây nhé: ${m.link}`,
+    remindSeveral: (m) =>
+      `${rehearsalOf(m)} đang chọn giờ. Còn ${all(m.names)} chưa trả lời. Đến được giờ nào thì báo ở đây nhé: ${m.link}`,
+    timeAdded: (m) =>
+      `Thêm khung giờ cho ${inside(m)}: ${whenInside(m.when)}. Mọi người đến được không? Trả lời ở đây nhé: ${m.link}`,
+    timeSet: (r) =>
+      lines(
+        `Đã chốt giờ tập: ${r.show}`,
+        `${when(r.when)}, ${r.place}`,
+        program(r),
+        closing(r, `${atStart(youAll(r))} đến được không? Trả lời`)
+      ),
+    timeKept: (r) =>
+      lines(`Giữ nguyên giờ tập: ${r.show}`, `${when(r.when)}, ${r.place}`),
+    cancelled: (p) =>
+      lines(
+        `Hủy buổi tập: ${p.show}`,
+        p.name,
+        p.called &&
+          p.called.names.length > 1 &&
+          `Người tập: ${p.called.names.join(", ")}`,
+        `Buổi này ${youAll(p)} nghỉ nhé.`
+      ),
+  },
 
   answer: {
     one: (m) =>
@@ -210,6 +273,38 @@ export const copied: CoreTexts["copied"] = {
     several: (m) =>
       `${day(m.day)} diễn ${m.show}. Còn ${all(m.names)} chưa trả lời về đồ cần mang. Mang được hay không thì báo ở đây nhé: ${m.link}`,
   },
+  sortHelp: (m) =>
+    lines(
+      `Cùng lọc ảnh: ${m.show}`,
+      m.left !== null
+        ? `Còn ${count(m.left, "ảnh")} chưa ai xem`
+        : m.pictures !== null &&
+            `${count(m.pictures, "ảnh")}, mỗi người xem khoảng ${count(SORT.perPerson, "ảnh")}, ${count(2, "phút")}`,
+      `${m.forClub ? "Mọi người" : "Người trong chương trình"} lọc giúp nhé: ${m.link}`
+    ),
+  sortDone: (m) =>
+    lines(
+      `Đã lọc xong ảnh: ${m.show}`,
+      `${count(m.chosen, "ảnh")} được chọn. Cảm ơn mọi người.`,
+      `Xem ở đây nhé: ${m.link}`
+    ),
+  sortEditor: (m) =>
+    lines(
+      `Ảnh để chỉnh: ${m.show}`,
+      m.best > 0
+        ? `${count(m.best, "ảnh")} đẹp nhất trong ${count(m.chosen, "ảnh")} đã chọn`
+        : `${count(m.chosen, "ảnh")} đã chọn`,
+      `Mở trên máy tính để lấy ảnh gốc nhé: ${m.link}`
+    ),
+  sortRemoval: (m) =>
+    lines(`Nhờ bỏ một ảnh: ${m.show}`, `Mở ảnh ở đây nhé: ${m.link}`),
+
+  backstage: (m) =>
+    lines(
+      `Hậu trường: ${m.show}`,
+      count(m.pictures, "ảnh"),
+      `Xem ở đây nhé: ${m.link}`
+    ),
 
   setlist: {
     heading: (s) =>

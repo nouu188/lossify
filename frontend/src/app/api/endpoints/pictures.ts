@@ -18,7 +18,11 @@ const picturesOf = (
   _result: unknown,
   _error: unknown,
   { sid }: { sid: string }
-) => [{ type: "Pictures" as const, id: sid }]
+) => [
+  { type: "Pictures" as const, id: sid },
+  // Its albums can be the ones that are being sorted.
+  { type: "PictureSort" as const, id: sid },
+]
 
 export const picturesApi = api.injectEndpoints({
   endpoints: (build) => ({

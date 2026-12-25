@@ -1,4 +1,4 @@
-/** A place in an HourGrid. Row 0 holds the days, row 1 is `rows[0]`. */
+/** A place in an HourGrid. Row 0 holds the days, row 1 is `rows[0]`. Column -1 holds the hours, column 0 is Monday. */
 export interface Spot {
   row: number
   col: number
@@ -10,7 +10,7 @@ export function spotOf(target: EventTarget | null): Spot | null {
     target instanceof Element
       ? target.closest<HTMLElement>("[data-spot]")?.dataset.spot
       : undefined
-  if (!spot) return null
-  const [row, col] = spot.split("-").map(Number)
-  return { row, col }
+  // "3-0", "3--1"
+  const [, row, col] = /^(\d+)-(-?\d+)$/.exec(spot ?? "") ?? []
+  return row ? { row: Number(row), col: Number(col) } : null
 }

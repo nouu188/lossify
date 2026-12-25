@@ -399,11 +399,6 @@
   resolved "https://registry.yarnpkg.com/@fontsource-variable/mona-sans/-/mona-sans-5.3.1.tgz#cf89f5b4e3a72d464a7d655af8d8ddc56416e7c4"
   integrity sha512-pPgji4uOmY32JI9zfn8C0mo/l6M0BohPoUkBzE7ZjrkEogAOYzNEBTCBNOnz7Jk2I+qtypDtuYIID+AQ34H87Q==
 
-"@fontsource-variable/phudu@^5.3.1":
-  version "5.3.1"
-  resolved "https://registry.yarnpkg.com/@fontsource-variable/phudu/-/phudu-5.3.1.tgz#fa46a74340fe918fd60a710fe76da54e1b63244b"
-  integrity sha512-XML39sgWGzfooXr0GVMX0kA04SYvDNpSHVAwZPPwERnB50bmxi6fQ0SYZpNL1XgUAsttDr4pJDxqWVlz6UAK2g==
-
 "@hookform/resolvers@^5.7.1":
   version "5.9.2"
   resolved "https://registry.yarnpkg.com/@hookform/resolvers/-/resolvers-5.9.2.tgz#e28d076f3b690d3d90d8f522aed21aa7aefd7238"

@@ -41,6 +41,7 @@ import type {
   UpdateSpaceMemberInput,
 } from '../../contracts/api';
 import { because, why } from '../../contracts/problems';
+import { isThere } from '../backstage/backstage-rules';
 import { RealtimeHub } from '../realtime/realtime.hub';
 import type { PublishInput } from '../realtime/realtime.hub';
 import { chosenParts } from '../workspaces/members.service';
@@ -154,7 +155,10 @@ export class SpaceMembersService {
     return { added: added.map((row) => toSpaceMemberDto(row, access)) };
   }
 
-  /** Undoes `add`, for everybody at once. Whoever has a part, a word, a thing to bring or a role in the show by now stays. */
+  /**
+   * Undoes `add`, for everybody at once. Whoever has a part, a word, a thing to bring, a picture or a role in the show by
+   * now stays. The page says these reasons (`stillInWhy`).
+   */
   async takeBack(
     ctx: RequestContext,
     spaceId: string,
@@ -179,6 +183,9 @@ export class SpaceMembersService {
             songTakes: { none: { song: { spaceId } } },
             replies: { none: { rehearsal: { spaceId } } },
             gear: { none: { item: { spaceId } } },
+            backstage: { none: { spaceId, removedAt: null } },
+            timesSuggested: { none: { poll: { spaceId } } },
+            pollAnswers: { none: { time: { poll: { spaceId } } } },
           },
         },
         select: { memberId: true, member: { select: { userId: true } } },
@@ -279,7 +286,10 @@ export class SpaceMembersService {
     return toSpaceMemberDto(row, access);
   }
 
-  /** What removing this person would touch: their parts, the upcoming rehearsals they are called to, and what only they bring. */
+  /**
+   * What removing this person would touch: their parts, the upcoming rehearsals they are called to, what only they bring,
+   * and how many pictures of theirs stay behind.
+   */
   async impact(
     userId: string,
     spaceId: string,
@@ -339,7 +349,15 @@ export class SpaceMembersService {
         location: r.location,
       }));
     const { list } = await loadList(this.prisma, spaceId);
-    return { parts, upcomingRehearsals, gear: onlyFrom(list, memberId) };
+    const pictures = await this.prisma.backstagePicture.count({
+      where: { ...isThere(Date.now()), spaceId, memberId },
+    });
+    return {
+      parts,
+      upcomingRehearsals,
+      gear: onlyFrom(list, memberId),
+      pictures,
+    };
   }
 
   /**
@@ -392,7 +410,7 @@ export class SpaceMembersService {
     for (const id of outcome.lowered)
       this.log('show-role-changed', ctx, access, id);
     // An earlier removal cannot be undone any more: they have left by themselves, or this one knows what they said since.
-    this.undo.forget({ spaceId, memberId });
+    this.undo.forget({ spaceId, memberId }, isSelf ? undefined : 'set-time');
     if (!outcome.lost) return { undoId: null };
     return this.undo.keep(
       'removed-person',

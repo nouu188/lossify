@@ -99,14 +99,18 @@ export function TabbedPage({
 
   // With large text the strip scrolls sideways: keep the open tab in view. scrollIntoView would move the page too.
   useLayoutEffect(() => {
-    const active = strip.current?.querySelector<HTMLElement>(
-      '[aria-current="page"]'
-    )
-    if (strip.current && active)
-      strip.current.scrollLeft =
-        active.offsetLeft +
-        active.offsetWidth / 2 -
-        strip.current.clientWidth / 2
+    // Right before the page is drawn. Asked for here, the browser would work out the whole page once more.
+    const frame = requestAnimationFrame(() => {
+      const active = strip.current?.querySelector<HTMLElement>(
+        '[aria-current="page"]'
+      )
+      if (strip.current && active)
+        strip.current.scrollLeft =
+          active.offsetLeft +
+          active.offsetWidth / 2 -
+          strip.current.clientWidth / 2
+    })
+    return () => cancelAnimationFrame(frame)
   }, [pathname, tabs.length])
 
   return (

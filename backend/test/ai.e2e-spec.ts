@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { AccessService } from '../src/common/access.service';
 import { endAiChats } from '../src/common/ai-chats';
+import { NOTHING_LEFT_OUT } from '../src/common/json-columns';
 import { ENV } from '../src/config/env';
 import type { Env } from '../src/config/env';
 import { AI_CONSENT_VERSION, AI_LIMITS } from '../src/contracts/ai';
@@ -1349,6 +1350,76 @@ describe('Lossify AI (e2e)', () => {
       expect(own).not.toHaveProperty('answers');
     });
 
+    it('knows which times there are to choose from, and of the answers only whether the person asking has given theirs', async () => {
+      const inDays = (days: number) => new Date(Date.now() + days * DAY);
+      const { lead, linh, viet } = members;
+      await prisma.rehearsalPoll.create({
+        data: {
+          ...{ spaceId: show.id, state: 'open', minutes: 90 },
+          ...{ songIds: [songs.demo], location: 'P.101', note: NOTE },
+          answerBy: '2027-01-02',
+          times: {
+            create: [
+              {
+                startsAt: inDays(2),
+                answers: {
+                  create: [
+                    { memberId: linh.id, reply: 'no' },
+                    { memberId: viet.id, reply: 'late', setById: lead.id },
+                  ],
+                },
+              },
+              { startsAt: inDays(3), suggestedById: linh.id },
+            ],
+          },
+        },
+      });
+      const seenBy = async (who: Who, tool: AiToolName) => {
+        script = [call(tool)];
+        await ask(who, 'What is planned?');
+        const { result } = lastResult();
+        const from = result as { shows?: object[] };
+        const [polls] = [from.shows?.[0] ?? result].map(
+          (at) => (at as { choosingTime: object[] }).choosingTime,
+        );
+        expect(polls).toHaveLength(1);
+        expect(JSON.stringify(polls)).not.toMatch(/P\d|late|"no"|yes|count/);
+        return polls[0];
+      };
+      const facts = {
+        ...{ wholeCast: false, place: 'P.101', answerBy: '2027-01-02' },
+        times: Array(2).fill(expect.stringMatching(/^\w{3} [\d-]+ [\d:-]+$/)),
+      };
+      const all = await seenBy('lead', 'list_rehearsals');
+      expect(all).toMatchObject({ ...facts, songs: [{ title: 'Lần Cuối' }] });
+      // Nobody needs the lead there.
+      expect(all).not.toHaveProperty('iAnswered');
+      for (const tool of ['list_rehearsals', 'get_my_schedule'] as const)
+        expect(await seenBy('linh', tool)).toMatchObject({
+          ...facts,
+          iAnswered: 'some times',
+        });
+      // Viet is left out of everything the assistant reads.
+      expect(await seenBy('viet', 'list_rehearsals')).not.toHaveProperty(
+        'iAnswered',
+      );
+
+      const open = async () => {
+        script = [call('check_show')];
+        await ask('lead', 'What is missing?');
+        return lastResult().result.songsNotInAnUpcomingRehearsal;
+      };
+      expect(await open()).toMatchObject([{ title: 'Em Dạo Này' }]);
+      const [first, second] = await prisma.pollTime.findMany();
+      await prisma.pollTime.delete({ where: { id: first.id } });
+      await prisma.pollTime.update({
+        where: { id: second.id },
+        data: { startsAt: inDays(-1) },
+      });
+      expect(await open()).toHaveLength(2);
+      await prisma.rehearsalPoll.deleteMany();
+    });
+
     it('finds times for show admins only, as counts and codes', async () => {
       const day = addDaysYmd(todayYmd(TZ), 2);
       const at = (hm: string) => zonedToInstant(day, hm, TZ);
@@ -1446,6 +1517,42 @@ describe('Lossify AI (e2e)', () => {
           { spaceId: show.id, folderId: 'made-up-folder-of-it', files: [] },
         ],
       });
+      // People sort them, the person who asks too.
+      await prisma.pictureSort.create({
+        data: {
+          spaceId: show.id,
+          albumIds: [],
+          readIds: [],
+          hint: 'Đủ cả ban nhạc',
+          leftOut: { ...NOTHING_LEFT_OUT },
+          portions: {
+            create: {
+              albumId: 'made-up-album',
+              position: 0,
+              pictures: files,
+              letters: '2',
+              takenById: members.lead.id,
+            },
+          },
+        },
+      });
+      await prisma.hiddenPicture.create({
+        data: { spaceId: show.id, driveId },
+      });
+      await prisma.backstagePicture.create({
+        data: {
+          id: randomUUID(),
+          fileId: 'made-up-file',
+          spaceId: show.id,
+          memberId: members.linh.id,
+          note: 'made-up-note',
+          width: 36,
+          height: 64,
+          bytes: 1,
+          takenAt: new Date(),
+          isKept: true,
+        },
+      });
       const lookups = [
         call('get_show'),
         call('check_show'),
@@ -1461,7 +1568,9 @@ describe('Lossify AI (e2e)', () => {
       expect(fake.requests).toHaveLength(12);
       const sent = fake.requests.map((r) => r.raw).join();
       expect(sent).toContain('Acoustic Night');
-      expect(sent).not.toMatch(/made-up|Tên của|album|drive|picture/i);
+      expect(sent).not.toMatch(
+        /made-up|Tên của|Đủ cả|album|drive|picture|sorting|backstage/i,
+      );
     });
 
     it('never gets what somebody brings to a show', async () => {

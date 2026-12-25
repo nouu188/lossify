@@ -36,11 +36,13 @@ export interface Situation {
   showStart: number
   now: number
   timeZone: string
+  /** The best time of a week is on this club day at the earliest. Left out: today. */
+  offeredFrom?: string
 }
 
-/** An hour in which a rehearsal can begin. */
+/** An hour, or half of one, in which a rehearsal can begin. */
 export interface HourCount {
-  /** The whole hour. */
+  /** All of it. */
   hour: Interval
   /** When it would begin: with the hour, or with the next half hour if that one has begun. */
   start: number
@@ -62,12 +64,13 @@ function nextHalfHour({ now, timeZone }: Situation): number {
 
 /**
  * One week in numbers: a row for each of `hours`, and for each other hour in which somebody who is needed is free or this
- * show rehearses. `cells[row][day]`
+ * show rehearses. The hours that are `open` have two, one for each half. `cells[row][day]`
  */
 export function countHours(
   situation: Situation,
   days: string[],
-  hours: Hours
+  hours: Hours,
+  open: number[] = []
 ): { rows: HourRow[]; cells: (HourCount | "over" | "after-show")[][] } {
   const { ids, slotsByMember, others, spaceId, now, timeZone } = situation
   const until = planUntil(situation)
@@ -82,14 +85,17 @@ export function countHours(
     [...people.flatMap(({ free }) => free), ...planned],
     days,
     hours,
-    timeZone
+    timeZone,
+    open
   )
   return {
     rows,
     cells: rows.map((row) =>
       days.map((ymd) => {
-        if (!openRange(ymd, row, timeZone, now)) return "over"
         const hour = rangeOf(ymd, row, timeZone)
+        // Half an hour that has begun ends when a rehearsal could begin.
+        if (!openRange(ymd, row, timeZone, now) || soon >= hour.end)
+          return "over"
         if (hour.end > until) return "after-show"
         const range = { start: Math.max(hour.start, soon), end: hour.end }
         return {
@@ -136,10 +142,10 @@ export function bestInWeek(
   usualStart: string
 ): { start: number; free: number } | "nobody" | null {
   const { ids, slotsByMember, others, now, timeZone } = situation
-  const today = todayYmd(timeZone, now)
+  const first = situation.offeredFrom ?? todayYmd(timeZone, now)
   const until = planUntil(situation)
   const ahead = days.filter(
-    (ymd) => ymd >= today && clockAt(addDaysYmd(ymd, 1), 0, timeZone) <= until
+    (ymd) => ymd >= first && clockAt(addDaysYmd(ymd, 1), 0, timeZone) <= until
   )
   if (ahead.length === 0) return null
   const range = {

@@ -61,9 +61,9 @@ const onDays = ({ weeks, days }: HelpedDays) =>
 export const freeTime: CoreTexts["freeTime"] = {
   what: "giờ rảnh",
   how: ({ isTouch }) =>
-    `Chọn ô giờ rảnh, hoặc kéo ${isTouch ? "ngang để chọn nhiều ngày" : "để chọn nhiều ô"}. Bấm vào ngày để điền giờ lẻ như 17:30.`,
+    `Chọn ô giờ rảnh, hoặc kéo ${isTouch ? "ngang để chọn nhiều ngày" : "để chọn nhiều ô"}. Bấm vào giờ bên trái để chọn nửa tiếng.`,
   howByKeyboard:
-    "Phím mũi tên để di chuyển, Page Up và Page Down để sang buổi khác, phím cách để chọn, giữ Shift cùng phím mũi tên để chọn nhiều ô.",
+    "Phím mũi tên để di chuyển, Page Up và Page Down để sang buổi khác, phím cách để chọn, giữ Shift cùng phím mũi tên để chọn nhiều ô. Phím Home để tới giờ ở đầu hàng, rồi phím cách để mở từng nửa tiếng.",
   zone: ({ zone, offset }) =>
     zone
       ? `Giờ ở đây tính theo múi giờ ${zone} (${offset}).`
@@ -119,7 +119,10 @@ export const freeTime: CoreTexts["freeTime"] = {
       const name = part ? `buổi ${inside(part)}, ` : ""
       return `${day(d)}, ${name}${spokenTime({ from, to })}`
     },
+    halves: (hour) => `${hour}, từng nửa tiếng`,
     some: (times) => `rảnh ${all(times.map(spokenTime))}, sửa giờ`,
+    someHalves: (times) =>
+      `rảnh ${all(times.map(spokenTime))}, mở từng nửa tiếng`,
     now: ({ day: d, times }) =>
       times.length > 0
         ? `${day(d)}: rảnh ${all(times.map(spokenTime))}.`

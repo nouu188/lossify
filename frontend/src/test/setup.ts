@@ -1,5 +1,7 @@
 import "@testing-library/jest-dom/vitest"
 
+import { sheetCode } from "@/components/shared/sheet-code"
+
 // jsdom draws nothing: no media query matches, and scrolling is only something a test can listen for.
 window.matchMedia ??= (media) =>
   ({
@@ -14,3 +16,6 @@ window.IntersectionObserver ??= class {
   disconnect() {}
 } as unknown as typeof IntersectionObserver
 Element.prototype.scrollIntoView ??= () => {}
+
+// Pages load it once they stand. By then nobody has pressed anything.
+await sheetCode.get()

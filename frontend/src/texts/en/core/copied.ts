@@ -1,5 +1,15 @@
+import { SORT } from "@/contracts/constants"
 import type { Day, When } from "@/texts/day"
-import { all, count, day, either, span, when } from "@/texts/en/words"
+import {
+  all,
+  count,
+  day,
+  either,
+  minutes,
+  number,
+  span,
+  when,
+} from "@/texts/en/words"
 import { lines } from "@/texts/say"
 
 export interface CopiedRehearsal {
@@ -10,6 +20,25 @@ export interface CopiedRehearsal {
   note: string
   /** null: everyone in the show is needed. `given`: when it is one person only, the name to speak to them. */
   called: { songs: string[]; names: string[]; given: string | null } | null
+  link: string
+}
+
+/** A rehearsal without a time. `name`: from `shared.poll.name`. */
+export interface CopiedPoll extends Omit<CopiedRehearsal, "when"> {
+  name: string
+  times: When[]
+  /** null: no day was named. */
+  answerBy: Day | null
+  /** How many minutes it takes now, when it has got longer and people have to answer again. */
+  longer?: number
+}
+
+/**
+ * How a message about a set time ends. Somebody may have said long ago that they can come: `waiting` are the names of
+ * those who have not, "nobody" when not one has answered, null when all have.
+ */
+export interface Closing {
+  waiting?: string[] | "nobody" | null
   link: string
 }
 
@@ -43,11 +72,18 @@ const gearBy = (venue: string, by: CopiedGearTime) =>
 type Week = { first: Day; last: Day }
 const onWeek = (week?: Week) =>
   week ? ` on ${span(week.first, week.last)}` : ""
+const rehearsalOf = ({ show, name }: { show: string; name: string | null }) =>
+  `${show} rehearsal${name ? `, ${name}` : ""}`
+const closing = ({ waiting, link }: Closing, question: string) =>
+  waiting === "nobody" || waiting === undefined
+    ? `${question} Answer here: ${link}`
+    : waiting && `Still waiting for ${all(waiting)}. Answer here: ${link}`
 /** What stands under the time and the place of a rehearsal. */
-const program = ({ called, note }: CopiedRehearsal) =>
+const program = ({ called, note }: Pick<CopiedRehearsal, "called" | "note">) =>
   lines(
     note,
-    called && `Songs in order: ${called.songs.join(", ")}`,
+    called &&
+      `${called.songs.length === 1 ? "Song" : "Songs in order"}: ${called.songs.join(", ")}`,
     called
       ? called.names.length > 0 && `Who's needed: ${called.names.join(", ")}`
       : "Who's needed: everyone in the show"
@@ -71,6 +107,8 @@ export const copied = {
       before: { when: When; place: string }
       newTime: boolean
       newPlace: boolean
+      /** Those who have not answered, when others have already: the new time was chosen together. */
+      waiting?: Closing["waiting"]
     }
   ) =>
     r.newTime
@@ -81,7 +119,7 @@ export const copied = {
             ? `Old: ${when(r.before.when)}, ${r.before.place}`
             : `Old: ${when(r.before.when)}`,
           program(r),
-          `Can you still come? Answer here: ${r.link}`
+          closing(r, "Can you still come?")
         )
       : lines(
           `New place for the rehearsal: ${r.show}`,
@@ -97,6 +135,71 @@ export const copied = {
       `${when(r.when)}, ${r.place}`,
       `No need to come: ${(r.called && r.called.names.join(", ")) || "everyone"}`
     ),
+
+  /** Choosing the time of a rehearsal together. */
+  poll: {
+    chooseTime: (p: CopiedPoll) =>
+      lines(
+        `Choose a rehearsal time: ${p.show}`,
+        ...p.times.map(when),
+        p.place && `Place: ${p.place}`,
+        program(p),
+        p.answerBy && `Answer by ${day(p.answerBy)}`,
+        p.longer
+          ? `The rehearsal is ${minutes(p.longer)} now. When can you come? Answer again here: ${p.link}`
+          : `When can you come? Answer here: ${p.link}`
+      ),
+    /** For one that is set. `now`: when it is. */
+    chooseAgain: (p: CopiedPoll & { now: When }) =>
+      lines(
+        `Choose a new rehearsal time: ${p.show}`,
+        `Now: ${when(p.now)}`,
+        "Other times:",
+        ...p.times.map(when),
+        p.answerBy && `Answer by ${day(p.answerBy)}`,
+        "The old time stands until a new one is set.",
+        `When can you come? Answer here: ${p.link}`
+      ),
+    /** `name`: null when it is for everyone in the show. */
+    remindOne: (m: {
+      given: string
+      show: string
+      name: string | null
+      link: string
+    }) =>
+      `Hi ${m.given}. We're choosing a time for the ${rehearsalOf(m)}. When can you come? Answer here: ${m.link}`,
+    remindSeveral: (m: {
+      names: string[]
+      show: string
+      name: string | null
+      link: string
+    }) =>
+      `Hi everyone. We're choosing a time for the ${rehearsalOf(m)}. Still waiting for ${all(m.names)}. Answer here: ${m.link}`,
+    /** From whoever has just suggested one. */
+    timeAdded: (m: {
+      show: string
+      name: string | null
+      when: When
+      link: string
+    }) =>
+      `One more time for the ${rehearsalOf(m)}: ${when(m.when)}. Can you come? Answer here: ${m.link}`,
+    timeSet: (r: CopiedRehearsal & Pick<Closing, "waiting">) =>
+      lines(
+        `Rehearsal time set: ${r.show}`,
+        `${when(r.when)}, ${r.place}`,
+        program(r),
+        closing(r, "Can you come?")
+      ),
+    /** After it was chosen again. */
+    timeKept: (r: Pick<CopiedRehearsal, "show" | "when" | "place">) =>
+      lines(`Rehearsal time stays: ${r.show}`, `${when(r.when)}, ${r.place}`),
+    cancelled: (p: Pick<CopiedPoll, "show" | "name" | "called">) =>
+      lines(
+        `Rehearsal cancelled: ${p.show}`,
+        p.name,
+        `No need to come: ${(p.called && p.called.names.join(", ")) || "everyone"}`
+      ),
+  },
 
   answer: {
     one: (m: { given: string; show: string; when: When; link: string }) =>
@@ -285,6 +388,56 @@ export const copied = {
     several: (m: { names: string[]; show: string; day: Day; link: string }) =>
       `${m.show} is on ${day(m.day)}. ${all(m.names)} ${m.names.length === 1 ? "hasn't" : "haven't"} said yet if they can bring their gear. Please answer here: ${m.link}`,
   },
+  /**
+   * Asks people to sort the pictures of a show. `pictures`: null while nobody knows how many there are. `left`: how many
+   * nobody has seen, null at the start. `forClub`: everybody in the club may help, not only the people of the show.
+   */
+  sortHelp: (m: {
+    show: string
+    pictures: number | null
+    left: number | null
+    forClub: boolean
+    link: string
+  }) =>
+    lines(
+      `Sort the pictures together: ${m.show}`,
+      m.left !== null
+        ? `${count(m.left, "picture")} still to see`
+        : m.pictures !== null &&
+            `${count(m.pictures, "picture")}, about ${SORT.perPerson} each, 2 minutes`,
+      `${m.forClub ? "Please" : "If you're in the show, please"} help here: ${m.link}`
+    ),
+  sortDone: (m: { show: string; chosen: number; link: string }) =>
+    lines(
+      `Pictures sorted: ${m.show}`,
+      `${number(m.chosen)} chosen. Thank you, everyone.`,
+      `See them here: ${m.link}`
+    ),
+  /** `best`: 0 when nobody has marked any. */
+  sortEditor: (m: {
+    show: string
+    chosen: number
+    best: number
+    link: string
+  }) =>
+    lines(
+      `Pictures to edit: ${m.show}`,
+      m.best > 0
+        ? `The best ${number(m.best)} of ${number(m.chosen)} chosen`
+        : `${number(m.chosen)} chosen`,
+      `Open this on a computer to get the originals: ${m.link}`
+    ),
+  /** Somebody asks the show admins to take one picture out of the show. */
+  sortRemoval: (m: { show: string; link: string }) =>
+    lines(`Please remove one picture: ${m.show}`, `Open it here: ${m.link}`),
+
+  /** The pictures that the people of the show took themselves. */
+  backstage: (m: { show: string; pictures: number; link: string }) =>
+    lines(
+      `Backstage: ${m.show}`,
+      count(m.pictures, "picture"),
+      `See them here: ${m.link}`
+    ),
 
   /** The running order as text. Its lines are put together in lib/chat-messages.ts. */
   setlist: {

@@ -1,3 +1,5 @@
+import type { SortList } from "@/contracts/constants"
+
 const at = (path: string) => window.location.origin + path
 
 /** Where the messages for the chat lead. */
@@ -11,6 +13,9 @@ export const chatLinks = {
   freeTime: (monday?: string) =>
     at(`/app/me${monday ? `?week=${monday}` : ""}#free-time`),
   rehearsals: (showId: string) => at(`/app/shows/${showId}/rehearsals`),
+  /** One rehearsal, also while its time is being chosen: both have the same id. */
+  rehearsal: (showId: string, id: string) =>
+    at(`/app/shows/${showId}/rehearsals?answers=${id}`),
   /** The lineup with only the reader's own songs. */
   mySongs: (showId: string) => at(`/app/shows/${showId}/lineup?only=mine`),
   /** Who brings what: the second view of the setlist. */
@@ -18,6 +23,19 @@ export const chatLinks = {
   /** Without an album: all of them. */
   pictures: (showId: string, albumId?: string) =>
     at(`/app/shows/${showId}/pictures${albumId ? `?album=${albumId}` : ""}`),
+  /** One picture after the other, to choose or to skip. */
+  sorting: (showId: string) => at(`/app/shows/${showId}/pictures/sort`),
+  /** What came out of it. */
+  chosen: (showId: string, only?: SortList) =>
+    at(
+      `/app/shows/${showId}/pictures?album=chosen${only ? `&only=${only}` : ""}`
+    ),
+  /** One picture on the full screen. `album`: the id of an album, or "chosen". */
+  picture: (showId: string, album: string, driveId: string) =>
+    at(`/app/shows/${showId}/pictures?album=${album}#${driveId}`),
+  /** The pictures that the people of a show took themselves. */
+  backstage: (showId: string) =>
+    at(`/app/shows/${showId}/pictures?album=backstage`),
   /** The page of either link of a club. With the code of an invite whoever has it can join, with the other one ask. */
   join: (code: string) => at(`/join/${encodeURIComponent(code)}`),
   /** To sign in with another browser. `returnTo`: checked by `safeReturnTo`. */

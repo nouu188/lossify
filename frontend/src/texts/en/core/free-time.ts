@@ -76,10 +76,10 @@ export const freeTime = {
   /** Stands in `shared.state.notLoaded`. */
   what: "free time",
   how: ({ isTouch }: { isTouch: boolean }) =>
-    `Choose the free hours, or drag ${isTouch ? "sideways across several days" : "across several"}. Choose a date to set times such as 17:30.`,
+    `Choose the free hours, or drag ${isTouch ? "sideways across several days" : "across several"}. Choose an hour on the left for half hours.`,
   /** Only spoken. */
   howByKeyboard:
-    "Use the arrow keys to move, Page Up and Page Down for the next part of the day, space to mark, and Shift with an arrow key to mark several.",
+    "Use the arrow keys to move, Page Up and Page Down for the next part of the day, space to mark, and Shift with an arrow key to mark several. Home leads to the hour at the start of the row, and space opens its half hours.",
   /** For a device in another time zone. `zone`: "Europe/Berlin", null for Vietnam. `offset`: "GMT+1" */
   zone: ({ zone, offset }: { zone: string | null; offset: string }) =>
     `Times are in ${zone ?? "Vietnam time"} (${offset}).`,
@@ -153,9 +153,14 @@ export const freeTime = {
       to: string
     }) =>
       `${day(d)}${spokenPart(part)}${part === "all" ? "" : `, ${from}–${to}`}`,
-    /** Behind the name of an hour that is only free in parts. */
+    /** A button at the left of a row, "17–18" or "Noon 12–13". It opens the two halves of that hour and closes them. */
+    halves: (hour: string) => `${hour}, half hours`,
+    /** Behind the name of half an hour that is only free in parts. */
     some: (times: { from: string; to: string }[]) =>
       `free ${all(times.map(({ from, to }) => `${from}–${to}`))}, change times`,
+    /** The same behind the name of a whole hour. */
+    someHalves: (times: { from: string; to: string }[]) =>
+      `free ${all(times.map(({ from, to }) => `${from}–${to}`))}, open half hours`,
     /** What a day is like after a change. */
     now: ({
       day: d,

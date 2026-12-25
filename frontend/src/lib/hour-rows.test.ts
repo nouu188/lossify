@@ -5,6 +5,7 @@ import { HOUR, type Interval, MINUTE, zonedParts } from "@/contracts/logic"
 import {
   beginsPart,
   clockAt,
+  hourName,
   type HourRow,
   hoursOf,
   insetsIn,
@@ -38,9 +39,10 @@ const time = (ymd: string, from: number, to: number): Interval => ({
 })
 const at = (ymd: string, hour: number) => time(ymd, hour, hour).start
 const said = (rows: HourRow[]) =>
-  rows.map(({ kind, part, from, to }) =>
-    kind === "hour" ? `${from}–${to}` : `${part} ${from}–${to}`
-  )
+  rows.map(({ kind, part, from, to }) => {
+    const hours = `${hourName(from)}–${hourName(to)}`
+    return kind === "hour" ? hours : `${part} ${hours}`
+  })
 
 it("asks for the hours of the contracts", () => {
   expect(FREE_HOURS).toEqual(HOURS)
@@ -77,6 +79,35 @@ describe("rows", () => {
     expect(hours).toHaveLength(17)
     expect(said(hours.filter((_, i) => beginsPart(hours, i)))).toEqual([
       ...["6–7", "7–8", "12–13", "13–14", "18–19", "23–24"],
+    ])
+  })
+
+  it("has two halves for an hour that is open, noon too", () => {
+    const rows = rowsOf([], WEEK, HOURS, TZ, [12, 17, 23])
+    expect(said(rows)).toEqual([
+      "all 7–22",
+      "morning 7–12",
+      ...["7–8", "8–9", "9–10", "10–11", "11–12"],
+      ...["12–12:30", "12:30–13"],
+      "afternoon 13–18",
+      ...["13–14", "14–15", "15–16", "16–17", "17–17:30", "17:30–18"],
+      "evening 18–22",
+      ...["18–19", "19–20", "20–21", "21–22"],
+    ])
+    expect(said(rows.filter((_, i) => beginsPart(rows, i)))).toEqual([
+      "all 7–22",
+      "morning 7–12",
+      "12–12:30",
+      "afternoon 13–18",
+      "evening 18–22",
+    ])
+    // They are marked like hours.
+    const half = rows[said(rows).indexOf("17:30–18")]
+    expect(rows.filter((row) => isMarkedWith(half, row))).toHaveLength(17)
+    // Another hour has its halves as soon as it has a row.
+    const late = [time(WEEK[6], 23, 23.5)]
+    expect(said(hoursOf(late, WEEK, HOURS, TZ, [23])).slice(-3)).toEqual([
+      ...["21–22", "23–23:30", "23:30–24"],
     ])
   })
 
@@ -126,8 +157,8 @@ describe("rows", () => {
   })
 
   it("keeps a stroke with what it began on", () => {
-    const rows = rowsOf([], WEEK, HOURS, TZ)
-    const along = (name: string) => {
+    const along = (name: string, open: number[] = []) => {
+      const rows = rowsOf([], WEEK, HOURS, TZ, open)
       const first = rows[said(rows).indexOf(name)]
       return said(rows.filter((row) => isMarkedWith(first, row)))
     }
@@ -141,6 +172,16 @@ describe("rows", () => {
     // Noon is an hour of its own.
     expect(along("11–12")).toEqual(along("noon 12–13"))
     expect(along("11–12")).toHaveLength(15)
+    // The parts of the day leave no gap when noon is open.
+    expect(along("morning 7–12", [12])).toEqual([
+      "morning 7–12",
+      "12–12:30",
+      "12:30–13",
+      "afternoon 13–18",
+      "evening 18–22",
+    ])
+    expect(along("all 7–22", [12])).toEqual(["all 7–22"])
+    expect(along("12:30–13", [12])).toHaveLength(16)
   })
 })
 
@@ -151,6 +192,18 @@ describe("cells", () => {
     const seven = { from: 19, to: 20 }
     expect(openRange(DAY, seven, TZ, at(DAY, 19.5))).toEqual(time(DAY, 19, 20))
     expect(openRange(DAY, seven, TZ, at(DAY, 19.5) + MINUTE)).toBeNull()
+  })
+
+  it("can be marked while half of the half hour is ahead", () => {
+    const [first, second] = [
+      { from: 14, to: 14.5 },
+      { from: 14.5, to: 15 },
+    ]
+    const now = at(DAY, 14) + 40 * MINUTE
+    expect(openRange(DAY, { from: 14, to: 15 }, TZ, now)).toBeNull()
+    expect(openRange(DAY, first, TZ, now)).toBeNull()
+    expect(openRange(DAY, second, TZ, now)).toEqual(time(DAY, 14.5, 15))
+    expect(openRange(DAY, second, TZ, now + 6 * MINUTE)).toBeNull()
   })
 
   it("leaves out the hours of a heading that are over", () => {
@@ -206,6 +259,20 @@ describe("days on which the clock changes", () => {
           ymd,
           minutes: hour * 60,
         })
+  })
+
+  it.each([
+    [WEEK[0], TZ],
+    ["2027-03-28", "Europe/Berlin"],
+    ["2026-10-25", "Europe/Berlin"],
+  ])("has halves on %s in %s without a gap", (ymd, zone) => {
+    for (let hour = 0; hour < 24; hour++) {
+      const half = clockAt(ymd, hour + 0.5, zone)
+      const [start, end] = [hour, hour + 1].map((h) => clockAt(ymd, h, zone))
+      expect(half - start).toBe(end - half)
+      if (end - start === HOUR)
+        expect(zonedParts(half, zone).minutes).toBe(hour * 60 + 30)
+    }
   })
 
   it("does not offer an hour that there is not", () => {

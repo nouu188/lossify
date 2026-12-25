@@ -15,7 +15,7 @@ import {
 import { connect } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import request from 'supertest';
 import { createTestApp } from './helpers/test-app';
 import { resetDb } from './helpers/db';
@@ -30,6 +30,7 @@ import {
   sessionCookieName,
   SessionsService,
 } from '../src/modules/identity/sessions.service';
+import { SortCleanupService } from '../src/modules/pictures/sort-cleanup.service';
 
 /** What stands between the outside and the routes: headers, limits, the page, the database file. */
 describe('edge (e2e)', () => {
@@ -41,6 +42,8 @@ describe('edge (e2e)', () => {
   // The clean-up at every start would compete for the file with the second connection further down.
   jest.spyOn(AccountCleanupService.prototype, 'purge').mockResolvedValue();
   jest.spyOn(AiChatsService.prototype, 'purge').mockResolvedValue();
+  jest.spyOn(SortCleanupService.prototype, 'forgetAlbums').mockResolvedValue();
+  jest.spyOn(SortCleanupService.prototype, 'forgetPeople').mockResolvedValue();
 
   const start = async (settings: Partial<Env> = {}) => {
     ({ app, prisma } = await createTestApp((builder) =>
@@ -395,12 +398,15 @@ describe('edge (e2e)', () => {
       expect((await google('good:newest@x.dev')).status).toBe(200);
       const root = resolve(__dirname, '..');
       const cwd = mkdtempSync(join(__dirname, 'backup-'));
+      // It has to work from any folder, and tsx reads the settings of the one it is started in.
+      writeFileSync(join(cwd, 'tsconfig.json'), '{}');
       try {
-        execFileSync(
+        const said = execFileSync(
           join(root, 'node_modules/.bin/tsx'),
           [join(root, 'scripts/backup-db.ts')],
           { cwd, env: { ...process.env, DATABASE_URL: `file:${file}` } },
-        );
+        ).toString();
+        expect(said).toContain(`copy ${file}.pictures as well`);
         const [name] = readdirSync(join(cwd, 'backups'));
         const path = join(cwd, 'backups', name);
         expect(statSync(path).mode & 0o777).toBe(0o600);
@@ -485,7 +491,7 @@ describe('edge (e2e)', () => {
           'cross-origin-opener-policy': 'same-origin-allow-popups',
         });
         expect(res.headers['permissions-policy']).toMatch(
-          /^camera=\(\), .*, autoplay=\(self "https:\/\/www\.youtube\.com" .*, screen-wake-lock=\(self\)$/,
+          /^microphone=\(\), .*, autoplay=\(self "https:\/\/www\.youtube\.com" .*, screen-wake-lock=\(self\), camera=\(self\)$/,
         );
         const policy = policyOf(res.headers['content-security-policy']);
         expect(policy.get('default-src')).toEqual(["'none'"]);
@@ -498,7 +504,8 @@ describe('edge (e2e)', () => {
           ),
         ]);
         expect(policy.get('script-src')?.join()).not.toMatch(/unsafe/);
-        // What the browser loads from Google: sign-in, one page and the pictures of Drive. SECURITY.md names it.
+        // What the browser loads from Google: sign-in, one page, the pictures and the originals of Drive. SECURITY.md
+        // names it.
         const google = 'https://accounts.google.com/gsi/';
         expect(policy.get('frame-src')).toEqual([
           'https://www.youtube.com',
@@ -506,6 +513,8 @@ describe('edge (e2e)', () => {
           'https://w.soundcloud.com',
           google,
           'https://drive.google.com/embeddedfolderview',
+          'https://drive.google.com/uc',
+          'https://drive.usercontent.google.com/download',
         ]);
         expect(policy.get('connect-src')).toEqual([
           "'self'",
@@ -636,6 +645,37 @@ describe('edge (e2e)', () => {
       const worker = await http(app).get('/sw.js');
       expect(worker.status).toBe(200);
       expect(worker.headers['cache-control']).toBe('no-cache');
+    });
+
+    it('has its files packed by the build, for browsers that can read that', async () => {
+      const code = 'export const title = "Ảnh"';
+      writeFileSync(join(WEB_DIR, 'assets/app-2.js'), code);
+      writeFileSync(
+        join(WEB_DIR, 'assets/app-2.js.br'),
+        brotliCompressSync(code),
+      );
+      await start({ WEB_DIR });
+      const load = (path: string, encodings: string) =>
+        http(app).get(path).set('Accept-Encoding', encodings);
+
+      const small = await load('/assets/app-2.js', 'gzip, deflate, br, zstd');
+      expect(small.status).toBe(200);
+      expect(small.text).toBe(code);
+      expect(small.headers).toMatchObject({
+        'content-encoding': 'br',
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'public, max-age=31536000, immutable',
+        vary: 'Accept-Encoding',
+      });
+      // The proxy packs it, and has to know that the answer depends on the browser.
+      const plain = await load('/assets/app-2.js', 'gzip');
+      expect(plain.text).toBe(code);
+      expect(plain.headers).toMatchObject({ vary: 'Accept-Encoding' });
+      expect(plain.headers).not.toHaveProperty('content-encoding');
+
+      const unpacked = await load('/assets/app-1.js', 'br');
+      expect(unpacked.text).toBe('export {}');
+      expect(unpacked.headers).not.toHaveProperty('content-encoding');
     });
 
     it('is never given for a file that is missing or hidden, or for the API', async () => {

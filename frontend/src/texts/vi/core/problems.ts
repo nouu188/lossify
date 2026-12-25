@@ -19,6 +19,7 @@ const FIELDS: Record<FieldName, string> = {
   key: "tông",
   "key-change": "tông sau khi chuyển",
   "album-name": "tên album ảnh",
+  "sort-hint": "cách chọn ảnh",
 }
 const atStart = (field: FieldName) =>
   FIELDS[field].charAt(0).toUpperCase() + FIELDS[field].slice(1)
@@ -131,6 +132,23 @@ export const problems: ProblemWords = {
   "link/site-silent":
     "Chưa đọc được link này vì trang bên đó không trả lời. Thử lại, hoặc tự nhập tên bài.",
 
+  "backstage/not-a-picture": "Lossify không dùng được ảnh này. Thử ảnh khác.",
+  "backstage/only-admins":
+    "Ở câu lạc bộ này, chỉ người phụ trách chương trình thêm được ảnh hậu trường.",
+  "backstage/over": "Chỉ thêm được ảnh đến hai tuần sau buổi diễn.",
+  "backstage/max-day": ({ max }) =>
+    `Mỗi ngày bạn thêm được tối đa ${number(max)} ảnh. Ngày mai bạn thêm tiếp được.`,
+  "backstage/max": ({ max }) =>
+    `Mỗi chương trình có tối đa ${number(max)} ảnh hậu trường. Xóa bớt ảnh rồi thử lại.`,
+  "backstage/max-kept": ({ max }) =>
+    `Mỗi chương trình giữ lại được tối đa ${number(max)} ảnh. Bỏ “Đã giữ lại” ở một ảnh khác trước.`,
+  "backstage/max-deleted": ({ max }) =>
+    `Mỗi ngày bạn xóa được tối đa ${number(max)} ảnh của người khác. Cần xóa thêm thì nhờ người phụ trách chương trình.`,
+  "backstage/ended":
+    "Các ảnh khác đã tự xóa rồi. Không cần ảnh này nữa thì bạn xóa ảnh.",
+  "backstage/no-room":
+    "Hiện không còn chỗ cho ảnh mới. Báo cho người quản lý máy chủ Lossify.",
+
   "picture/known": "Ảnh này đã có ở đây rồi.",
   "picture/gone": "Ảnh này không còn ở đây nữa.",
   "picture/max": ({ max }) =>
@@ -138,6 +156,14 @@ export const problems: ProblemWords = {
   "album/max": ({ max }) =>
     `Một chương trình có tối đa ${number(max)} album ảnh. Bỏ bớt album cũ trước.`,
   "album/gone": "Album ảnh này không còn nữa.",
+  "album/sorted":
+    "Đã có người lọc ảnh trong album ảnh này. Muốn bỏ thì chọn “Bỏ album ảnh này”.",
+  "picture/many-hidden": ({ max }) =>
+    `Một chương trình chỉ bỏ được tối đa ${number(max)} ảnh lẻ. Nhiều hơn thì bỏ ảnh trong thư mục trên Drive.`,
+  "sort/exists": "Chương trình này đang lọc ảnh rồi.",
+  "sort/gone": "Ở đây không còn lọc ảnh nữa.",
+  "sort/needs-key":
+    "Lossify chưa đọc được thư mục trên Google Drive. Hỏi người quản lý máy chủ.",
 
   "rehearsal/exists": "Buổi tập này đã có rồi.",
   "rehearsal/over": "Buổi tập này đã qua, không trả lời được nữa.",
@@ -148,6 +174,28 @@ export const problems: ProblemWords = {
   "rehearsal/not-called": "Người này không có bài trong buổi tập này.",
   "rehearsal/max": ({ max }) =>
     `Một chương trình có tối đa ${number(max)} buổi tập. Xóa bớt vài buổi đã qua trước.`,
+  "poll/set-already": "Giờ tập vừa được chốt. Bạn trả lời ở buổi tập.",
+  "poll/over": "Buổi tập này không chọn giờ nữa.",
+  "poll/time-gone": "Giờ này vừa thay đổi hoặc bị bỏ. Bạn xem lại danh sách.",
+  "poll/last-time": "Đây là khung giờ duy nhất. Thêm khung giờ khác trước.",
+  "poll/max-times": ({ max }) => `Mỗi buổi có tối đa ${max} khung giờ để chọn.`,
+  "poll/full": "Buổi này đã có đủ khung giờ được đề xuất.",
+  "poll/not-your-time": "Chỉ người phụ trách và người đề xuất bỏ được giờ này.",
+  "poll/others-answered":
+    "Đã có người trả lời giờ này. Nếu không đến được, bạn đổi câu trả lời.",
+  "poll/someone-missing":
+    "Bạn chốt được giờ này khi mọi người đã trả lời và không ai vắng.",
+  "poll/ask-admin": "Chỉ người phụ trách chốt được giờ này.",
+  "poll/own-word": ({ name }) => `${name} đã tự trả lời giờ này.`,
+  "poll/answer-first": "Trả lời đến muộn hoặc không đến được trước.",
+  "poll/decided":
+    "Giờ tập đã được quyết định. Nếu không hợp, bạn nhắn người phụ trách.",
+  "poll/present-time": "Buổi tập đang ở đúng giờ này.",
+  "poll/after-show": "Giờ này sau buổi diễn.",
+  "poll/past-midnight":
+    "Buổi tập phải kết thúc trong ngày, muộn nhất lúc 24:00.",
+  "poll/max": ({ max }) =>
+    `Mỗi chương trình có tối đa ${max} buổi đang chọn giờ. Chốt hoặc hủy bớt một buổi trước.`,
   "free-time/max": ({ max }) =>
     `Mỗi người có tối đa ${number(max)} khoảng giờ rảnh. Xóa bớt, hoặc gộp thành những khoảng dài hơn.`,
   "free-time/only-admins":
@@ -244,6 +292,8 @@ export const problems: ProblemWords = {
   "rehearsal/no-day": "Chọn ngày",
   "rehearsal/no-start": "Chọn giờ bắt đầu",
   "rehearsal/no-end": "Chọn giờ kết thúc",
+  "poll/none": "Chọn ít nhất 1 khung giờ",
+  "poll/twice": "Có khung giờ được chọn 2 lần",
   "rehearsal/too-long": ({ max }) =>
     `Một buổi tập dài tối đa ${number(max)} tiếng`,
   "free-time/too-long": ({ max }) =>

@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, type ReactNode } from "react"
 import { matchPath, Navigate, Outlet, useLocation } from "react-router-dom"
 
 import { api } from "@/app/api/base-api"
@@ -37,8 +37,10 @@ export function SessionEnded() {
  */
 export function RequireAuth({
   allowNoClub = false,
+  children = <Outlet />,
 }: {
   allowNoClub?: boolean
+  children?: ReactNode
 }) {
   const t = useTexts()
   const location = useLocation()
@@ -59,7 +61,7 @@ export function RequireAuth({
     stage?.params.spaceId &&
     savedLineup(stage.params.spaceId)
   )
-    return <Outlet />
+    return children
 
   if (isLoading) {
     return showSkeleton ? (
@@ -96,5 +98,5 @@ export function RequireAuth({
   const hasClub = me.memberships.length > 0
   if (!allowNoClub && !hasClub) return <Navigate to="/no-club" replace />
   if (allowNoClub && hasClub) return <Navigate to="/app" replace />
-  return <Outlet />
+  return children
 }

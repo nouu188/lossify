@@ -144,8 +144,11 @@ describe("the people of a show, in Vietnamese", () => {
     expect(add.returns({ songs: 0, takenOver: false })).toBe(
       "Trở lại như trước"
     )
-    expect(add.stillInWhy(1)).toMatch(/^Người này đã có bài/)
-    expect(add.stillInWhy(2)).toMatch(/^Họ đã có bài/)
+    // Every reason for which the server keeps somebody.
+    const why =
+      "đã có bài, đã trả lời về buổi tập hoặc đồ cần mang, hoặc đã thêm ảnh hậu trường."
+    expect(add.stillInWhy(1)).toBe(`Người này ${why}`)
+    expect(add.stillInWhy(2)).toBe(`Họ ${why}`)
     expect(read(add.withoutSongs(["An", "Bình", "Chi", "Duy"]))).toBe(
       "Đã thêm lại An, Bình và 2 người khác, nhưng chưa có bài"
     )

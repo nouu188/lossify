@@ -3,20 +3,30 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { AI_CONSENT_VERSION } from '../src/contracts/ai';
 import { nothingAbout } from '../src/common/gear-store';
+import { NOTHING_LEFT_OUT } from '../src/common/json-columns';
 import { UndoMemory } from '../src/common/undo-memory';
 import type { TimeAndPlace } from '../src/common/undo-memory';
 import { DEFAULT_TIMEZONE } from '../src/contracts/constants';
-import { zonedParts } from '../src/contracts/logic';
+import {
+  addDaysYmd,
+  todayYmd,
+  zonedParts,
+  zonedToInstant,
+} from '../src/contracts/logic';
 import type { PrismaService } from '../src/database/prisma.service';
+import { SortLooks } from '../src/modules/pictures/sort-looks';
 import type {
   PictureAlbum,
+  Rehearsal,
   RehearsalReply,
   SpaceSong,
 } from '../src/generated/prisma/client';
+import { PictureFiles } from '../src/modules/backstage/picture-files';
 import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
 import { startFakeAnthropic } from './helpers/fake-anthropic';
 import { TEST_ORIGIN, loginAs } from './helpers/http';
+import { A_PICTURE, aBackstagePicture } from './helpers/pictures';
 import { createTestApp } from './helpers/test-app';
 
 /*
@@ -28,8 +38,15 @@ import { createTestApp } from './helpers/test-app';
 const HOUR = 3_600_000;
 const inHours = (hours: number) =>
   new Date(Date.now() + hours * HOUR).toISOString();
+/** A time at which two hours end on the same day, whatever the time is now. */
+const evening = (days: number) => {
+  const day = addDaysYmd(todayYmd(DEFAULT_TIMEZONE), days);
+  return zonedToInstant(day, '18:00', DEFAULT_TIMEZONE).toISOString();
+};
 /** When the target has time. */
 const FREE_AT = inHours(24);
+/** The end of the id of the pictures that the target looks through. */
+const THEIR_PORTION = 'feedfacefeed';
 
 const WHO = [
   'nobody', // not signed in
@@ -61,6 +78,8 @@ const show = (ok: number): Statuses => [401, 404, 404, ok, ok, ok, ok];
 const showAdmin = (ok: number): Statuses => [401, 404, 404, 403, ok, ok, ok];
 /** Only until the show is over; club admins always. */
 const planner = (ok: number): Statuses => [401, 404, 404, 403, ok, ok, 403];
+/** A show in which the whole club sorts pictures: whoever only helps there gets nothing else of it. */
+const helper = (ok: number): Statuses => [401, 404, 404, 404, 404, ok, 404];
 /** The free time of the target: club admins, and admins of a show they are in until it is over. */
 const freeTimeOf = (ok: number): Statuses => [401, 404, 403, 403, ok, ok, 403];
 
@@ -72,6 +91,9 @@ interface Ids {
   songId: string;
   sectionId: string;
   rehearsalId: string;
+  /** A rehearsal without a time yet, and the first time that is possible. */
+  pollId: string;
+  timeId: string;
   proposalId: string;
   code: string;
   token: string;
@@ -79,6 +101,11 @@ interface Ids {
   requestId: string;
   /** Pictures one by one. */
   albumId: string;
+  /** Pictures that the target looks through at the moment, while people sort them. */
+  portionId: string;
+  /** A backstage picture. */
+  pictureId: string;
+  size: string;
 }
 /** A show with the things the requests are about. */
 interface Built {
@@ -94,16 +121,23 @@ interface Built {
   /** Everybody in the show. All of them are down to bring the cajon. */
   cast: string[];
   eventAt: Date;
+  /** A time that the third of the cast suggested and nobody else has answered, and one for the rehearsal that is set. */
+  suggested: string;
+  otherTime: string;
+  /** A rehearsal whose time was chosen together a moment ago. */
+  justSet: Rehearsal;
   /** An album that is a folder, and the picture in the other one. */
   folder: PictureAlbum;
   picture: string;
+  /** A backstage picture that the target deleted. */
+  takenAway: string;
 }
 type Json = Record<string, unknown>;
 interface Rule {
   expect: Statuses;
   name?: string;
   query?: string;
-  body?: Json | ((who: Who) => Json);
+  body?: Json | ((who: Who) => Json | FormData);
   ids?: (who: Who) => Partial<Ids>;
   /** What of PRIVATE this route tells everybody. */
   tells?: string[];
@@ -120,6 +154,10 @@ describe('Access (e2e)', () => {
   const at = (who: Who) => (who === 'pastAdmin' ? over : first);
   /** Things of another show of the same club, and of another club. */
   let elsewhere: Record<'show' | 'club', Ids>;
+  const elsewherePicture = {
+    show: 'drive-of-the-second-show',
+    club: 'drive-of-the-third-show',
+  };
   /** In both of these shows, with parts that somebody else filled in. */
   let helped: string;
   const cookies: Partial<Record<Who, string>> = {};
@@ -128,6 +166,8 @@ describe('Access (e2e)', () => {
   const invitations: Partial<Record<Who, string>> = {};
   /** Each of them asks to join yet another club. */
   const requests: Partial<Record<Who, string>> = {};
+  /** A backstage picture that each of them has just deleted. */
+  const deletedBy: Partial<Record<Who, string>> = {};
 
   const range = () => `from=${inHours(0)}&to=${inHours(24 * 7)}`;
   const song = (more: Json = {}) => ({
@@ -176,6 +216,7 @@ describe('Access (e2e)', () => {
         replies: [],
         removedAt: new Date(),
         gear: [],
+        pollAnswers: [],
       });
   };
   const undoReply = (who: Who) => {
@@ -216,6 +257,36 @@ describe('Access (e2e)', () => {
         added: [{ start: Date.now() + 30 * HOUR, end: Date.now() + 31 * HOUR }],
         removed: [],
       });
+  };
+  const undoSetTime = (
+    who: Who,
+    { by = self(who).memberId, asAdmin = false } = {},
+  ) => {
+    const { ids, justSet } = at(who);
+    const { workspaceId, spaceId } = ids;
+    const { id, startsAt, version } = justSet;
+    const timeId = randomUUID();
+    const time = { id: timeId, pollId: id, startsAt, suggestedById: null };
+    return app
+      .get(UndoMemory)
+      .keep(
+        'set-time',
+        { workspaceId, spaceId, memberId: by, rehearsalId: id },
+        by,
+        {
+          poll: {
+            ...{ id, spaceId, rehearsalId: null, state: 'open', note: '' },
+            ...{ minutes: 120, location: 'Hall', fullCast: true, songIds: [] },
+            ...{ answerBy: '', version, updatedAt: new Date() },
+            minutesBefore: null,
+            times: [{ ...time, answers: [] }],
+          },
+          before: null,
+          timeId,
+          after: { version, replies: [] },
+          asAdmin,
+        },
+      );
   };
   /** Of the person who asks: nobody else can use it. */
   const undoPictures = (
@@ -267,6 +338,15 @@ describe('Access (e2e)', () => {
     eventAt: at(who).eventAt,
   });
   const theFolder = (who: Who) => ({ albumId: at(who).folder.id });
+  const newPicture = () => ({ pictureId: randomUUID() });
+  /** Nobody of them is in that show. The whole club can sort its pictures, and only its admin sees anything else of it. */
+  const whereTheyHelp = {
+    name: 'where they only help with sorting',
+    ids: () => elsewhere.show,
+  };
+  const pictureDeletedByThem = (who: Who) => ({
+    pictureId: deletedBy[who] ?? first.ids.pictureId,
+  });
   const ownInvitation = (who: Who) => ({
     invitationId: invitations[who] ?? first.ids.invitationId,
   });
@@ -276,6 +356,19 @@ describe('Access (e2e)', () => {
   const askCode = () => ({ code: 'ask-link-of-the-club' });
   const self = (who: Who) => ({ memberId: own[who] ?? first.ids.memberId });
   const theIdea = (who: Who) => ({ songId: at(who).idea });
+  /** The poll about another time for the rehearsal that is set. */
+  const thePollOfTheRehearsal = (who: Who) => ({
+    pollId: at(who).ids.rehearsalId,
+    timeId: at(who).otherTime,
+  });
+  const timeOf = (who: Who) => ({ timeId: at(who).ids.timeId, version: 1 });
+  const poll = (more: Json = {}) => ({
+    minutes: 120,
+    location: 'Hall',
+    fullCast: true,
+    songIds: [],
+    ...more,
+  });
 
   const answerTo = (answer: string) => ({
     ids: [first.ids.requestId],
@@ -327,6 +420,7 @@ describe('Access (e2e)', () => {
       { body: { name: 'Renamed' }, expect: clubAdmin(200) },
       { body: { aiEnabled: false }, expect: clubAdmin(200) },
       { body: { showAdminsInvite: true }, expect: clubAdmin(200) },
+      { body: { membersAddPictures: false }, expect: clubAdmin(200) },
     ],
     // Not even its admin deletes a club with people in it.
     [`DELETE ${CLUB}`]: { expect: clubAdmin(409) },
@@ -533,6 +627,63 @@ describe('Access (e2e)', () => {
         expect: showAdmin(404),
       },
     ],
+    [`POST ${SHOW}/pictures/hide`]: {
+      body: (who) => ({ driveId: at(who).picture, isHidden: true }),
+      expect: showAdmin(204),
+    },
+
+    [`GET ${SHOW}/pictures/sort`]: { query: 'look=visit', expect: show(200) },
+    // There is one already. Starting one: picture-sort.e2e-spec.ts.
+    [`POST ${SHOW}/pictures/sort`]: {
+      body: (who) => ({ albumId: at(who).ids.albumId }),
+      expect: showAdmin(409),
+    },
+    [`PATCH ${SHOW}/pictures/sort`]: {
+      body: { forClub: true, isStopped: true },
+      expect: showAdmin(200),
+    },
+    [`DELETE ${SHOW}/pictures/sort`]: { expect: showAdmin(204) },
+    [`GET ${SHOW}/pictures/sort/pictures`]: [
+      { expect: show(200) },
+      { name: 'skipped', query: 'only=skipped', expect: showAdmin(200) },
+    ],
+    [`GET ${SHOW}/pictures/sort/names`]: [
+      { expect: show(200) },
+      { name: 'skipped', query: 'only=skipped', expect: showAdmin(200) },
+    ],
+    [`POST ${SHOW}/pictures/sort/decide`]: {
+      body: (who) => ({ driveId: at(who).picture, answer: 'best' }),
+      expect: showAdmin(204),
+    },
+    [`POST ${SHOW}/pictures/sort/next`]: [
+      { expect: show(200) },
+      {
+        name: 'where the whole club is asked',
+        ids: () => ({ spaceId: elsewhere.show.spaceId }),
+        expect: club(200),
+        // The name of the show, and nothing else of it.
+        tells: ['another show'],
+      },
+    ],
+    [`PUT ${SHOW}/pictures/sort/portions/:portionId`]: [
+      {
+        body: { answers: [{ at: 0, answer: 'choose' }] },
+        expect: show(200),
+      },
+      {
+        name: 'where the whole club is asked',
+        body: { answers: [{ at: 0, answer: 'choose' }] },
+        ids: () => elsewhere.show,
+        expect: club(200),
+      },
+      {
+        name: 'that is not in this show',
+        body: { answers: [{ at: 0, answer: 'choose' }] },
+        ids: () => ({ portionId: elsewhere.show.portionId }),
+        expect: show(404),
+      },
+    ],
+
     [`PATCH ${SHOW}/pictures/:albumId`]: {
       body: { name: 'Poster' },
       expect: showAdmin(200),
@@ -587,6 +738,56 @@ describe('Access (e2e)', () => {
       },
     ],
 
+    [`GET ${SHOW}/backstage`]: [
+      { expect: show(200) },
+      { ...whereTheyHelp, expect: helper(200) },
+    ],
+    // With membersAddPictures off only its admins.
+    [`PUT ${SHOW}/backstage/:pictureId`]: [
+      {
+        body: () => aBackstagePicture(),
+        ids: newPicture,
+        expect: show(200),
+      },
+      {
+        name: 'under the id of a picture of somebody else',
+        body: () => aBackstagePicture(),
+        expect: [401, 404, 404, 404, 404, 404, 404],
+      },
+      {
+        ...whereTheyHelp,
+        body: () => aBackstagePicture(),
+        ids: () => ({ ...elsewhere.show, ...newPicture() }),
+        expect: helper(200),
+      },
+    ],
+    [`GET ${SHOW}/backstage/:pictureId/:size`]: [
+      { expect: show(200) },
+      { ...whereTheyHelp, expect: helper(200) },
+    ],
+    [`GET ${SHOW}/backstage/zip`]: [
+      { expect: showAdmin(200) },
+      { ...whereTheyHelp, expect: helper(200) },
+    ],
+    [`POST ${SHOW}/backstage/:pictureId/keep`]: [
+      { body: { isKept: true }, expect: showAdmin(204) },
+      { ...whereTheyHelp, body: { isKept: true }, expect: helper(204) },
+    ],
+    // Whoever is in a picture asks nobody.
+    [`DELETE ${SHOW}/backstage/:pictureId`]: [
+      { expect: show(204) },
+      { ...whereTheyHelp, expect: helper(204) },
+    ],
+    [`POST ${SHOW}/backstage/:pictureId/restore`]: [
+      { ids: pictureDeletedByThem, expect: show(204) },
+      {
+        name: 'one that somebody else deleted',
+        ids: (who) => ({ pictureId: at(who).takenAway }),
+        expect: show(404),
+      },
+      { ...whereTheyHelp, expect: helper(404) },
+    ],
+
     [`GET ${SHOW}/rehearsals`]: { expect: show(200) },
     [`POST ${SHOW}/rehearsals`]: {
       body: () => rehearsal(),
@@ -616,6 +817,102 @@ describe('Access (e2e)', () => {
       },
     ],
     [`DELETE ${SHOW}/rehearsals/:rehearsalId`]: { expect: showAdmin(204) },
+
+    [`GET ${SHOW}/rehearsal-polls`]: { expect: show(200) },
+    [`POST ${SHOW}/rehearsal-polls`]: {
+      body: () => poll({ times: [evening(3), evening(4)] }),
+      expect: showAdmin(201),
+    },
+    [`PUT ${SHOW}/rehearsal-polls/:pollId`]: [
+      { body: poll({ version: 1 }), expect: showAdmin(200) },
+      {
+        name: 'of a rehearsal that is set',
+        body: poll({ version: 1 }),
+        ids: thePollOfTheRehearsal,
+        expect: showAdmin(409),
+      },
+    ],
+    [`DELETE ${SHOW}/rehearsal-polls/:pollId`]: [
+      { expect: showAdmin(204) },
+      {
+        name: 'of a rehearsal that is set',
+        ids: thePollOfTheRehearsal,
+        expect: showAdmin(409),
+      },
+    ],
+    [`PUT ${SHOW}/rehearsal-polls/:pollId/answers/:memberId`]: [
+      {
+        name: 'own',
+        body: (who) => ({
+          answers: [{ timeId: at(who).ids.timeId, reply: 'late' }],
+        }),
+        ids: self,
+        // A club admin who is not in the show is not needed.
+        expect: [401, 404, 404, 200, 200, 403, 200],
+      },
+      {
+        name: 'of somebody who has not answered',
+        body: (who) => ({
+          answers: [{ timeId: at(who).suggested, reply: 'late' }],
+        }),
+        expect: planner(200),
+      },
+    ],
+    [`POST ${SHOW}/rehearsal-polls/:pollId/times`]: {
+      body: () => ({ startsAt: evening(5) }),
+      expect: show(200),
+    },
+    [`DELETE ${SHOW}/rehearsal-polls/:pollId/times/:timeId`]: [
+      { expect: showAdmin(204) },
+      {
+        name: 'the own one, or as an admin that of a member',
+        ids: (who) => ({ timeId: at(who).suggested }),
+        expect: show(204),
+      },
+    ],
+    [`POST ${SHOW}/rehearsal-polls/:pollId/set`]: [
+      { name: 'when nobody is missing', body: timeOf, expect: show(200) },
+      {
+        name: 'when people are missing',
+        body: (who) => ({ ...timeOf(who), timeId: at(who).suggested }),
+        expect: showAdmin(200),
+      },
+    ],
+    // Only of a rehearsal that is set, and only until it begins.
+    [`POST ${SHOW}/rehearsal-polls/:pollId/keep`]: {
+      ids: thePollOfTheRehearsal,
+      expect: [401, 404, 404, 403, 204, 204, 409],
+    },
+    [`PUT ${SHOW}/rehearsals/:rehearsalId/poll`]: {
+      body: () => ({ addTimes: [evening(5)], version: 1 }),
+      expect: [401, 404, 404, 403, 200, 200, 409],
+    },
+    // Nobody here has said that they come late or cannot come.
+    [`POST ${SHOW}/rehearsals/:rehearsalId/times`]: {
+      body: () => ({ startsAt: evening(5) }),
+      expect: [401, 404, 404, 403, 403, 403, 409],
+    },
+    // Only for whoever set the time. That can be somebody who does not run the show.
+    [`POST ${SHOW}/rehearsals/:rehearsalId/unset`]: [
+      {
+        name: 'what the person set',
+        body: (who) => undoSetTime(who),
+        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        expect: show(200),
+      },
+      {
+        name: 'what the person set when they ran the show',
+        body: (who) => undoSetTime(who, { asAdmin: true }),
+        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        expect: showAdmin(200),
+      },
+      {
+        name: 'what somebody else set',
+        body: (who) => undoSetTime(who, { by: at(who).ids.memberId }),
+        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        expect: show(404),
+      },
+    ],
     [`GET ${CLUB}/members/:memberId/availability`]: [
       { query: 'range', expect: freeTimeOf(200) },
       { name: 'own', query: 'range', ids: self, expect: club(200) },
@@ -740,6 +1037,10 @@ describe('Access (e2e)', () => {
       text: /gearHelper/i,
       visibleTo: ['showAdmin', 'clubAdmin', 'pastAdmin'],
     },
+    'who wrote down which times suit somebody': {
+      text: /pollHelper/i,
+      visibleTo: ['showAdmin', 'clubAdmin', 'pastAdmin'],
+    },
     'when somebody has time': {
       text: new RegExp(FREE_AT),
       visibleTo: ['showAdmin', 'clubAdmin'],
@@ -763,6 +1064,10 @@ describe('Access (e2e)', () => {
     },
     'an invitation to somebody else': {
       text: /club-that-wants-the-target/,
+      visibleTo: [],
+    },
+    'who looks at which pictures': {
+      text: new RegExp(`takenBy|${THEIR_PORTION}`, 'i'),
       visibleTo: [],
     },
     'the show': {
@@ -797,6 +1102,13 @@ describe('Access (e2e)', () => {
     for (const who of WHO)
       if (who !== 'nobody')
         cookies[who] = await loginAs(app, `${who.toLowerCase()}@access.test`);
+    // Else the first visit to the pictures that people sort does it, and writes in the background.
+    for (const { spaceId, workspaceId } of [
+      first.ids,
+      over.ids,
+      elsewhere.show,
+    ])
+      await app.get(SortLooks).look({ id: spaceId, workspaceId }).running;
     await rememberRows();
   });
 
@@ -977,6 +1289,117 @@ describe('Access (e2e)', () => {
         ],
       },
       {
+        name: 'answer a time there',
+        from,
+        request: (t, who) => [
+          'PUT',
+          `${SHOW}/rehearsal-polls/${t.pollId}/answers/${self(who).memberId}`,
+          { answers: [{ timeId: t.timeId, reply: 'yes' }] },
+        ],
+      },
+      {
+        name: 'answer a time there in a poll from here',
+        from,
+        request: (t, who) => [
+          'PUT',
+          `${SHOW}/rehearsal-polls/:pollId/answers/${self(who).memberId}`,
+          { answers: [{ timeId: t.timeId, reply: 'yes' }] },
+        ],
+      },
+      {
+        name: 'write down which times suit a person there',
+        from,
+        request: (t, who) => [
+          'PUT',
+          `${SHOW}/rehearsal-polls/:pollId/answers/${t.memberId}`,
+          { answers: [{ timeId: at(who).ids.timeId, reply: 'yes' }] },
+        ],
+      },
+      {
+        name: 'change a poll there',
+        from,
+        request: (t) => [
+          'PUT',
+          `${SHOW}/rehearsal-polls/${t.pollId}`,
+          poll({ version: 1 }),
+        ],
+      },
+      {
+        name: 'cancel a poll there',
+        from,
+        request: (t) => ['DELETE', `${SHOW}/rehearsal-polls/${t.pollId}`],
+      },
+      {
+        name: 'suggest a time there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/rehearsal-polls/${t.pollId}/times`,
+          { startsAt: evening(5) },
+        ],
+      },
+      {
+        name: 'take off a time there',
+        from,
+        request: (t) => [
+          'DELETE',
+          `${SHOW}/rehearsal-polls/:pollId/times/${t.timeId}`,
+        ],
+      },
+      {
+        name: 'set a time there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/rehearsal-polls/${t.pollId}/set`,
+          { timeId: t.timeId, version: 1 },
+        ],
+      },
+      {
+        name: 'set a time there in a poll from here',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/rehearsal-polls/:pollId/set`,
+          { timeId: t.timeId, version: 1 },
+        ],
+      },
+      {
+        name: 'keep the time of a rehearsal there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/rehearsal-polls/${t.rehearsalId}/keep`,
+        ],
+      },
+      {
+        name: 'choose the time of a rehearsal there again',
+        from,
+        request: (t) => [
+          'PUT',
+          `${SHOW}/rehearsals/${t.rehearsalId}/poll`,
+          { addTimes: [evening(5)], version: 1 },
+        ],
+      },
+      {
+        name: 'undo that somebody set a time there',
+        from,
+        request: (t, who) => [
+          'POST',
+          `${SHOW}/rehearsals/${t.rehearsalId}/unset`,
+          undoSetTime(who),
+        ],
+      },
+      {
+        name: 'suggest another time for a rehearsal there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/rehearsals/${t.rehearsalId}/times`,
+          { startsAt: evening(5) },
+        ],
+      },
+      {
         name: 'choose the parts of a person there',
         from,
         request: (t) => [
@@ -1035,6 +1458,42 @@ describe('Access (e2e)', () => {
         request: (t) => ['GET', `${SHOW}/pictures/${t.albumId}/files`],
       },
       {
+        name: 'sort the pictures of an album there',
+        from,
+        request: (t) => [
+          'PATCH',
+          `${SHOW}/pictures/sort`,
+          { addAlbumId: t.albumId },
+        ],
+      },
+      {
+        name: 'start sorting an album there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/pictures/sort`,
+          { albumId: t.albumId },
+        ],
+      },
+      {
+        name: 'choose a picture there',
+        from,
+        request: () => [
+          'POST',
+          `${SHOW}/pictures/sort/decide`,
+          { driveId: elsewherePicture[from], answer: 'best' },
+        ],
+      },
+      {
+        name: 'say something about the pictures that somebody has there',
+        from,
+        request: (t) => [
+          'PUT',
+          `${SHOW}/pictures/sort/portions/${t.portionId}`,
+          { answers: [{ at: 0, answer: 'choose' }] },
+        ],
+      },
+      {
         name: 'bring back pictures there with an undo from here',
         from,
         request: (t, who) => [
@@ -1086,6 +1545,42 @@ describe('Access (e2e)', () => {
           'POST',
           `${SHOW}/gear/undo`,
           undoGear(who, { workspaceId, spaceId }),
+        ],
+      },
+      {
+        name: 'open a backstage picture there',
+        from,
+        request: (t) => ['GET', `${SHOW}/backstage/${t.pictureId}/picture`],
+      },
+      {
+        name: 'send a backstage picture under the id of one there',
+        from,
+        request: (t) => [
+          'PUT',
+          `${SHOW}/backstage/${t.pictureId}`,
+          aBackstagePicture(),
+        ],
+      },
+      {
+        name: 'keep a backstage picture there',
+        from,
+        request: (t) => [
+          'POST',
+          `${SHOW}/backstage/${t.pictureId}/keep`,
+          { isKept: true },
+        ],
+      },
+      {
+        name: 'delete a backstage picture there',
+        from,
+        request: (t) => ['DELETE', `${SHOW}/backstage/${t.pictureId}`],
+      },
+      {
+        name: 'bring back through that show a backstage picture deleted here',
+        from,
+        request: (t, who) => [
+          'POST',
+          `/api/spaces/${t.spaceId}/backstage/${pictureDeletedByThem(who).pictureId}/restore`,
         ],
       },
       {
@@ -1185,9 +1680,13 @@ describe('Access (e2e)', () => {
       headers: {
         Origin: TEST_ORIGIN,
         ...(cookie && { Cookie: cookie }),
-        ...(body && { 'Content-Type': 'application/json' }),
+        // A form names its own type, with the line between its parts.
+        ...(body &&
+          !(body instanceof FormData) && {
+            'Content-Type': 'application/json',
+          }),
       },
-      body: body && JSON.stringify(body),
+      body: body instanceof FormData ? body : body && JSON.stringify(body),
     });
     // The live updates never end.
     if (path.startsWith('/api/events') && res.ok) {
@@ -1206,6 +1705,10 @@ describe('Access (e2e)', () => {
     'Member',
     'Space',
     'PictureAlbum',
+    'HiddenPicture',
+    'PictureSort',
+    'PicturePortion',
+    'BackstagePicture',
     'SpaceMember',
     'GearItem',
     'GearBringer',
@@ -1215,6 +1718,9 @@ describe('Access (e2e)', () => {
     'FreeTimeHelp',
     'Rehearsal',
     'RehearsalReply',
+    'RehearsalPoll',
+    'PollTime',
+    'PollAnswer',
     'AiConsent',
     'AiConversation',
     'AiProposal',
@@ -1224,6 +1730,9 @@ describe('Access (e2e)', () => {
 
   /** Every row of every table, as text. */
   async function contents(): Promise<Record<string, string[]>> {
+    // A look at the pictures that people sort goes on behind the answer.
+    for (const { spaceId } of [first.ids, over.ids, elsewhere.show])
+      await app.get(SortLooks).of(spaceId)?.running;
     const all: Record<string, string[]> = {};
     for (const table of TABLES) {
       const rows = await prisma.$queryRawUnsafe<object[]>(
@@ -1353,6 +1862,7 @@ describe('Access (e2e)', () => {
       admin: string,
       members: string[],
       hoursAhead = 24 * 7,
+      forClub = false,
     ): Promise<Built> => {
       const space = await createShow(prisma, workspaceId, {
         name,
@@ -1399,17 +1909,93 @@ describe('Access (e2e)', () => {
         },
         include: { replies: true },
       });
+      const justSet = await prisma.rehearsal.create({
+        data: {
+          spaceId: space.id,
+          startsAt: evening(4),
+          endsAt: new Date(Date.parse(evening(4)) + 2 * HOUR),
+          location: 'Hall',
+          fullCast: true,
+          songIds: [],
+        },
+      });
       const picture = `drive-of-the-${name.toLowerCase().replace(' ', '-')}`;
       const album = await prisma.pictureAlbum.create({
         data: {
           spaceId: space.id,
-          files: [{ driveId: picture, resourceKey: null }],
+          files: [
+            { driveId: picture, resourceKey: null },
+            { driveId: `${picture}-2`, resourceKey: null },
+          ],
+        },
+      });
+      // People sort them: the target looks at the first one, and nobody at the other.
+      const portionId = randomUUID().replace(/\w+$/, THEIR_PORTION);
+      const one = (at: number, more: object) => ({
+        albumId: album.id,
+        position: at,
+        pictures: [(album.files as object[])[at]] as object[],
+        letters: '.',
+        ...more,
+      });
+      await prisma.pictureSort.create({
+        data: {
+          spaceId: space.id,
+          albumIds: [album.id],
+          readIds: [album.id],
+          forClub,
+          leftOut: { ...NOTHING_LEFT_OUT },
+          portions: {
+            create: [
+              one(0, {
+                id: portionId,
+                takenById: person,
+                takenAt: new Date(),
+              }),
+              one(1, {}),
+            ],
+          },
         },
       });
       const folder = await prisma.pictureAlbum.create({
         data: { spaceId: space.id, folderId: `folder-${picture}`, files: [] },
       });
       const cast = [admin, ...members];
+      const addPoll = async (
+        columns: { id?: string; rehearsalId?: string; state: string },
+        times: { suggestedById?: string; startsAt: string; yes: string[] }[],
+      ) => {
+        const facts = { minutes: 120, location: 'Hall', fullCast: true };
+        const row = await prisma.rehearsalPoll.create({
+          data: { spaceId: space.id, ...facts, songIds: [], ...columns },
+        });
+        const added: string[] = [];
+        for (const { yes, ...time } of times) {
+          const answers = yes.map((memberId) => ({
+            memberId,
+            reply: 'yes',
+            ...(memberId === person && { setByName: 'pollHelper' }),
+          }));
+          const { id } = await prisma.pollTime.create({
+            data: { pollId: row.id, ...time, answers: { create: answers } },
+          });
+          added.push(id);
+        }
+        return { id: row.id, times: added };
+      };
+      // The third of the cast, where there is one, has suggested the second time.
+      const suggestedById = cast.at(2);
+      const choosing = await addPoll({ state: 'open' }, [
+        { startsAt: evening(2), yes: cast },
+        {
+          ...{ startsAt: evening(3), suggestedById },
+          yes: suggestedById ? [suggestedById] : [],
+        },
+      ]);
+      const again = { id: planned.id, rehearsalId: planned.id, state: 'asked' };
+      const other = await addPoll(again, [
+        { startsAt: evening(4), suggestedById: person, yes: [person] },
+      ]);
       const answerFor = zonedParts(space.eventAt, DEFAULT_TIMEZONE).ymd;
       const said = { answer: 'yes', answerFor, setByName: 'gearHelper' };
       await prisma.gearItem.create({
@@ -1426,6 +2012,36 @@ describe('Access (e2e)', () => {
           },
         },
       });
+      const backstage = async (removedById?: string) => {
+        const fileId = randomUUID();
+        await app
+          .get(PictureFiles)
+          .write(fileId, { picture: A_PICTURE, small: A_PICTURE });
+        const { id } = await prisma.backstagePicture.create({
+          data: {
+            id: randomUUID(),
+            fileId,
+            spaceId: space.id,
+            memberId: person,
+            note: `Backstage of ${name.replace(/^./, (c) => `the ${c.toLowerCase()}`)}`,
+            width: 36,
+            height: 64,
+            bytes: 2 * A_PICTURE.length,
+            takenAt: new Date(),
+            removedById,
+            removedAt: removedById && new Date(),
+          },
+        });
+        return id;
+      };
+      const pictureId = await backstage();
+      const takenAway = await backstage(person);
+      for (const who of WHO) {
+        const by = own[who];
+        const isHere = by && (who === 'pastAdmin') === hoursAhead < 0;
+        if (isHere && workspaceId === here.id && !deletedBy[who])
+          deletedBy[who] = await backstage(by);
+      }
       await prisma.availabilitySlot.create({
         data: {
           memberId: person,
@@ -1489,6 +2105,10 @@ describe('Access (e2e)', () => {
         eventAt: space.eventAt,
         folder,
         picture,
+        takenAway,
+        justSet,
+        suggested: choosing.times[1],
+        otherTime: other.times[0],
         ids: {
           workspaceId,
           spaceId: space.id,
@@ -1496,12 +2116,17 @@ describe('Access (e2e)', () => {
           songId: inLineup.id,
           sectionId: sections[1].id,
           rehearsalId: planned.id,
+          pollId: choosing.id,
+          timeId: choosing.times[0],
           proposalId: proposal.id,
           code: 'invite-of-the-club',
           token: 'calendar-of-the-target',
           invitationId,
           requestId,
           albumId: album.id,
+          portionId,
+          pictureId,
+          size: 'small',
         },
       };
     };
@@ -1514,7 +2139,9 @@ describe('Access (e2e)', () => {
     const people = [target, helped];
     over = await build(here.id, 'Old show', own.pastAdmin, people, -24 * 7);
     elsewhere = {
-      show: (await build(here.id, 'Second show', elsewhereAdmin, [])).ids,
+      show: (
+        await build(here.id, 'Second show', elsewhereAdmin, [], 24 * 7, true)
+      ).ids,
       club: (await build(there.id, 'Third show', own.otherAdmin, [])).ids,
     };
     await prisma.member.update({

@@ -75,6 +75,7 @@ describe('ProblemDetailsFilter', () => {
         [401, 'sign-in'],
         [403, 'forbidden'],
         [404, 'not-found'],
+        [413, 'backstage/not-a-picture'],
         [418, 'internal'],
       ].map(([status, why]) => [
         new HttpException('English', status as number),
@@ -84,6 +85,7 @@ describe('ProblemDetailsFilter', () => {
       [known('P2025'), 'not-found'],
       [known('P2003'), 'not-found'],
       [known('P1001'), 'internal'],
+      [new Error('Request aborted'), 'unreadable'],
       [new Error('disk full at /var/lib'), 'internal'],
       ['a string', 'internal'],
     ] as const)

@@ -11,14 +11,14 @@ import {
 } from "@/contracts/logic"
 import { mondayOf } from "@/lib/month-grid"
 
-/** On the clock of the club, 24 is the end of the day. `FREE_HOURS`: 7 to 22 */
+/** On the clock of the club, 17.5 is 17:30 and 24 the end of the day. `FREE_HOURS`: 7 to 22 */
 export interface Hours {
   from: number
   to: number
 }
 export type DayPart = "morning" | "noon" | "afternoon" | "evening"
 export interface HourRow extends Hours {
-  /** "part" is the heading of its hours. A part of one hour, as noon is, has only that row. */
+  /** "part" is the heading of its hours. A part of one hour, as noon is, has only that row until its hour is open. */
   kind: "all" | "part" | "hour"
   /** "before" and "after": outside of the hours that are asked for. */
   part: "all" | DayPart | "before" | "after"
@@ -40,14 +40,26 @@ export const partsOf = (hours: Hours): (HourRow & { part: DayPart })[] =>
     to: Math.min(to, hours.to),
   })).filter(({ from, to }) => from < to)
 
-export const isOneHour = ({ from, to }: Hours) => to - from === 1
+/** Not a heading: an hour, or half of one. */
+export const isHour = ({ from, to }: Hours) => to - from <= 1
+export const isHalf = ({ from, to }: Hours) => to - from < 1
 
-/** A row for each of `hours`, and for each other hour in which one of `times` lies on these days: nothing is hidden. */
+/** "17", "17:30" */
+export function hourName(hour: number) {
+  const minutes = Math.round((hour % 1) * 60)
+  return `${Math.floor(hour)}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`
+}
+
+/**
+ * A row for each of `hours`, and for each other hour in which one of `times` lies on these days: nothing is hidden. The
+ * hours that are `open` have two, one for each half.
+ */
 export function hoursOf(
   times: Interval[],
   days: string[],
   hours: Hours,
-  timeZone: string
+  timeZone: string,
+  open: number[] = []
 ): HourRow[] {
   const parts = partsOf(hours)
   const rows: HourRow[] = Array.from({ length: 24 }, (_, from) => ({
@@ -59,11 +71,20 @@ export function hoursOf(
     from,
     to: from + 1,
   }))
-  return rows.filter((row) => {
-    if (row.part !== "before" && row.part !== "after") return true
-    const cells = days.map((ymd) => rangeOf(ymd, row, timeZone))
-    return times.some((time) => cells.some((cell) => overlaps(time, cell)))
-  })
+  return rows
+    .filter((row) => {
+      if (row.part !== "before" && row.part !== "after") return true
+      const cells = days.map((ymd) => rangeOf(ymd, row, timeZone))
+      return times.some((time) => cells.some((cell) => overlaps(time, cell)))
+    })
+    .flatMap((row) =>
+      open.includes(row.from)
+        ? [
+            { ...row, to: row.from + 0.5 },
+            { ...row, from: row.from + 0.5 },
+          ]
+        : [row]
+    )
 }
 
 /** The same hours under their headings, and the whole day above them. */
@@ -74,9 +95,14 @@ export function rowsOf(...args: Parameters<typeof hoursOf>): HourRow[] {
   return [
     { kind: "all", part: "all", ...hours },
     ...under("before"),
-    ...partsOf(hours).flatMap((part) =>
-      isOneHour(part) ? [part] : [part, ...under(part.part)]
-    ),
+    ...partsOf(hours).flatMap((part) => {
+      const cells = under(part.part)
+      return !isHour(part)
+        ? [part, ...cells]
+        : cells.length > 1
+          ? cells
+          : [part]
+    }),
     ...under("after"),
   ]
 }
@@ -85,9 +111,14 @@ export function rowsOf(...args: Parameters<typeof hoursOf>): HourRow[] {
 export const beginsPart = (rows: HourRow[], i: number) =>
   i === 0 || rows[i].part !== rows[i - 1].part
 
-/** A stroke stays with what it began on: hours mark hours, headings mark headings of their kind. */
+/**
+ * A stroke stays with what it began on: hours mark hours, headings mark headings of their kind. Noon is among the parts
+ * of the day also while its hour is open and it has no heading.
+ */
 export const isMarkedWith = (first: HourRow, row: HourRow) =>
-  isOneHour(first) ? isOneHour(row) : row.kind === first.kind
+  isHour(first)
+    ? isHour(row)
+    : row.kind === first.kind || (first.kind === "part" && row.part === "noon")
 
 /* From the clock on the wall to moments --------------------------------------------------------- */
 
@@ -96,7 +127,8 @@ const seenDays = new Map<string, number[]>()
 
 /**
  * When it is `hour` o'clock on that day. Where the clock jumps over an hour, that one begins and ends with the jump, and
- * where it goes back, it stays in the same hour: no two hours overlap, and nothing lies between them.
+ * where it goes back, it stays in the same hour: no two hours overlap, and nothing lies between them. Half past lies in
+ * the middle, so the same goes for halves.
  */
 export function clockAt(ymd: string, hour: number, timeZone: string): number {
   const key = `${timeZone} ${ymd}`
@@ -114,7 +146,8 @@ export function clockAt(ymd: string, hour: number, timeZone: string): number {
         : early
     })
   seenDays.set(key, hours)
-  return hours[hour]
+  const from = Math.floor(hour)
+  return from === hour ? hours[hour] : (hours[from] + hours[from + 1]) / 2
 }
 
 /** One cell: these hours on that day. */
@@ -127,7 +160,7 @@ export const rangeOf = (
   end: clockAt(ymd, to, timeZone),
 })
 
-/** The part of a cell that can still be marked: an hour as long as half of it is ahead. null: it is over. */
+/** The part of a cell that can still be marked: an hour, or half of one, as long as half of it is ahead. null: it is over. */
 export function openRange(
   ymd: string,
   { from, to }: Hours,
@@ -135,7 +168,11 @@ export function openRange(
   now: number
 ): Interval | null {
   for (let hour = from; hour < to; hour++) {
-    const { start, end } = rangeOf(ymd, { from: hour, to: hour + 1 }, timeZone)
+    const { start, end } = rangeOf(
+      ymd,
+      { from: hour, to: Math.min(hour + 1, to) },
+      timeZone
+    )
     if (start < end && end - Math.max(now, start) >= (end - start) / 2)
       return { start, end: clockAt(ymd, to, timeZone) }
   }

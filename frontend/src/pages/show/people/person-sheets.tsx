@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -16,12 +17,18 @@ import { useAppDispatch } from "@/app/hooks"
 import { useSession } from "@/app/session/use-session"
 import type { SpaceDto, SpaceMemberDto } from "@/contracts/api"
 import { notify } from "@/lib/notify"
+import { latePart } from "@/lib/late-part"
 import { isRefusal } from "@/lib/problem"
 import { ChoosePartsDialog } from "@/pages/show/people/choose-parts-dialog"
-import { RemovePersonDialog } from "@/pages/show/people/remove-person-dialog"
 import { PersonSheetsContext } from "@/pages/show/people/use-person-sheets"
 import { sayAlreadyGone, useRemoval } from "@/pages/show/people/use-removal"
 import { useTexts } from "@/texts"
+
+/** It fills places on the spot, so it brings the picker of people with it. */
+const removeDialog = latePart(async () => {
+  const code = await import("@/pages/show/people/remove-person-dialog")
+  return code.RemovePersonDialog
+})
 
 /**
  * The sheets about one person of a show. They live around the list and not in a row, because the row may go while its
@@ -51,6 +58,10 @@ export function PersonSheets({
     rehearsals: number
     gear: string[]
   } | null>(null)
+  const { canManage } = space
+  useEffect(() => {
+    if (canManage) removeDialog.loadAhead()
+  }, [canManage])
   const [choosingFor, setChoosingFor] = useState<SpaceMemberDto | null>(null)
 
   // When a row goes, the keyboard goes on with the person after it.
@@ -82,6 +93,7 @@ export function PersonSheets({
         getImpact({ sid: space.id, memberId }).unwrap(),
         // The sheet says who else is on their parts.
         getSongs(space.id, true).unwrap(),
+        removeDialog.get(),
       ])
       const rehearsals = impact.upcomingRehearsals.length
       const { gear } = impact
@@ -109,7 +121,7 @@ export function PersonSheets({
     <PersonSheetsContext value={{ remove, chooseParts }}>
       {children}
       {removing && (
-        <RemovePersonDialog
+        <removeDialog.Part
           key={removing.person.memberId}
           person={removing.person}
           rehearsals={removing.rehearsals}

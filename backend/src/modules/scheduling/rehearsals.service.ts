@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { AccessService, isOverFor } from '../../common/access.service';
 import type { SpaceAccess } from '../../common/access.service';
 import {
-  AppError,
   fieldError,
   forbidden,
   notFound,
@@ -11,9 +10,7 @@ import {
 } from '../../common/app-error';
 import { putReplyBack } from '../../common/data-cleanup';
 import { lockSpace } from '../../common/db-locks';
-import { assertRoom } from '../../common/limits';
 import {
-  asJson,
   parseLineup,
   parseParts,
   parseStringArray,
@@ -29,11 +26,11 @@ import { UndoMemory, isMoved } from '../../common/undo-memory';
 import type { UndoData, UndoSubject } from '../../common/undo-memory';
 import { PrismaService } from '../../database/prisma.service';
 import type { Db, Tx } from '../../database/prisma.service';
-import type { RehearsalReply } from '../../generated/prisma/client';
+import type { Prisma, RehearsalReply } from '../../generated/prisma/client';
 import { LIMITS } from '../../contracts/api';
 import {
+  HOUR,
   calledMemberIds,
-  isSameRehearsal,
   lineupSongIds,
   rehearsalWarnings,
 } from '../../contracts/logic';
@@ -51,11 +48,24 @@ import type {
 } from '../../contracts/api';
 import { because, why } from '../../contracts/problems';
 import { RealtimeHub } from '../realtime/realtime.hub';
+import { loadPolls, namesIn } from './poll-loader';
+import type { PollRow } from './poll-loader';
+import { otherTimes } from './poll-mapper';
+import type { Cast, OwnRehearsal, PollReader } from './poll-mapper';
+import { insertRehearsal, moveRehearsal } from './rehearsal-writes';
 
 /** Parts of every song and the members of every show, used to derive called people. */
 export interface CallContext {
   partsBySongId: Record<string, SongPart[]>;
+  titleOf: Map<string, string>;
   membersBySpace: Map<string, string[]>;
+}
+
+/** What a RehearsalDto says besides its own row: who is needed, and which other times are possible. */
+export interface RehearsalContext extends CallContext {
+  /** By their id, which is that of the rehearsal. */
+  polls: Map<string, PollRow>;
+  reader: Pick<PollReader, 'own' | 'names' | 'now'>;
 }
 
 /** `songIds` keeps this small when many shows are asked for; without it, all songs of the shows are read. */
@@ -65,17 +75,19 @@ export async function loadCallContext(
   songIds?: string[],
 ): Promise<CallContext> {
   const partsBySongId: Record<string, SongPart[]> = {};
+  const titleOf = new Map<string, string>();
   const membersBySpace = new Map<string, string[]>();
-  if (spaceIds.length === 0) return { partsBySongId, membersBySpace };
+  if (spaceIds.length === 0) return { partsBySongId, titleOf, membersBySpace };
   const songs = await db.spaceSong.findMany({
     where: {
       spaceId: { in: spaceIds },
       ...(songIds && { id: { in: songIds } }),
     },
-    select: { id: true, parts: true },
+    select: { id: true, title: true, parts: true },
   });
   for (const song of songs) {
     partsBySongId[song.id] = parseParts(song.parts);
+    titleOf.set(song.id, song.title);
   }
   const members = await db.spaceMember.findMany({
     where: { spaceId: { in: spaceIds } },
@@ -83,8 +95,14 @@ export async function loadCallContext(
   });
   for (const id of spaceIds) membersBySpace.set(id, []);
   for (const m of members) membersBySpace.get(m.spaceId)?.push(m.memberId);
-  return { partsBySongId, membersBySpace };
+  return { partsBySongId, titleOf, membersBySpace };
 }
+
+export const castOf = (ctx: CallContext, spaceId: string): Cast => ({
+  partsBySongId: ctx.partsBySongId,
+  titleOf: ctx.titleOf,
+  memberIds: ctx.membersBySpace.get(spaceId) ?? [],
+});
 
 /** Rehearsals of the club (all shows, or all but one) that overlap the range, with the people they call. */
 export async function clubRehearsals(
@@ -121,23 +139,83 @@ export async function clubRehearsals(
   }));
 }
 
-/** DTOs for rehearsal rows of shows this viewer opens; each row's called people come from its own show. */
-export function toRehearsalDtos(
-  rows: RehearsalRow[],
-  ctx: CallContext,
-  viewer: ShowViewer,
-): RehearsalDto[] {
-  return rows.map((r) =>
-    toRehearsalDto(
-      r,
-      ctx.partsBySongId,
-      ctx.membersBySpace.get(r.spaceId) ?? [],
-      viewer,
-    ),
+/** Rehearsals of the club that need this person around the times of these polls, with the names of their shows. */
+export async function ownRehearsals(
+  db: Db,
+  access: Pick<SpaceAccess, 'workspace' | 'member'>,
+  polls: PollRow[],
+  now: number,
+): Promise<OwnRehearsal[]> {
+  const starts = polls
+    .flatMap((poll) => poll.times.map((time) => time.startsAt.getTime()))
+    .filter((start) => start > now);
+  if (starts.length === 0) return [];
+  const range = {
+    start: Math.min(...starts),
+    end: Math.max(...starts) + LIMITS.rehearsalMaxHours * HOUR,
+  };
+  const planned = await clubRehearsals(db, access.workspace.id, range);
+  const own = planned.filter((r) =>
+    r.calledMemberIds.includes(access.member.id),
   );
+  if (own.length === 0) return [];
+  const shows = await db.space.findMany({
+    where: { id: { in: own.map((r) => r.spaceId) } },
+    select: { id: true, name: true },
+  });
+  return own.map(({ id, spaceId, start, end }) => ({
+    ...{ id, start, end },
+    show: shows.find((show) => show.id === spaceId)?.name ?? '',
+  }));
 }
 
-const viewerOf = (access: SpaceAccess): ShowViewer => ({
+/** For the rehearsals of one show. `which`: of their polls, those of rehearsals that are set. */
+export async function loadRehearsalContext(
+  db: Db,
+  access: SpaceAccess,
+  which: Prisma.RehearsalPollWhereInput = { rehearsalId: { not: null } },
+): Promise<RehearsalContext> {
+  const spaceId = access.space.id;
+  const now = Date.now();
+  const polls = await loadPolls(db, { ...which, spaceId });
+  return {
+    ...(await loadCallContext(db, [spaceId])),
+    polls: new Map(polls.map((poll) => [poll.id, poll])),
+    reader: {
+      own: await ownRehearsals(db, access, polls, now),
+      names: await namesIn(db, polls),
+      now,
+    },
+  };
+}
+
+/**
+ * DTOs for rehearsal rows of shows this viewer opens; each row's called people come from its own show. `runs`: they manage the
+ * show, also where `viewer` is cut down to their own answers.
+ */
+export function toRehearsalDtos(
+  rows: RehearsalRow[],
+  ctx: RehearsalContext,
+  viewer: ShowViewer,
+  runs = viewer.canManage,
+): RehearsalDto[] {
+  return rows.map((r) => {
+    const cast = castOf(ctx, r.spaceId);
+    return toRehearsalDto(
+      r,
+      cast.partsBySongId,
+      cast.memberIds,
+      viewer,
+      otherTimes(ctx.polls.get(r.id), r, cast, {
+        ...ctx.reader,
+        memberId: viewer.memberId,
+        canManage: runs,
+      }),
+    );
+  });
+}
+
+export const viewerOf = (access: SpaceAccess): ShowViewer => ({
   memberId: access.member.id,
   canManage: access.canManage,
 });
@@ -157,8 +235,8 @@ const replyOf = (row: RehearsalRow, memberId: string): RehearsalReply | null =>
   row.replies.find((r) => r.memberId === memberId) ?? null;
 
 /** 404 with its reason: whoever may see the show can tell a rehearsal that is gone from a show that is gone. */
-async function loadRehearsal(
-  tx: Tx,
+export async function loadRehearsal(
+  tx: Db,
   spaceId: string,
   rehearsalId: string,
 ): Promise<RehearsalRow> {
@@ -177,16 +255,6 @@ const toInterval = (r: { startsAt: Date; endsAt: Date }) => ({
   end: r.endsAt.getTime(),
 });
 
-/** The columns that a create and an update both write. */
-const toColumns = (input: CreateRehearsalInput) => ({
-  startsAt: new Date(input.startsAt),
-  endsAt: new Date(input.endsAt),
-  location: input.location,
-  note: input.note,
-  fullCast: input.fullCast,
-  songIds: asJson(input.songIds),
-});
-
 @Injectable()
 export class RehearsalsService {
   constructor(
@@ -198,13 +266,14 @@ export class RehearsalsService {
 
   /** Any viewer of the show (404 otherwise). */
   async list(userId: string, spaceId: string): Promise<RehearsalDto[]> {
-    const viewer = viewerOf(await this.access.space(userId, spaceId));
+    const access = await this.access.space(userId, spaceId);
+    const viewer = viewerOf(access);
     const rows = await this.prisma.rehearsal.findMany({
       where: { spaceId },
       include: rehearsalIncludeFor(viewer),
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     });
-    const ctx = await loadCallContext(this.prisma, [spaceId]);
+    const ctx = await loadRehearsalContext(this.prisma, access);
     return toRehearsalDtos(rows, ctx, viewer);
   }
 
@@ -217,28 +286,13 @@ export class RehearsalsService {
     const access = await this.access.spaceManager(userId, spaceId);
     const result = await this.prisma.$transaction(async (tx) => {
       await lockSpace(tx, spaceId);
-      const space = await this.loadSpace(tx, spaceId);
+      const space = await loadSpace(tx, spaceId);
       assertSongsInLineup(space.lineup, input.songIds);
-      const ctx = await loadCallContext(tx, [spaceId]);
+      const ctx = await loadRehearsalContext(tx, access);
       const toDto = (row: RehearsalRow) =>
         toRehearsalDtos([row], ctx, viewerOf(access))[0];
-      await this.assertNotDuplicate(tx, spaceId, null, input, toDto);
-      const planned = await tx.rehearsal.count({ where: { spaceId } });
-      assertRoom(
-        planned + 1,
-        LIMITS.rehearsalsPerShow,
-        because('rehearsal/max', { max: LIMITS.rehearsalsPerShow }),
-      );
-
-      const created = await tx.rehearsal.create({
-        data: {
-          spaceId,
-          ...toColumns(input),
-          updatedById: access.member.id,
-        },
-        include: REHEARSAL_INCLUDE,
-      });
-      return this.withWarnings(tx, access, toDto(created));
+      const created = await insertRehearsal(tx, access, input, toDto);
+      return withWarnings(tx, access, toDto(created));
     });
 
     this.realtime.publish({
@@ -262,59 +316,32 @@ export class RehearsalsService {
     const access = await this.access.spaceManager(userId, spaceId);
     const result = await this.prisma.$transaction(async (tx) => {
       await lockSpace(tx, spaceId);
-      const space = await this.loadSpace(tx, spaceId);
+      const space = await loadSpace(tx, spaceId);
       const existing = await loadRehearsal(tx, spaceId, rehearsalId);
-      const ctx = await loadCallContext(tx, [spaceId]);
+      const ctx = await loadRehearsalContext(tx, access);
       const toDto = (row: RehearsalRow) =>
         toRehearsalDtos([row], ctx, viewerOf(access))[0];
       if (existing.version !== input.version) {
         throw staleVersion(toDto(existing));
       }
       assertSongsInLineup(space.lineup, input.songIds);
-      await this.assertNotDuplicate(tx, spaceId, rehearsalId, input, toDto);
-
-      const now = Date.now();
-      const columns = toColumns(input);
-      // "Changed · was …": remember the old time and place when a rehearsal still ahead moves.
-      const moved = isMoved(existing, columns);
-      const tracksChange = moved && existing.startsAt.getTime() > now;
-      // A yes to Tuesday is not a yes to Thursday: everyone answers again. Whoever moves it knows the new time, so
-      // their yes stays while they are called. When it is over, nobody can answer again: a correction keeps the answers.
-      if (moved && columns.endsAt.getTime() > now) {
-        const memberId = access.member.id;
-        const isCalled = calledMemberIds(
-          input,
-          ctx.partsBySongId,
-          ctx.membersBySpace.get(spaceId) ?? [],
-        ).includes(memberId);
-        await tx.rehearsalReply.deleteMany({
-          where: {
-            rehearsalId,
-            ...(isCalled && { NOT: { memberId, reply: 'yes' } }),
-          },
-        });
-      }
-
-      const updated = await tx.rehearsal.update({
-        where: { id: rehearsalId },
-        data: {
-          ...columns,
-          ...(tracksChange
-            ? {
-                previous: asJson({
-                  startsAt: existing.startsAt.toISOString(),
-                  endsAt: existing.endsAt.toISOString(),
-                  location: existing.location,
-                }),
-                changedAt: new Date(now),
-              }
-            : {}),
-          updatedById: access.member.id,
-          version: { increment: 1 },
-        },
-        include: REHEARSAL_INCLUDE,
-      });
-      return this.withWarnings(tx, access, toDto(updated));
+      const called = calledMemberIds(
+        input,
+        ctx.partsBySongId,
+        ctx.membersBySpace.get(spaceId) ?? [],
+      );
+      const updated = await moveRehearsal(
+        tx,
+        access,
+        existing,
+        input,
+        called,
+        toDto,
+      );
+      // The other times that were possible for it can be gone now.
+      const after = await loadRehearsalContext(tx, access);
+      const [dto] = toRehearsalDtos([updated], after, viewerOf(access));
+      return withWarnings(tx, access, dto);
     });
 
     this.realtime.publish({
@@ -370,13 +397,14 @@ export class RehearsalsService {
           data: { note: '' },
         });
         const row = await loadRehearsal(tx, spaceId, rehearsalId);
-        const ctx = await loadCallContext(tx, [spaceId]);
+        const ctx = await loadRehearsalContext(tx, access);
         const [rehearsal] = toRehearsalDtos([row], ctx, viewerOf(access));
         return { removed: removed.count > 0, rehearsal };
       },
     );
-    // Also when an admin has replaced the answer meanwhile: only their undo still has the note then.
+    // Also when an admin has replaced the answer meanwhile, or a new time was set: only their undo still has the note then.
     this.undo.outdate(replySubject(access, rehearsalId, memberId));
+    this.undo.removeNote(rehearsalId, memberId);
     if (removed) this.publishReply(access, rehearsalId, req);
     return rehearsal;
   }
@@ -485,7 +513,7 @@ export class RehearsalsService {
     const spaceId = access.space.id;
     const reload = () => loadRehearsal(tx, spaceId, rehearsalId);
     const row = await reload();
-    const ctx = await loadCallContext(tx, [spaceId]);
+    const ctx = await loadRehearsalContext(tx, access);
     const toDto = (row: RehearsalRow) =>
       toRehearsalDtos([row], ctx, viewerOf(access))[0];
     if (!toDto(row).calledMemberIds.includes(memberId)) {
@@ -572,100 +600,68 @@ export class RehearsalsService {
       origin: req.clientId,
     });
   }
+}
 
-  private async loadSpace(tx: Tx, spaceId: string) {
-    const space = await tx.space.findUnique({
-      where: { id: spaceId },
-      select: { lineup: true },
-    });
-    if (!space) throw notFound();
-    return space;
-  }
+export async function loadSpace(tx: Tx, spaceId: string) {
+  const space = await tx.space.findUnique({
+    where: { id: spaceId },
+    select: { lineup: true },
+  });
+  if (!space) throw notFound();
+  return space;
+}
 
-  /** Same time, place, songs and cast flag as another rehearsal of this show → 409 with that rehearsal. */
-  private async assertNotDuplicate(
-    tx: Tx,
-    spaceId: string,
-    selfId: string | null,
-    input: CreateRehearsalInput,
-    toDto: (row: RehearsalRow) => RehearsalDto,
-  ): Promise<void> {
-    const candidate = {
-      ...input,
-      start: Date.parse(input.startsAt),
-      end: Date.parse(input.endsAt),
-    };
-    const rows = await tx.rehearsal.findMany({
-      where: { spaceId, ...(selfId ? { id: { not: selfId } } : {}) },
-      include: REHEARSAL_INCLUDE,
-    });
-    const dup = rows.find((r) =>
-      isSameRehearsal(
-        {
-          ...toInterval(r),
-          location: r.location,
-          fullCast: r.fullCast,
-          songIds: parseStringArray(r.songIds),
+/**
+ * The saved rehearsal with warnings across the whole club. Never blocking. A time that suits everybody can be set by somebody who
+ * does not run the show: for them the free time of the others is not even read.
+ */
+export async function withWarnings(
+  tx: Tx,
+  access: SpaceAccess,
+  rehearsal: RehearsalDto,
+): Promise<RehearsalWriteResultDto> {
+  const { space } = access;
+  const time = {
+    start: Date.parse(rehearsal.startsAt),
+    end: Date.parse(rehearsal.endsAt),
+  };
+  const slots = access.canManage
+    ? await tx.availabilitySlot.findMany({
+        where: {
+          memberId: { in: rehearsal.calledMemberIds },
+          startsAt: { lt: new Date(time.end) },
+          endsAt: { gt: new Date(time.start) },
         },
-        candidate,
-      ),
-    );
-    if (dup) {
-      throw new AppError(
-        409,
-        'rehearsal/duplicate',
-        because('rehearsal/exists'),
-        { existing: toDto(dup) },
-      );
-    }
+        select: { memberId: true, startsAt: true, endsAt: true },
+      })
+    : [];
+  const slotsByMember: Record<string, Interval[]> = {};
+  for (const s of slots) {
+    (slotsByMember[s.memberId] ??= []).push(toInterval(s));
   }
 
-  /** The saved rehearsal with warnings across the whole club. Never blocking. */
-  private async withWarnings(
-    tx: Tx,
-    access: SpaceAccess,
-    rehearsal: RehearsalDto,
-  ): Promise<RehearsalWriteResultDto> {
-    const { space } = access;
-    const time = {
-      start: Date.parse(rehearsal.startsAt),
-      end: Date.parse(rehearsal.endsAt),
-    };
-    const slots = await tx.availabilitySlot.findMany({
-      where: {
-        memberId: { in: rehearsal.calledMemberIds },
-        startsAt: { lt: new Date(time.end) },
-        endsAt: { gt: new Date(time.start) },
-      },
-      select: { memberId: true, startsAt: true, endsAt: true },
-    });
-    const slotsByMember: Record<string, Interval[]> = {};
-    for (const s of slots) {
-      (slotsByMember[s.memberId] ??= []).push(toInterval(s));
-    }
-
-    const warnings = rehearsalWarnings(
-      { ...rehearsal, ...time },
-      {
-        others: await clubRehearsals(tx, space.workspaceId, time),
-        slotsByMember,
-        now: Date.now(),
-        showAt: space.eventAt.getTime(),
-      },
-    );
-    return { rehearsal, warnings: await warningsFor(tx, access, warnings) };
-  }
+  const warnings = rehearsalWarnings(
+    { ...rehearsal, ...time },
+    {
+      others: await clubRehearsals(tx, space.workspaceId, time),
+      slotsByMember,
+      now: Date.now(),
+      showAt: space.eventAt.getTime(),
+    },
+  );
+  return { rehearsal, warnings: await warningsFor(tx, access, warnings) };
 }
 
 /**
  * What this person may read of the warnings about a rehearsal. Who is free, and who is needed in a show they cannot open, is
- * only for whoever still plans this one.
+ * only for whoever still plans this one. Whoever does not run it reads nothing about other people.
  */
 export async function warningsFor(
   db: Db,
   access: SpaceAccess,
   warnings: RehearsalWarning[],
 ): Promise<RehearsalWarning[]> {
+  if (!access.canManage) return warnings.filter((w) => !('memberIds' in w));
   const theirs = await db.spaceMember.findMany({
     where: { memberId: access.member.id },
     select: { spaceId: true },

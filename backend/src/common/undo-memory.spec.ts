@@ -11,6 +11,7 @@ const lost: UndoData['removed-person'] = {
   replies: [],
   removedAt: new Date(0),
   gear: [],
+  pollAnswers: [],
 };
 const about = (more: Partial<UndoSubject> = {}): UndoSubject => ({
   workspaceId: 'club',
@@ -123,6 +124,19 @@ describe('UndoMemory', () => {
     ).resolves.toBe(lost);
     keep();
     undo.forget({ workspaceId: 'club' });
+    expect(undo.size).toBe(0);
+  });
+
+  it('keeps a kind that leaves out by itself who was removed, but not what is theirs to use', () => {
+    const own = about({ memberId: 'tam', rehearsalId: 'r1' });
+    const setTime = {} as UndoData['set-time'];
+    undo.keep('set-time', own, 'tam', setTime, ['linh']);
+    undo.keep('gear', about({ memberId: 'tam' }), 'tam', { rows: [] }, [
+      'linh',
+    ]);
+    undo.forget({ spaceId: 'show', memberId: 'linh' }, 'set-time');
+    expect(undo.size).toBe(1);
+    undo.forget({ spaceId: 'show', memberId: 'tam' });
     expect(undo.size).toBe(0);
   });
 

@@ -110,6 +110,37 @@ export const needs = {
       `The rehearsal is ${countdown(days)} at ${time}.`,
     action: "Answer",
   },
+  /** `name`: shared.poll.nameInside. Somebody has to set the time. */
+  settle: {
+    title: ({ name }: { name: string }) => `Set the time for ${name}`,
+    /** `day`: the one that suits everybody. */
+    nobodyMissing: ({ day: d }: { day: Day }) =>
+      `Nobody is missing on ${day(d)}.`,
+    allAnswered: "Everyone has answered.",
+    dayOver: ({ people }: { people: Who }) =>
+      `The answer day has passed. Still waiting for ${who(people, NAMES)}.`,
+    /** `days`: 0 today, 1 tomorrow. */
+    firstIsNear: ({ days }: { days: number }) =>
+      `The first time is ${countdown(days)}.`,
+    action: "Set the time",
+  },
+  /** The time of a rehearsal is being chosen, and some have said nothing. */
+  choosing: {
+    title: ({ people, name }: { people: number; name: string }) =>
+      `${count(people, "person", "people")} ${people === 1 ? "hasn't" : "haven't"} answered for ${name}`,
+    why: ({ days, people }: { days: number; people: Who }) =>
+      `Answer by ${countdown(days)}. Still waiting for ${who(people, NAMES)}.`,
+    onlyYou: ({ name }: { name: string }) => `You haven't answered for ${name}`,
+    whyOnlyYou: ({ days }: { days: number }) => `Answer by ${countdown(days)}.`,
+    action: "Answer",
+  },
+  /** Somebody who can't come to a set rehearsal knows a better time. `day`: when it is now. */
+  asked: {
+    title: ({ names, day: d }: { names: string[]; day: Day }) =>
+      `${first(names, NAMES)} ${names.length === 1 ? "suggests" : "suggest"} another time for ${day(d)}`,
+    why: "Set that time, choose again together, or keep it.",
+    action: "See the time",
+  },
   gear: {
     /** `things`: the names of those nobody brings. */
     title: ({ things }: { things: string[] }) =>

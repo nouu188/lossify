@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
-import type { SpaceSummaryDto } from "@/contracts/api"
+import type { PictureSortDto, SpaceSummaryDto } from "@/contracts/api"
 import { aShow, NOW } from "@/lib/overview.fixture"
-import { anAlbum } from "@/pages/show/pictures/pictures.fixture"
+import { aPicture, noBackstage } from "@/pages/show/pictures/backstage.fixture"
+import { anAlbum, aSort } from "@/pages/show/pictures/pictures.fixture"
 import ShowsPage from "@/pages/shows/shows-page"
 import { json, stubApi } from "@/test/api"
 import { inVietnamese, vi as vietnamese } from "@/test/languages"
@@ -28,7 +29,10 @@ function open(
   role: "admin" | "member",
   shows: SpaceSummaryDto[],
   /** The shows that have pictures. */
-  withPictures: string[] = []
+  withPictures: string[] = [],
+  sort: PictureSortDto | null = null,
+  /** The shows with a backstage picture. */
+  withBackstage: string[] = []
 ) {
   store.dispatch(api.util.resetApiState())
   const membership = {
@@ -50,6 +54,14 @@ function open(
       return json({
         user: { id: "u", name: "Me", email: "me@x.org", avatarUrl: null },
         memberships: [membership],
+      })
+    if (pathname.endsWith("/pictures/sort")) return json({ sort })
+    if (pathname.endsWith("/backstage"))
+      return json({
+        ...noBackstage,
+        pictures: withBackstage.some((id) => pathname.includes(`/${id}/`))
+          ? [aPicture("a", 60)]
+          : [],
       })
     const [, ofShow] = /spaces\/(.*)\/pictures$/.exec(pathname) ?? []
     return json(
@@ -119,6 +131,23 @@ describe("the way to the pictures of the last show", () => {
     cleanup()
     open("member", [ahead.space, past(14)], all)
     expect(await screen.findByRole("link", { name: /^Xem ảnh/ })).toBeVisible()
+  })
+
+  it("leads to sorting them for as long as some are left", async () => {
+    open("member", [ahead.space, past(3)], all, aSort())
+    const sorting = await screen.findByRole("link", {
+      name: "Lọc ảnh của “Đêm 3”",
+    })
+    expect(sorting).toHaveAttribute("href", "/app/shows/in--3/pictures/sort")
+    expect(sorting).toHaveTextContent("Lọc ảnh")
+    expect(link()).toBeNull()
+  })
+
+  it("is there too when the show has only backstage pictures", async () => {
+    open("member", [ahead.space, past(3)], [], null, ["in--3"])
+    expect(
+      await screen.findByRole("link", { name: "Xem ảnh của “Đêm 3”" })
+    ).toHaveAttribute("href", "/app/shows/in--3/pictures")
   })
 
   it("is not there without pictures, and nobody asks for old ones", async () => {

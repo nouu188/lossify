@@ -10,6 +10,7 @@ import { UserThrottlerGuard } from './common/user-throttler.guard';
 import { ENV } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { AiModule } from './modules/ai/ai.module';
+import { BackstageModule } from './modules/backstage/backstage.module';
 import { GearModule } from './modules/gear/gear.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { InsightsModule } from './modules/insights/insights.module';
@@ -37,6 +38,7 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     SchedulingModule,
     MusicModule,
     PicturesModule,
+    BackstageModule,
     AiModule,
     InsightsModule,
   ],

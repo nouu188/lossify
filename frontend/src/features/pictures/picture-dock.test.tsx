@@ -219,8 +219,8 @@ describe("full screen", () => {
     ).toBeNull()
   })
 
-  it("takes nothing out of a folder in Drive", async () => {
-    await look(1, {
+  it("hides a picture of a folder, and brings it back", async () => {
+    const { requests } = await look(1, {
       listsFolders: true,
       albums: [aFolder(1)],
       folders: { f1: inFolder("Evening", [1, 2]) },
@@ -228,9 +228,15 @@ describe("full screen", () => {
     fireEvent.click(theOne())
     await wait(50)
     expect(full()).toHaveAccessibleName("IMG_2401")
-    expect(
-      screen.queryByRole("button", { name: "Remove this picture" })
-    ).toBeNull()
+    fireEvent.click(button("Remove this picture"))
+    await wait(50)
+    expect(full()).toHaveAccessibleName("IMG_2402")
+    expect(requests.at(-1)?.url).not.toMatch(/\/remove$/)
+    // The folder itself is not asked for again.
+    expect(requests.filter(({ url }) => url.endsWith("/files"))).toHaveLength(1)
+    fireEvent.click(button("Undo"))
+    await wait(100)
+    expect(full()).toHaveTextContent("2 of 2")
   })
 })
 

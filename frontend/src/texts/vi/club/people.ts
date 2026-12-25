@@ -115,7 +115,7 @@ export const people: ClubTexts["people"] = {
     button: "Đưa ra khỏi câu lạc bộ",
     question: ({ name }) => `Đưa ${name} ra khỏi câu lạc bộ?`,
     text: ({ name, linkWorks }) =>
-      `${name} cũng ra khỏi mọi chương trình. Phân công, câu trả lời và giờ rảnh của ${name} sẽ bị xóa. ${linkWorks ? "Link mời cũng tắt, nên không vào lại bằng link đó được. " : ""}Không hoàn tác được.`,
+      `${name} cũng ra khỏi mọi chương trình. Phân công, câu trả lời và giờ rảnh của ${name} sẽ bị xóa. Ảnh hậu trường ${name} đã chụp cũng bị xóa, trừ ảnh được giữ lại. ${linkWorks ? "Link mời cũng tắt, nên không vào lại bằng link đó được. " : ""}Không hoàn tác được.`,
     withInvitations: ({ name, n }) =>
       `Thu hồi cả ${n === 1 ? "" : `${n} `}lời mời ${name} đã gửi mà chưa có người nhận`,
     withInvitationsWhy: (n) =>

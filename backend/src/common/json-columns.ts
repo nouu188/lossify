@@ -9,6 +9,7 @@ import type {
   LineupSection,
   SongCue,
   SongPart,
+  SortLeftOutDto,
   WriterDto,
 } from '../contracts/api';
 import { coverFor } from '../contracts/logic';
@@ -39,6 +40,14 @@ const intervalsSchema = z.array(
 const driveRefsSchema = z.array(
   z.object({ driveId: z.string(), resourceKey: z.string().nullable() }),
 );
+const leftOutSchema = z.object({
+  videos: z.number(),
+  raw: z.number(),
+  doubles: z.number(),
+  unreadable: z.number(),
+  closedFolders: z.number(),
+  more: z.enum(['pictures', 'folders']).nullable(),
+});
 const previousSchema = z
   .object({ startsAt: z.string(), endsAt: z.string(), location: z.string() })
   .nullable();
@@ -85,6 +94,16 @@ export const parseIntervals = (value: unknown): Interval[] =>
   parseOr(intervalsSchema, value, [], 'intervals');
 export const parseDriveRefs = (value: unknown): DriveRef[] =>
   parseOr(driveRefsSchema, value, [], 'pictures');
+export const NOTHING_LEFT_OUT: SortLeftOutDto = {
+  videos: 0,
+  raw: 0,
+  doubles: 0,
+  unreadable: 0,
+  closedFolders: 0,
+  more: null,
+};
+export const parseLeftOut = (value: unknown): SortLeftOutDto =>
+  parseOr(leftOutSchema, value, NOTHING_LEFT_OUT, 'numbers of a look');
 export const parsePrevious = (value: unknown): RehearsalPrevious =>
   parseOr(previousSchema, value, null, 'previous');
 /** Old and new values in the club's history; null when an entry has none. */

@@ -6,14 +6,19 @@ import {
   type Resolver,
 } from "react-hook-form"
 
-import { toast } from "@/components/ui/toast"
-import type { RehearsalDto } from "@/contracts/api"
+import { toast } from "@/lib/toasts"
 import { HOUR, zonedParts } from "@/contracts/logic"
 import { discardDraft, readDraft, writeDraft } from "@/hooks/use-draft"
+import { whenIdle } from "@/lib/when-idle"
+import {
+  isPoll,
+  type Planned,
+} from "@/pages/show/rehearsals/planner/chosen-times"
+import { loadChecks } from "@/pages/show/rehearsals/planner/load-checks"
 import {
   emptyValues,
   myChanges,
-  validateRehearsal,
+  valuesFromPoll,
   valuesFromRehearsal,
   type RehearsalFormErrors,
   type RehearsalFormField,
@@ -34,6 +39,7 @@ const RESUME_MS = HOUR
 export function useRehearsalForm({
   spaceId,
   rehearsal,
+  onlyTimes = false,
   prefillSongIds,
   prefillStart,
   byHour = false,
@@ -41,7 +47,10 @@ export function useRehearsalForm({
   timeZone,
 }: {
   spaceId: string
-  rehearsal: RehearsalDto | undefined
+  /** What is being changed. */
+  rehearsal: Planned | undefined
+  /** Other times for a rehearsal that has one. */
+  onlyTimes?: boolean
   /** Already in the lineup, in the order they were asked for. */
   prefillSongIds: string[]
   prefillStart?: number
@@ -58,23 +67,47 @@ export function useRehearsalForm({
   const [at] = useState(
     () => prefillStart && zonedParts(prefillStart, timeZone)
   )
+  const valuesOf = (of: Planned): RehearsalFormValues => {
+    if (isPoll(of)) return valuesFromPoll(of, timeZone)
+    const values = valuesFromRehearsal(of, timeZone)
+    return onlyTimes ? { ...values, date: "", together: true } : values
+  }
   const defaults = base
-    ? valuesFromRehearsal(base, timeZone)
+    ? valuesOf(base)
     : (again ?? {
         ...emptyValues(askedFor, at || undefined),
         fullCast: byHour && askedFor.length === 0,
       })
   // A draft of an older version, or one that started from other songs, another time or another view, is never restored.
-  const draftKey = `rehearsal.${spaceId}.${base ? `${base.id}.v${base.version}` : ["new", ...(byHour ? ["hours"] : []), ...askedFor, ...(at ? [at.ymd, at.hm] : [])].join(".")}`
+  const draftKey = `rehearsal.${spaceId}.${base ? `${base.id}.v${base.version}${onlyTimes ? ".again" : ""}` : ["new", ...(byHour ? ["hours"] : []), ...askedFor, ...(at ? [at.ymd, at.hm] : [])].join(".")}`
   const [restored] = useState(() => {
     const stored = readDraft<StoredDraft>(draftKey)
     return stored && (rehearsal || Date.now() - stored.at < RESUME_MS)
-      ? stored.values
+      ? // It may be from before there were all of these fields.
+        { ...defaults, ...stored.values }
       : null
   })
 
-  const resolver: Resolver<RehearsalFormValues> = (values) => {
-    const result = validateRehearsal(values, timeZone)
+  useEffect(() => {
+    whenIdle(() => {
+      if (navigator.onLine) loadChecks().catch(() => undefined)
+    })
+  }, [])
+  const resolver: Resolver<RehearsalFormValues> = async (values) => {
+    const checks = await loadChecks().catch(() => null)
+    // The server goes by the same rules. Saving says what is wrong, also when it is the connection.
+    if (!checks) return { values, errors: {} }
+    const result = values.together
+      ? checks.validateTimes(values, rehearsal, {
+          now: Date.now(),
+          timeZone,
+          present:
+            rehearsal && !isPoll(rehearsal)
+              ? Date.parse(rehearsal.startsAt)
+              : undefined,
+          onlyTimes,
+        })
+      : checks.validateRehearsal(values, timeZone)
     if (result.ok) return { values, errors: {} }
     const errors = Object.fromEntries(
       Object.entries(result.errors).map(([field, message]) => [
@@ -141,10 +174,10 @@ export function useRehearsalForm({
 
   /** Continues from a version somebody else saved: all of theirs, or theirs with my own changes on top. */
   const continueFrom = (
-    newer: RehearsalDto,
+    newer: Planned,
     keepMine: boolean
   ): RehearsalFormValues => {
-    const theirs = valuesFromRehearsal(newer, timeZone)
+    const theirs = valuesOf(newer)
     const mine = keepMine ? myChanges(defaults, form.getValues()) : {}
     discardDraft(draftKey)
     setBase(newer)
@@ -163,6 +196,7 @@ export function useRehearsalForm({
   return {
     form,
     base,
+    valuesOf,
     values,
     isDirty,
     usualStart: defaults.start,

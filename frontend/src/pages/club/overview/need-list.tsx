@@ -11,9 +11,9 @@ import { useTexts } from "@/texts"
 /** An evening's worth. The rest is one tap away. */
 const FOLDED = 4
 
-/** Only a clash can be there twice for one show, each time about another rehearsal. */
-const keyOf = ({ kind, show, action }: Need) =>
-  `${kind}-${show?.id}-${"to" in action ? action.to : ""}`
+/** Only what is about a rehearsal can be there twice for one show, each time about another one. */
+const keyOf = ({ kind, show, action, about }: Need) =>
+  `${kind}-${show?.id}-${about ?? ("to" in action ? action.to : "")}`
 
 /**
  * What else is open: the four most urgent things in full, the rest behind a button, by show. What can wait stays

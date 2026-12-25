@@ -51,6 +51,14 @@ export const clockOf = ({ start, end }: Interval, timeZone: string) => ({
   to: endHm(zonedParts(end, timeZone).hm),
 })
 
+/** The hours in which a time begins or ends at half past. */
+export const halfHours = (slots: Interval[], timeZone: string): number[] =>
+  slots
+    .flatMap(({ start, end }) => [start, end])
+    .map((at) => zonedParts(at, timeZone).minutes)
+    .filter((minutes) => minutes % 60 === 30)
+    .map((minutes) => Math.floor(minutes / 60))
+
 /* From week to week ----------------------------------------------------------------------------- */
 
 /** Up to so many weeks back somebody's last times are found. */

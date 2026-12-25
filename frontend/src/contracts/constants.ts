@@ -84,6 +84,15 @@ export type Readiness = (typeof READINESS)[number]
 export const REHEARSAL_REPLIES = ["yes", "late", "no"] as const
 export type RehearsalReply = (typeof REHEARSAL_REPLIES)[number]
 
+/**
+ * Where the choice of a time stands. "open": everybody needed is asked. "asked": only for a rehearsal that is set, somebody needed
+ * has suggested another time. "kept": it ended with the time that was set.
+ */
+export const POLL_STATES = ["open", "asked", "kept"] as const
+export type PollState = (typeof POLL_STATES)[number]
+/** Days people have to answer, when the times are not nearer (logic.answerDay). */
+export const POLL_ANSWER_DAYS = 2
+
 /** Answers to "can you bring this?". */
 export const GEAR_ANSWERS = ["yes", "no"] as const
 export type GearAnswer = (typeof GEAR_ANSWERS)[number]
@@ -124,6 +133,12 @@ export const LIMITS = {
   emailsPerRequest: 200,
   rangeMaxDays: 62,
   rehearsalMaxHours: 12,
+  /* Times to choose from for one rehearsal. Only those still ahead count. */
+  /** From whoever runs it. */
+  timesPerPoll: 6,
+  /** From all members together, and from one of them. */
+  suggestionsPerPoll: 4,
+  suggestionsPerMember: 2,
   slotMaxHours: 16,
   inviteTtlDays: 14,
   /** Waiting invitations by email that one person sees at a time, so that many clubs cannot bury somebody in them. */
@@ -146,11 +161,15 @@ export const LIMITS = {
   gearPerShow: 60,
   sectionsPerShow: 20,
   rehearsalsPerShow: 100,
+  /** Rehearsals without a time yet. */
+  pollsPerShow: 20,
   albumsPerShow: 30,
   /** Single pictures in one album, and links in one paste. */
   picturesPerAlbum: 500,
-  /** Files of one Drive folder that the tab lists. The rest is one press away, in Google Drive. */
+  /** Files of one Drive folder that the tab lists. The rest is one press away, in Google Drive. Sorting looks at more: SORT. */
   filesPerFolder: 1000,
+  /** Single pictures that admins took off one show. */
+  hiddenPicturesPerShow: 1000,
   /** Blocks of free time that are not over yet. */
   slotsPerPerson: 300,
 } as const
@@ -158,6 +177,30 @@ export const LIMITS = {
 /** Lists that come out of sorting the pictures of a show together. The picture dock can show one of them. */
 export const SORT_LISTS = ["chosen", "best", "skipped"] as const
 export type SortList = (typeof SORT_LISTS)[number]
+
+/** What somebody says about one picture. */
+export const SORT_CHOICES = ["skip", "choose", "best"] as const
+export type SortChoice = (typeof SORT_CHOICES)[number]
+/** "failed": it did not load, so there is nothing to say yet. */
+export const SORT_ANSWERS = [...SORT_CHOICES, "failed"] as const
+export type SortAnswer = (typeof SORT_ANSWERS)[number]
+
+/** Sorting the pictures of a show together. */
+export const SORT = {
+  /** Pictures that one person gets at a time: about two minutes. */
+  perPerson: 40,
+  /** Of these, how many can be marked as the best ones. */
+  best: 2,
+  /** In one show. Videos, copies and RAW files beside their JPG do not count. */
+  pictures: 10_000,
+  /** The button stands on an album from here on. Below, the menu has it. */
+  from: 100,
+  hintMax: 90,
+  /** Originals for one press. */
+  originals: 20,
+  /** From so many best ones on, admins read that the editor can start. */
+  forEditor: 60,
+} as const
 
 /* Club admins: overview, charts, history */
 
@@ -182,6 +225,10 @@ export const CLUB_EVENT_GROUPS = {
     "show-admin-removed",
     "pictures-added",
     "pictures-removed",
+    /** Also when the whole club is asked later. */
+    "sort-started",
+    /** With everything that was chosen. */
+    "sort-removed",
   ],
   club: [
     "club-started",
@@ -200,6 +247,9 @@ export const CLUB_EVENT_GROUPS = {
     /** The switch "Coordinators can invite people". */
     "show-admins-invite-on",
     "show-admins-invite-off",
+    /** The switch "Everybody in a show can add backstage pictures". */
+    "members-pictures-on",
+    "members-pictures-off",
     "ai-on",
     "ai-off",
   ],
@@ -255,4 +305,33 @@ export const AI_LIMITS = {
   auditDays: 180,
   /** A conversation starts over after this many messages from the person. */
   turnsPerConversation: 20,
+} as const
+
+/** Backstage pictures: taken in the app, for the people of the show. */
+export const BACKSTAGE = {
+  /** What one person adds in 24 hours, in all shows together. What they took back counts. */
+  perDay: 30,
+  /** Pictures of others that somebody who runs nothing can delete in 24 hours. */
+  deletedPerDay: 30,
+  perShow: 1000,
+  keptPerShow: 200,
+  /** Pictures can be added until this many days after the show. */
+  addDays: 14,
+  /** Nobody sees them any more, this many days after the show. */
+  daysAfter: 30,
+  /** Those that an admin keeps. */
+  keptDaysAfter: 730,
+  /** A show can have a date years ahead. No picture that nobody keeps is shown longer than this. */
+  mostDays: 400,
+  noteMax: 90,
+  /** Of the picture, and of the small one for lists. The page makes them smaller until they fit. */
+  pictureBytes: 500_000,
+  smallBytes: 60_000,
+  /** Pixels. A panorama has a short side below 1080. */
+  shortSide: 1080,
+  longSide: 2400,
+  smallShortSide: 360,
+  smallLongSide: 800,
+  /** Of one club. */
+  clubBytes: 1_000_000_000,
 } as const

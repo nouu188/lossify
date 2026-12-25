@@ -14,6 +14,7 @@ import { QueryState } from "@/components/states/query-state"
 import { RegionError } from "@/components/states/region-error"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useHashTarget } from "@/hooks/use-hash-target"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
 import { adminsToAsk, workingLink } from "@/lib/invites"
 import { AddByEmail } from "@/pages/club/people/add-by-email"
@@ -59,12 +60,29 @@ function ClubPeople() {
     people.data !== undefined &&
     shows.data !== undefined &&
     (!askedNoSong || overview.data !== undefined)
+  // The parts of this page come in an order that follows from all of them, so they appear together.
+  const { waits } = useShortWait(
+    [club, people, shows, requests, overview].some((part) => part.isLoading)
+  )
   useHashTarget(
     hasMembers &&
       (!canInvite || club.data !== undefined) &&
       (!isClubAdmin || !requests.isLoading)
   )
   if (!workspaceId) return null
+  const skeleton = <Skeleton className="h-96" />
+  if (waits)
+    return (
+      <QueryState
+        isLoading
+        isError={false}
+        hasData={false}
+        what={t.what}
+        skeleton={skeleton}
+      >
+        {null}
+      </QueryState>
+    )
 
   const members = (
     <section id="members" tabIndex={-1} className="outline-none">
@@ -81,7 +99,7 @@ function ClubPeople() {
           void shows.refetch()
           if (askedNoSong) void overview.refetch()
         }}
-        skeleton={<Skeleton className="h-96" />}
+        skeleton={skeleton}
       >
         {people.data && shows.data && (
           <ClubMembers

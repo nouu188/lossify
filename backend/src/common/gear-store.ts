@@ -113,14 +113,12 @@ export async function moveGear(
 }
 
 /**
- * Who of these can stand on their things again: whoever is in the show. Whoever wrote down an answer for them may have left
- * the club since.
+ * Whose word about a thing, or about a time of a rehearsal, can come back: that of whoever is in the show. Whoever wrote it
+ * down for them may have left the club since.
  */
-export async function whoCanComeBack(
-  tx: Tx,
-  spaceId: string,
-  people: GearBringer[],
-): Promise<GearBringer[]> {
+export async function whoCanComeBack<
+  P extends Pick<GearBringer, 'memberId' | 'setById' | 'setByName'>,
+>(tx: Tx, spaceId: string, people: P[]): Promise<P[]> {
   const memberIds = people.map((person) => person.memberId);
   const inShow = await tx.spaceMember.findMany({
     where: { spaceId, memberId: { in: memberIds } },

@@ -16,6 +16,7 @@ import { useTexts } from "@/texts"
 
 /**
  * What an admin can do with an album. Nothing here asks first: Undo brings an album back, and Drive keeps everything.
+ * Only an album that others have sorted does, in album-section.tsx.
  * It stays, unseen, while the name is changed: a menu that goes while it closes hands the focus to whatever had it
  * before.
  */
@@ -27,6 +28,7 @@ export function AlbumMenu({
   isListed,
   onAddHere,
   onRename,
+  onSort,
   onRemove,
 }: {
   ref: Ref<HTMLButtonElement>
@@ -39,6 +41,8 @@ export function AlbumMenu({
   /** Left out for a folder. */
   onAddHere?: () => void
   onRename: () => void
+  /** Left out where there is nothing to sort, or a button for it. */
+  onSort?: () => void
   onRemove: () => void
 }) {
   const t = useTexts("pictures")
@@ -73,6 +77,11 @@ export function AlbumMenu({
           <DropdownMenuItem onClick={onRename}>
             {t.common.rename}
           </DropdownMenuItem>
+          {onSort && (
+            <DropdownMenuItem onClick={onSort}>
+              {t.sort.together}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => void sendMessage(message)}>
             {sendLabel(t.shared.send.pictures)}
           </DropdownMenuItem>

@@ -15,8 +15,13 @@ import { PendingButton } from "@/components/shared/pending-button"
 import { ConflictNotice } from "@/components/states/conflict-notice"
 import { LiveRegion } from "@/components/states/live-region"
 import { Button } from "@/components/ui/button"
-import type { RehearsalDto } from "@/contracts/api"
-import { addDaysYmd, lineupSongIds, zonedParts } from "@/contracts/logic"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  addDaysYmd,
+  lineupSongIds,
+  zonedParts,
+  type Interval,
+} from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useShowOver } from "@/hooks/use-show-over"
 import { useViewParams } from "@/hooks/use-view-params"
@@ -27,10 +32,19 @@ import { dayOfYmd, mondayOf } from "@/lib/month-grid"
 import { minutesBetweenHm } from "@/lib/clock"
 import { cn } from "@/lib/utils"
 import type { Likelihood } from "@/pages/show/rehearsals/planner/attendance"
+import {
+  isPoll,
+  savedTimes,
+  whyNot,
+  withTime,
+  type Planned,
+} from "@/pages/show/rehearsals/planner/chosen-times"
 import { FindTime } from "@/pages/show/rehearsals/planner/find-time"
+import { severalTimes } from "@/pages/show/rehearsals/planner/late-parts"
 import { RunOrder } from "@/pages/show/rehearsals/planner/run-order"
 import { SavedPanel } from "@/pages/show/rehearsals/planner/saved-panel"
 import { SongStep } from "@/pages/show/rehearsals/planner/song-step"
+import { useChosenTimes } from "@/pages/show/rehearsals/planner/use-chosen-times"
 import {
   useConsequences,
   type PlannerData,
@@ -40,6 +54,7 @@ import { useSaveRehearsal } from "@/pages/show/rehearsals/planner/use-save-rehea
 import { WhenStep } from "@/pages/show/rehearsals/planner/when-step"
 import { WhereStep } from "@/pages/show/rehearsals/planner/where-step"
 import { WhoPanel } from "@/pages/show/rehearsals/planner/who-panel"
+import { usePollActions } from "@/pages/show/rehearsals/polls/use-poll-actions"
 import {
   addMinutesToHm,
   changesInWords,
@@ -47,6 +62,7 @@ import {
   namesOf,
   newsOf,
   valuesForAnother,
+  valuesFromPoll,
   valuesFromRehearsal,
   warningText,
   type RehearsalFormValues,
@@ -73,6 +89,7 @@ export interface Again {
  */
 export function Planner({
   data,
+  onlyTimes = false,
   prefillSongIds,
   prefillStart,
   opensByHour,
@@ -82,6 +99,8 @@ export function Planner({
   takeFocus,
 }: {
   data: PlannerData
+  /** Other times for a rehearsal that has one: nothing but the times. */
+  onlyTimes?: boolean
   prefillSongIds: string[]
   /** A time that was chosen on the way here. */
   prefillStart?: number
@@ -96,6 +115,7 @@ export function Planner({
   const {
     space,
     rehearsal,
+    poll,
     songById,
     memberById,
     showNames,
@@ -104,6 +124,8 @@ export function Planner({
     timeZone,
     now,
   } = data
+  /** What is being changed. undefined: it is a new one. */
+  const planned = rehearsal ?? poll
   const listHref = `/app/shows/${space.id}/rehearsals`
   const navigate = useNavigate()
   const wayBack = useWayBack(`/app/shows/${space.id}`, listHref)
@@ -129,7 +151,8 @@ export function Planner({
   }, [opensAtTimes])
   const rehearsalForm = useRehearsalForm({
     spaceId: space.id,
-    rehearsal,
+    rehearsal: planned,
+    onlyTimes,
     prefillSongIds,
     prefillStart,
     byHour: opensByHour,
@@ -139,6 +162,7 @@ export function Planner({
   const {
     form,
     base,
+    valuesOf,
     values,
     usualStart,
     change,
@@ -148,13 +172,22 @@ export function Planner({
   } = rehearsalForm
   const saving = useSaveRehearsal({
     spaceId: space.id,
-    rehearsal,
+    rehearsal: planned,
+    onlyTimes,
     timeZone,
     listHref,
     form: rehearsalForm,
   })
   const { newer } = saving
   const facts = useConsequences(data, values)
+  const { together } = values
+  const several = useChosenTimes({
+    values,
+    change,
+    saved: savedTimes(planned),
+    times: facts.times,
+    meId,
+  })
   const [byHour, setByHour] = useState(again?.byHour ?? opensByHour)
   // The week on show goes with the chosen time, until somebody turns to another one.
   const chosenWeek =
@@ -164,7 +197,11 @@ export function Planner({
     from: chosenWeek,
     to: again?.week ?? view.week ?? chosenWeek,
   })
-  const week = turned.from === chosenWeek ? turned.to : chosenWeek
+  // Of several times the first one decides, as long as nobody has turned.
+  const [first] = facts.times
+  const week =
+    (turned.from === chosenWeek ? turned.to : chosenWeek) ??
+    (first ? mondayOf(zonedParts(first.start, timeZone).ymd) : null)
   const isOver = useShowOver(space)
   const actions = useRehearsalActions({
     space,
@@ -175,6 +212,42 @@ export function Planner({
       navigate(listHref)
     },
   })
+  const choosing = usePollActions({
+    space,
+    songById,
+    memberById,
+    onCancelled: () => {
+      clearDraft()
+      navigate(listHref)
+    },
+  })
+
+  if (saving.chosen) {
+    const { poll: chosen, isNew } = saving.chosen
+    return (
+      <SavedPanel
+        heading={isNew ? t.polls.planner.started : planner.saved.changed}
+        text={t.polls.planner.startedText}
+        send={{
+          message: choosing.messageFor(chosen, rehearsal),
+          what: t.shared.send.times,
+        }}
+        // Those of every time were in view while choosing.
+        warnings={[]}
+        backTo={`${listHref}?answers=${chosen.id}`}
+        onAnother={
+          planned
+            ? undefined
+            : () =>
+                onAnother({
+                  values: valuesForAnother(valuesFromPoll(chosen, timeZone)),
+                  byHour,
+                  week,
+                })
+        }
+      />
+    )
+  }
 
   if (saving.saved) {
     const { result, previous } = saving.saved
@@ -225,6 +298,8 @@ export function Planner({
     return count ? words(count) : null
   }
   const isAhead = span !== null && span.end > now
+  const chosenCount =
+    facts.times.length > 0 ? t.polls.planner.chosen(facts.times.length) : null
   const free =
     say("can", planner.who.free) ??
     (attendees?.length && isAhead ? planner.who.free(0) : null)
@@ -257,8 +332,14 @@ export function Planner({
           link: chatLinks.freeTime(monday),
         })
   }
-  const pickStart = (start: number) => {
+  const pickStart = (start: number, hour?: Interval) => {
     const { ymd, hm } = zonedParts(start, timeZone)
+    if (together) {
+      // The week stays under the hand, whichever time is the first one then.
+      if (byHour) setTurned({ from: chosenWeek, to: mondayOf(ymd) })
+      several.toggle(start, hour)
+      return
+    }
     // Late in the evening there may be less left of the day.
     const durationMinutes = Math.min(
       values.durationMinutes,
@@ -271,8 +352,32 @@ export function Planner({
       durationMinutes,
     })
   }
+  /** What is chosen already goes along, both ways. */
+  const chooseTogether = (next: boolean) => {
+    const { span, times } = facts
+    setTurned({ from: next ? null : chosenWeek, to: week })
+    if (next)
+      change({
+        together: true,
+        ...(span &&
+          !whyNot(span.start, values.durationMinutes, { now, timeZone }) && {
+            ...withTime(values, [], span.start),
+            date: "",
+          }),
+      })
+    else if (values.date || times.length === 0) change({ together: false })
+    else {
+      const { ymd, hm } = zonedParts(times[0].start, timeZone)
+      change({
+        together: false,
+        date: ymd,
+        start: hm,
+        end: addMinutesToHm(hm, values.durationMinutes),
+      })
+    }
+  }
   /** Songs that left the lineup cannot be rehearsed, and the form says so. */
-  const save = (wanted: RehearsalFormValues, onto?: RehearsalDto) =>
+  const save = (wanted: RehearsalFormValues, onto?: Planned) =>
     void saving.save(
       {
         ...wanted,
@@ -288,7 +393,11 @@ export function Planner({
   }
   const saveButton = (
     <PendingButton type="submit" pending={saving.saving}>
-      {rehearsal ? planner.save : planner.book}
+      {(onlyTimes ? rehearsal?.again?.state === "open" : planned)
+        ? planner.save
+        : together
+          ? t.polls.planner.start
+          : planner.book}
     </PendingButton>
   )
 
@@ -299,9 +408,10 @@ export function Planner({
         spaceId={space.id}
         lineupSongs={facts.lineupSongs}
         timesBooked={facts.timesBooked}
+        beingChosen={facts.beingChosen}
         castSize={memberById.size}
         removedCount={facts.removedCount}
-        editing={rehearsal !== undefined}
+        editing={planned !== undefined}
       />
       {!values.fullCast && facts.pickedSongs.length > 0 && (
         <RunOrder
@@ -342,7 +452,13 @@ export function Planner({
       </BackLink>
       <PageHeader
         titleRef={title}
-        title={rehearsal ? t.rehearsals.edit : t.common.planRehearsal}
+        title={
+          onlyTimes
+            ? t.polls.again.choose
+            : planned
+              ? t.rehearsals.edit
+              : t.common.planRehearsal
+        }
       >
         {isOver
           ? planner.forShowOver({ show: space.name })
@@ -356,15 +472,11 @@ export function Planner({
         // Follows the reader: it can appear while they are far down the form.
         <div className="sticky top-4 z-20 mt-6 rounded-lg bg-background">
           <ConflictNotice
-            name={newer.updatedBy?.name}
+            name={isPoll(newer) ? undefined : newer.updatedBy?.name}
             what={
-              changesInWords(
-                t,
-                valuesFromRehearsal(base, timeZone),
-                valuesFromRehearsal(newer, timeZone)
-              ) || undefined
+              changesInWords(t, valuesOf(base), valuesOf(newer)) || undefined
             }
-            changedAt={newer.updatedAt}
+            changedAt={isPoll(newer) ? undefined : newer.updatedAt}
             onUseTheirs={() => continueFrom(newer, false)}
             onApplyMine={() => save(continueFrom(newer, true), newer)}
           />
@@ -373,9 +485,44 @@ export function Planner({
 
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-x-14 gap-y-10 @4xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-12">
-          {!rehearsal && songStep}
+          {!planned && songStep}
           <Step title={planner.when.question} titleRef={when}>
-            <WhenStep {...step} data={data} askedAgain={facts.askedAgain}>
+            {!planned && (
+              <ToggleGroup
+                aria-label={t.polls.planner.how}
+                variant="segmented"
+                spacing={1}
+                className="max-sm:w-full"
+                value={[together ? "together" : "now"]}
+                onValueChange={([next]) =>
+                  next && chooseTogether(next === "together")
+                }
+              >
+                <ToggleGroupItem value="now" className="max-sm:grow">
+                  {t.polls.planner.now}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="together" className="max-sm:grow">
+                  {t.polls.planner.together}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            )}
+            <WhenStep
+              {...step}
+              data={data}
+              askedAgain={facts.askedAgain}
+              several={
+                together && (
+                  <severalTimes.Part
+                    {...step}
+                    data={data}
+                    times={facts.times}
+                    onAdd={several.add}
+                    onRemove={several.remove}
+                  />
+                )
+              }
+              onlyTimes={onlyTimes}
+            >
               {!freeTime.isClosed && (
                 <FindTime
                   data={data}
@@ -384,8 +531,13 @@ export function Planner({
                   songsPicked={values.fullCast || facts.pickedSongs.length > 0}
                   durationMinutes={values.durationMinutes}
                   usualStart={usualStart}
+                  chosen={together ? facts.times : span ? [span] : []}
+                  several={together}
                   byHour={byHour}
-                  onByHour={setByHour}
+                  onByHour={(next) => {
+                    setTurned({ from: chosenWeek, to: week })
+                    setByHour(next)
+                  }}
                   week={week}
                   onWeek={(to) => {
                     setTurned({ from: chosenWeek, to })
@@ -397,11 +549,28 @@ export function Planner({
               )}
             </WhenStep>
           </Step>
-          <Step title={planner.where.question}>
-            <WhereStep {...step} recentLocations={recentLocations} />
-          </Step>
-          {rehearsal && songStep}
-          {rehearsal && (
+          {!onlyTimes && (
+            <Step title={planner.where.question}>
+              <WhereStep
+                {...step}
+                isOptional={together}
+                recentLocations={recentLocations}
+              />
+            </Step>
+          )}
+          {planned && !onlyTimes && songStep}
+          {poll && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="justify-self-start"
+              disabled={choosing.cancelling}
+              onClick={() => choosing.requestCancel(poll)}
+            >
+              {planner.removeThis.cancel}
+            </Button>
+          )}
+          {rehearsal && !onlyTimes && (
             <Button
               type="button"
               variant="destructive"
@@ -424,7 +593,7 @@ export function Planner({
             <h2 className="text-lg leading-snug font-semibold">
               {isoSpan
                 ? format.dayTimeRange(isoSpan.start, isoSpan.end)
-                : planner.who.noTime}
+                : (chosenCount ?? planner.who.noTime)}
             </h2>
             <p>
               {planner.who.calledFor({
@@ -486,7 +655,7 @@ export function Planner({
               }
             >
               {/* Next to "Cancel this rehearsal" a plain "Cancel" could be taken for it. */}
-              {rehearsal ? planner.discard : t.common.cancel}
+              {planned ? planner.discard : t.common.cancel}
             </Button>
           </div>
         </aside>
@@ -502,7 +671,7 @@ export function Planner({
                 otherTimes,
                 unsure
               )
-            : planner.who.called(calledIds.length)
+            : (chosenCount ?? planner.who.called(calledIds.length))
         }
       />
       {/* With very large text: the time, who can't make it, and the button below them. */}
@@ -524,13 +693,14 @@ export function Planner({
                   format.dayShort(isoSpan.start),
                   format.timeRange(isoSpan.start, isoSpan.end)
                 )
-              : planner.who.calledFor({
+              : (chosenCount ??
+                planner.who.calledFor({
                   people: calledIds.length,
                   minutes: values.durationMinutes,
                   aside: (words) => (
                     <span className="@max-[16rem]:hidden">{words}</span>
                   ),
-                })}
+                }))}
           </span>
           {free && <span className="block @max-[16rem]:hidden">{free}</span>}
           <span
@@ -555,6 +725,8 @@ export function Planner({
         {saveButton}
       </div>
       {actions.dialog}
+      {choosing.dialog}
+      {several.dialog}
     </form>
   )
 }

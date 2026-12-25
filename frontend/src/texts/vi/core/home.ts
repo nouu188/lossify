@@ -53,6 +53,7 @@ export const home: CoreTexts["home"] = {
       mine > 0 ? say`Bạn diễn ${of(mine, songs, "bài")}` : count(songs, "bài"),
     yourSongs: "Bài bạn đã diễn",
     pictures: "Xem ảnh",
+    sort: "Lọc ảnh",
   },
   whatsNext: {
     title: "Tiếp theo",
@@ -75,6 +76,12 @@ export const home: CoreTexts["home"] = {
     others: "Bài khác của bạn",
     none: ({ inCharge }) =>
       `Bạn chưa có bài nào. ${inCharge ? "Phân công ở mục Setlist của chương trình." : "Người phụ trách sẽ phân công."}`,
+  },
+
+  choosing: {
+    of: ({ show, name }) => `${show}: ${name}`,
+    answered: "Bạn đã trả lời. Đổi được cho đến khi chốt giờ.",
+    answer: "Trả lời",
   },
 
   gear: {

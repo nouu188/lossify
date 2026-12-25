@@ -52,6 +52,7 @@ export const aShow = (
   silent: 1,
   noFreeTime: [],
   rehearsals: [],
+  polls: [],
   gear: { bringBy: null, things: 0, here: 0, nobody: [], silent: [] },
   ...open,
 })

@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom"
 
 import { DateStub } from "@/components/shared/date-stub"
+import { OwnWish } from "@/components/shared/own-wish"
 import { RehearsalReply } from "@/components/shared/rehearsal-reply"
 import { Button } from "@/components/ui/button"
 import type { HomeShowDto, RehearsalDto } from "@/contracts/api"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
-import { moveText, recentMove } from "@/lib/rehearsal-move"
+import { newsText, newsTone } from "@/lib/rehearsal-move"
+import { cn } from "@/lib/utils"
 import { findCrossShowOverlaps } from "@/pages/home/rehearsal-overlaps"
 import { useTexts } from "@/texts"
 
@@ -47,7 +49,7 @@ export function ComingUp({
         <ul className="@container/day mt-2 divide-y">
           {rehearsals.slice(0, MAX).map((r) => {
             const clash = clashes.get(r.id) ?? []
-            const previous = recentMove(r, now)
+            const news = newsText(t, r, now, format)
             return (
               <li
                 key={r.id}
@@ -66,9 +68,19 @@ export function ComingUp({
                   <p className="text-sm text-muted-foreground">
                     {[nameOf(r.spaceId), r.location].filter(Boolean).join(", ")}
                   </p>
-                  {previous && (
-                    <p className="text-sm font-medium text-pretty text-warning-text">
-                      {moveText(t, r, previous, format)}
+                  {news && (
+                    <p
+                      className={cn(
+                        "text-sm font-medium text-pretty",
+                        newsTone(r, now)
+                      )}
+                    >
+                      {news}
+                    </p>
+                  )}
+                  {r.again?.state === "open" && (
+                    <p className="text-sm font-medium text-pretty">
+                      {t.shared.poll.presentShort}
                     </p>
                   )}
                   {clash.length > 0 && (
@@ -82,6 +94,10 @@ export function ComingUp({
                     rehearsal={r}
                     besideDate
                     className="relative z-1 mt-1 text-sm"
+                  />
+                  <OwnWish
+                    rehearsal={r}
+                    className="relative z-1 justify-self-start text-sm"
                   />
                 </div>
               </li>

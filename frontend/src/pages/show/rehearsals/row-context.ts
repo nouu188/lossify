@@ -7,9 +7,27 @@ import type {
 import type { Interval } from "@/contracts/logic"
 import type { useOpenRow } from "@/hooks/use-open-row"
 import { memberName } from "@/lib/names"
+import type { Booking } from "@/pages/show/rehearsals/bookings"
+import type { usePollActions } from "@/pages/show/rehearsals/polls/use-poll-actions"
+import type { useSetTime } from "@/pages/show/rehearsals/polls/use-set-time"
 import { warningText } from "@/pages/show/rehearsals/rehearsal-model"
 import { inShort, withoutThem } from "@/pages/show/rehearsals/without-them"
 import type { TextsOf } from "@/texts/packs"
+
+export interface PollContext {
+  /** The reader's own free time. null: not known. */
+  freeTime: Interval[] | null
+  /** Nothing is known of anybody's free time after this. */
+  freeTimeUntil: number
+  /** Everything booked in the club, as far as the reader may know. */
+  bookings: Booking[]
+  showAt: number
+  onSet: ReturnType<typeof useSetTime>["setTime"]
+  settingId: string | undefined
+  /** Its time was set on this page a moment ago. It keeps its id, so a link to the question would lead away to it. */
+  setHereId: string | undefined
+  actions: ReturnType<typeof usePollActions>
+}
 
 /** What every rehearsal of the page needs to know about the show. */
 export interface RowContext {
@@ -24,6 +42,8 @@ export interface RowContext {
   slotsByMember: Map<string, Interval[]> | null
   /** The rehearsal whose answers are open. */
   answers: ReturnType<typeof useOpenRow>
+  /** Choosing times together. */
+  polls: PollContext
   /** Only for show admins. */
   manage: {
     onSend: (r: RehearsalDto) => void

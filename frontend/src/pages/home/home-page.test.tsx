@@ -16,9 +16,11 @@ import { rehearsalsApi } from "@/app/api/endpoints/rehearsals"
 import { store } from "@/app/store"
 import type {
   ClubOverviewDto,
+  HomeBackstageDto,
   HomeDto,
   HomeThingDto,
   InvitationDto,
+  PictureSortDto,
   RehearsalDto,
   Role,
   SpaceSummaryDto,
@@ -32,10 +34,13 @@ import {
   NOW,
   person,
 } from "@/lib/overview.fixture"
+import { aPoll, aPollTime, says } from "@/lib/polls.fixture"
 import { aHelp, aTime } from "@/pages/availability/free-time.fixture"
 import { FillFreeTimeContext } from "@/pages/availability/use-fill-free-time"
+import { markSeen } from "@/features/backstage/seen"
 import HomePage from "@/pages/home/home-page"
-import { anAlbum } from "@/pages/show/pictures/pictures.fixture"
+import { aPicture, noBackstage } from "@/pages/show/pictures/backstage.fixture"
+import { anAlbum, aSort } from "@/pages/show/pictures/pictures.fixture"
 import { json, stubApi } from "@/test/api"
 import { inVietnamese } from "@/test/languages"
 import { marked, unmarked } from "@/test/marks"
@@ -48,6 +53,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  // The store has one more thing to tell, in the next frame. Without it the next test would hear nothing.
+  vi.advanceTimersByTime(100)
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -57,10 +64,12 @@ const aHome = (overview: ClubOverviewDto): HomeDto => ({
     space,
     songs: [],
     nextRehearsals: [],
+    polls: [],
     gear: { bringBy: null, things: [] },
   })),
   hasUpcomingAvailability: true,
   freeTimeHelp: null,
+  backstage: null,
 })
 
 function open({
@@ -71,6 +80,8 @@ function open({
   role = "member",
   wait = 0,
   withPictures = [],
+  withBackstage = [],
+  sort = null,
   managesShows = true,
   fill = () => undefined,
 }: {
@@ -84,6 +95,10 @@ function open({
   wait?: number
   /** The shows that have pictures. */
   withPictures?: string[]
+  /** The shows with a backstage picture. */
+  withBackstage?: string[]
+  /** How the sorting of them stands. */
+  sort?: PictureSortDto | null
   managesShows?: boolean
   /** Opens the sheet for somebody's free time. */
   fill?: ContextType<typeof FillFreeTimeContext>
@@ -117,6 +132,16 @@ function open({
           : [],
         listsFolders: false,
       })
+    if (pathname.endsWith("/pictures/sort")) return json({ sort })
+    if (pathname.endsWith("/backstage"))
+      return json({
+        ...noBackstage,
+        pictures: withBackstage.some((id) => pathname.includes(`/${id}/`))
+          ? [aPicture("a", 60)]
+          : [],
+      })
+    if (pathname.endsWith("/availability"))
+      return json({ slots: [], help: null })
     if (pathname.endsWith("/overview")) {
       await new Promise((resolve) => setTimeout(resolve, wait))
       return json(overview())
@@ -213,6 +238,7 @@ const NOTHING_AHEAD: HomeDto = {
   shows: [],
   hasUpcomingAvailability: false,
   freeTimeHelp: null,
+  backstage: null,
 }
 
 it("is about the club's next show for somebody who is not in it", async () => {
@@ -331,6 +357,38 @@ describe("while no show is ahead", () => {
     )
     await act(async () => {})
     expect(screen.queryByRole("link", { name: "See the pictures" })).toBeNull()
+  })
+
+  it("leads to backstage pictures too when there are no others", async () => {
+    open({
+      ...{ overview: nothing, home: NOTHING_AHEAD, spaces: over },
+      withBackstage: ["in--4"],
+    })
+    expect(
+      await screen.findByRole("link", { name: "See the pictures" })
+    ).toHaveAttribute("href", "/app/shows/in--4/pictures")
+  })
+
+  it("leads to sorting them for as long as some are left", async () => {
+    const now = {
+      overview: nothing,
+      home: NOTHING_AHEAD,
+      spaces: over,
+      withPictures: ["in--4"],
+    }
+    const { requests } = open({ ...now, sort: aSort() })
+    expect(
+      await screen.findByRole("link", { name: "Sort pictures" })
+    ).toHaveAttribute("href", "/app/shows/in--4/pictures/sort")
+    expect(screen.queryByRole("link", { name: "See the pictures" })).toBeNull()
+    // Google is not asked for a shortcut.
+    expect(requests.some(({ url }) => url.includes("look="))).toBe(false)
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    open({ ...now, sort: aSort({ state: "done" }) })
+    expect(
+      await screen.findByRole("link", { name: "See the pictures" })
+    ).toBeVisible()
   })
 
   it("is so from the morning after it, when the server still sends that show", async () => {
@@ -460,6 +518,8 @@ describe("the next rehearsal", () => {
     replies: [],
     previous: null,
     changedAt: null,
+    again: null,
+    canSuggestTime: false,
     updatedBy: null,
     version: 1,
     updatedAt: at(0),
@@ -509,6 +569,62 @@ describe("the next rehearsal", () => {
     ).toHaveAttribute("href", "/app/shows/in-9/rehearsals?answers=r2")
   })
 
+  it("says beside the answer which other time the reader has suggested, on the poster and in the rows", async () => {
+    const overview = anOverview([aShow(9)])
+    const home = aHome(overview)
+    const suggested = (id: string, ahead: number): RehearsalDto => ({
+      ...mine,
+      id,
+      startsAt: at(ahead * DAY),
+      endsAt: at(ahead * DAY + HOUR),
+      replies: [{ memberId: "me", reply: "no", note: "", setBy: null }],
+      again: aPoll(
+        [
+          aPollTime(5, [says("me", "yes")], {
+            suggestedBy: { memberId: "me", name: "Me" },
+            canRemove: true,
+          }),
+        ],
+        { id, spaceId: "in-9", state: "asked", answerBy: "" }
+      ),
+    })
+    home.shows[0].nextRehearsals = [suggested("r1", 1), suggested("r2", 2)]
+    open({ overview: () => overview, home })
+    expect(
+      await screen.findAllByText(/^You suggested Mon 28 Dec/)
+    ).toHaveLength(2)
+    const [, inRow] = screen.getAllByRole("button", { name: "Take it back" })
+    // It is no question for everybody.
+    expect(screen.queryByText("A new time is being chosen.")).toBeNull()
+    fireEvent.click(inRow)
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute(
+        "href",
+        "/app/shows/in-9/rehearsals?answers=r2"
+      )
+    )
+  })
+
+  it("says that it may get another time", async () => {
+    const overview = anOverview([aShow(9)])
+    const home = aHome(overview)
+    const again = aPoll([aPollTime(5)], { id: "r1", spaceId: "in-9" })
+    home.shows[0].nextRehearsals = [
+      { ...mine, startsAt: at(DAY), endsAt: at(DAY + HOUR), again },
+      {
+        ...mine,
+        id: "r2",
+        startsAt: at(2 * DAY),
+        endsAt: at(2 * DAY + HOUR),
+        again: { ...again, id: "r2" },
+      },
+    ]
+    open({ overview: () => overview, home })
+    expect(
+      await screen.findAllByText("A new time is being chosen.")
+    ).toHaveLength(2)
+  })
+
   it("keeps the line when the poster is about something else", async () => {
     const overview = anOverview([aShow(9), aShow(12, { rehearsals: [on] })])
     open({ overview: () => overview })
@@ -542,6 +658,8 @@ describe("in the reader's language", () => {
         replies: [],
         previous: null,
         changedAt: null,
+        again: null,
+        canSuggestTime: false,
         updatedBy: null,
         version: 1,
         updatedAt: at(0),
@@ -704,6 +822,8 @@ describe("what the reader brings", () => {
         replies: [],
         previous: null,
         changedAt: null,
+        again: null,
+        canSuggestTime: false,
         updatedBy: null,
         version: 1,
         updatedAt: at(0),
@@ -739,5 +859,105 @@ describe("what the reader brings", () => {
     expect(plain(screen.getByText(/Cajon/).textContent)).toBe(
       "Hôm nay mang Cajon đến Main Hall trước 16:00."
     )
+  })
+})
+
+describe("backstage pictures", () => {
+  const about = (more: Partial<HomeBackstageDto> = {}): HomeBackstageDto => ({
+    spaceId: "in-9",
+    isNow: true,
+    mayAdd: true,
+    wantsStage: false,
+    count: 3,
+    pictures: [{ id: "a", addedAt: at(-HOUR), isOwn: false }],
+    ...more,
+  })
+  const withRow = (more?: Partial<HomeBackstageDto>) =>
+    open({
+      overview: () => anOverview([aShow(9), aShow(12)]),
+      home: {
+        ...aHome(anOverview([aShow(9), aShow(12)])),
+        backstage: about(more),
+      },
+      managesShows: false,
+    })
+  const row = () => screen.queryByRole("region", { name: "Backstage" })
+
+  it("stand under the poster while something is on", async () => {
+    withRow()
+    expect(
+      await screen.findByRole("button", {
+        name: "Backstage, see the new picture",
+      })
+    ).toBeVisible()
+    expect(screen.getByRole("link", { name: "Take a picture" })).toBeVisible()
+  })
+
+  it("name their show when the poster is about another one", async () => {
+    withRow({ spaceId: "in-12" })
+    expect(await screen.findByText("Show 12, 1 new picture")).toBeVisible()
+  })
+
+  it("stay where they are once the last new one was looked at", async () => {
+    withRow({ isNow: false })
+    await screen.findByText("1 new picture")
+    act(() => markSeen("in-9", at(0)))
+    expect(screen.getByText("3 pictures")).toBeVisible()
+  })
+
+  it("only come up afterwards when something is new", async () => {
+    withRow({ isNow: false, pictures: [] })
+    await waitFor(() => expect(title()).toBeVisible())
+    expect(row()).toBeNull()
+  })
+})
+
+describe("a rehearsal whose time is being chosen", () => {
+  const answered = aPollTime(5, [
+    says("me", "yes"),
+    says("an", "yes"),
+    says("lan", "yes"),
+  ])
+  const openOne = (canSet: boolean) => {
+    const overview = anOverview([
+      aShow(20, {
+        polls: [
+          {
+            id: "p",
+            state: "open",
+            startsAt: null,
+            firstSong: "Tình Cờ",
+            songs: 2,
+            fullCast: false,
+            times: [{ startsAt: answered.startsAt, nobodyMissing: true }],
+            answerBy: "2026-12-25",
+            called: 3,
+            waitingFor: [],
+            askedBy: [],
+          },
+        ],
+      }),
+    ])
+    const home = aHome(overview)
+    home.shows[0].polls = [aPoll([{ ...answered, canSet }])]
+    open({ overview: () => overview, home })
+  }
+
+  it("is set above, so nothing below says once more that it waits", async () => {
+    openOne(true)
+    expect(
+      await screen.findByRole("button", { name: "Set this time" })
+    ).toBeVisible()
+    expect(block()).toBeNull()
+  })
+
+  it("stays a thing to do for whoever cannot set it above", async () => {
+    openOne(false)
+    expect(
+      await screen.findByRole("heading", { name: "Choosing a time" })
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("heading", { name: /^Set the time for/ })
+    ).toBeVisible()
   })
 })

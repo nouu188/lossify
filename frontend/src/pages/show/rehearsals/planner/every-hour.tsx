@@ -44,13 +44,15 @@ import { useTexts } from "@/texts"
 export function EveryHour({
   week,
   onWeek,
+  onOpen,
   ...props
-}: WeekProps & {
+}: Omit<WeekProps, "onHalves"> & {
   /** Monday of the week to show, "2027-01-04". null, or not one of the weeks ahead: the first that still has a whole day. */
   week: string | null
   onWeek: (monday: string) => void
+  onOpen: (hours: number[]) => void
 }) {
-  const { situation, chosen } = props
+  const { situation, chosen, open } = props
   const t = useTexts("show")
   const { hours: words } = t.planner
   const { timeZone, now } = situation
@@ -91,6 +93,13 @@ export function EveryHour({
       />
       <OneWeek
         {...props}
+        onHalves={(hour) =>
+          onOpen(
+            open.includes(hour)
+              ? open.filter((other) => other !== hour)
+              : [...open, hour]
+          )
+        }
         week={shown}
         unknownIds={unknown.get(shown.n) ?? []}
       />
@@ -102,10 +111,16 @@ interface WeekProps {
   situation: Situation
   /** What is chosen, if anything. */
   chosen: Interval[]
+  /** More than one can be chosen. */
+  several?: boolean
   durationMinutes: number
   /** "19:00": where the best time begins when there is more room than the rehearsal takes. */
   usualStart: string
-  onPick: (start: number) => void
+  /** `hour`: the one that was pressed, which a chosen time may cover already. */
+  onPick: (start: number, hour?: Interval) => void
+  /** The hours that stand there as two halves. */
+  open: number[]
+  onHalves: (hour: number) => void
   /** What helps when free time is missing. The sentence before it has the id `about`. */
   ask: (ids: string[], monday: string, about: string) => ReactNode
 }
@@ -113,9 +128,12 @@ interface WeekProps {
 function OneWeek({
   situation,
   chosen,
+  several,
   durationMinutes,
   usualStart,
   onPick,
+  open,
+  onHalves,
   ask,
   week: { n, days },
   unknownIds,
@@ -139,7 +157,17 @@ function OneWeek({
     <>
       <Numbers
         aria-label={`${t.freeTime.week(n)}, ${t.dates.span(week)}`}
-        {...{ situation, chosen, durationMinutes, usualStart, onPick, days }}
+        {...{
+          situation,
+          chosen,
+          several,
+          durationMinutes,
+          usualStart,
+          onPick,
+          open,
+          onHalves,
+          days,
+        }}
       />
       {unknownIds.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -164,9 +192,12 @@ function OneWeek({
 function Numbers({
   situation,
   chosen,
+  several,
   durationMinutes,
   usualStart,
   onPick,
+  open,
+  onHalves,
   days,
   ...props
 }: Omit<WeekProps, "ask"> & { days: string[]; "aria-label": string }) {
@@ -178,8 +209,8 @@ function Numbers({
   const iso = (ms: number) => new Date(ms).toISOString()
 
   const { rows, cells } = useMemo(
-    () => countHours(situation, days, FREE_HOURS),
-    [situation, days]
+    () => countHours(situation, days, FREE_HOURS, open),
+    [situation, days, open]
   )
   const most = useMemo(() => mostFree(situation), [situation])
   const best = useMemo(
@@ -205,6 +236,7 @@ function Numbers({
       {best && best !== "nobody" && (
         <TimeChoice
           selected={chosen.some(({ start }) => start === best.start)}
+          isOneOfMany={several}
           onPick={() => onPick(best.start)}
           className="my-1 min-h-13 items-center py-1"
         >
@@ -229,8 +261,9 @@ function Numbers({
         days={days}
         today={todayYmd(timeZone, now)}
         hourLabel={t.freeTime.hour}
-        begin={{ ymd: begin.ymd, hour: Number(begin.hm.slice(0, 2)) }}
+        begin={{ ymd: begin.ymd, hour: begin.minutes / 60 }}
         isOpen={({ row, col }) => typeof cells[row - 1][col] === "object"}
+        onHalves={onHalves}
         className={cn("touch-manipulation", !best && "mt-3")}
       >
         {(place) => {
@@ -266,7 +299,7 @@ function Numbers({
               // The frame says it. In high contrast mode a fill would cover the numbers.
               data-framed=""
               onClick={() =>
-                onPick(startFor(situation, cell, rows, durationMinutes))
+                onPick(startFor(situation, cell, rows, durationMinutes), hour)
               }
               className="group/hour hover:bg-muted"
             >

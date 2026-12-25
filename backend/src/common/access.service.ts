@@ -25,6 +25,14 @@ export interface InsightAccess extends WorkspaceAccess {
   spaceIds: string[] | null;
 }
 
+/** Somebody who looks through pictures of a show, who may see nothing else of it when they are not in it. */
+export interface HelperAccess {
+  space: Space;
+  member: Member;
+  /** They may open the show itself. */
+  inShow: boolean;
+}
+
 export interface SpaceAccess {
   space: Space;
   workspace: Workspace;
@@ -199,17 +207,21 @@ export class AccessService {
   }
 
   /** Club admin or a person in the show (404 otherwise). */
-  async space(userId: string, spaceId: string): Promise<SpaceAccess> {
-    const space = await this.prisma.space.findUnique({
+  async space(
+    userId: string,
+    spaceId: string,
+    db: Db = this.prisma,
+  ): Promise<SpaceAccess> {
+    const space = await db.space.findUnique({
       where: { id: spaceId },
       include: { workspace: true },
     });
     if (!space) throw notFound();
-    const member = await this.prisma.member.findFirst({
+    const member = await db.member.findFirst({
       where: { workspaceId: space.workspaceId, userId },
     });
     if (!member) throw notFound();
-    const spaceMember = await this.prisma.spaceMember.findUnique({
+    const spaceMember = await db.spaceMember.findUnique({
       where: { spaceId_memberId: { spaceId, memberId: member.id } },
     });
     const isWorkspaceAdmin = member.role === 'admin';
@@ -231,6 +243,30 @@ export class AccessService {
     const access = await this.space(userId, spaceId);
     if (!access.canManage) throw forbidden(because('show/only-admins'));
     return access;
+  }
+
+  /**
+   * Whoever may open the show, and the whole club while an admin asks everybody to sort its pictures (404 otherwise, the same
+   * whether the show exists or not). Only for the two routes that hand out pictures and take the answers.
+   */
+  async pictureHelper(userId: string, spaceId: string): Promise<HelperAccess> {
+    const found = await this.prisma.space.findUnique({
+      where: { id: spaceId },
+      include: { pictureSort: { select: { forClub: true } } },
+    });
+    if (!found) throw notFound();
+    const { pictureSort, ...space } = found;
+    const member = await this.prisma.member.findFirst({
+      where: { workspaceId: space.workspaceId, userId },
+    });
+    if (!member) throw notFound();
+    const inShow =
+      member.role === 'admin' ||
+      (await this.prisma.spaceMember.count({
+        where: { spaceId, memberId: member.id },
+      })) > 0;
+    if (!inShow && !pictureSort?.forClub) throw notFound();
+    return { space, member, inShow };
   }
 
   /** Club admin, or show admin until the show is over (404 hidden, 403 otherwise): what is only for planning. */

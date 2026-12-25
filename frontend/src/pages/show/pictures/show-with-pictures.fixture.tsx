@@ -12,13 +12,23 @@ import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
 import { Toaster } from "@/components/ui/toast"
 import type {
+  BackstageDto,
   FolderViewDto,
+  DecidePictureInput,
+  EditSortInput,
+  HidePictureInput,
   PictureAlbumDto,
+  PictureSortDto,
   ProblemDto,
   SongDto,
+  SortedPictureDto,
+  SortNamesDto,
   SpaceDto,
+  StartSortInput,
 } from "@/contracts/api"
 import { onlineChanged } from "@/features/app-state/app-state-slice"
+import { useHasWaited } from "@/features/backstage/use-has-waited"
+import WaitingSender from "@/features/backstage/waiting-sender"
 import {
   PictureDockContext,
   useDockState,
@@ -26,7 +36,8 @@ import {
 import { PictureDock } from "@/features/pictures/picture-dock"
 import { aShow, NOW } from "@/lib/overview.fixture"
 import PicturesPage from "@/pages/show/pictures/pictures-page"
-import { anAlbum, files } from "@/pages/show/pictures/pictures.fixture"
+import { aPicture, noBackstage } from "@/pages/show/pictures/backstage.fixture"
+import { anAlbum, aSort, files } from "@/pages/show/pictures/pictures.fixture"
 import { json, stubApi } from "@/test/api"
 
 // jsdom scrolls nothing.
@@ -34,6 +45,8 @@ Element.prototype.scrollTo ??= () => {}
 
 export interface Show {
   albums?: PictureAlbumDto[]
+  /** What the people of the show took themselves. Missing: nothing, and nobody may add any. */
+  backstage?: Partial<BackstageDto>
   canManage?: boolean
   listsFolders?: boolean
   /** What Google has in a folder. An error: the status of the answer. */
@@ -47,6 +60,11 @@ export interface Show {
   /** Behind /app/shows/s/ */
   at?: string
   songs?: SongDto[]
+  /** The pictures are sorted together. */
+  sort?: PictureSortDto | null
+  /** Those that somebody has looked at. */
+  sorted?: SortedPictureDto[]
+  names?: SortNamesDto["names"]
   pages?: RouteObject[]
   /** Pictures that nobody can see: the ends of their ids. */
   lost?: (number | string)[]
@@ -100,6 +118,7 @@ function stubWindow(width: number, isPhone: boolean) {
 /** Opens the tab "Pictures" of Tình Ca for one of its people. Undone by `closeShow`. */
 export function openShow({
   albums = [anAlbum()],
+  backstage = {},
   canManage = true,
   listsFolders = false,
   folders = {},
@@ -109,6 +128,9 @@ export function openShow({
   listStatus = 200,
   at = "pictures",
   songs = [],
+  sort = null,
+  sorted = [],
+  names = null,
   pages = [],
   lost = [],
   isFar = () => false,
@@ -182,6 +204,11 @@ export function openShow({
 
   const now = {
     albums,
+    backstage: {
+      ...noBackstage,
+      endsAt: new Date(NOW + (daysLeft + 30) * 86_400_000).toISOString(),
+      ...backstage,
+    } as BackstageDto,
     listsFolders,
     space: {
       ...aShow(daysLeft).space,
@@ -203,7 +230,11 @@ export function openShow({
     adds: [anAlbum({ id: "new", name: "", files: files(91, 92) })],
     showStatus: 200,
     listStatus,
+    sort,
+    sorted,
+    hidden: new Set<string>(),
   }
+  const isShown = ({ driveId }: { driveId: string }) => !now.hidden.has(driveId)
   let removed: PictureAlbumDto[] | null = null
   const changed = (after: PictureAlbumDto[], ids: string[]) => {
     removed = now.albums
@@ -212,6 +243,66 @@ export function openShow({
       undoId: `undo-${ids.join()}`,
       albums: after.filter(({ id }) => ids.includes(id)),
     })
+  }
+  const answerSort = async (request: Request): Promise<Response> => {
+    const { pathname, searchParams } = new URL(request.url)
+    if (pathname.endsWith("/decide")) {
+      const { driveId, answer } = (await request
+        .clone()
+        .json()) as DecidePictureInput
+      now.sorted = now.sorted.map((one) =>
+        one.driveId === driveId ? { ...one, answer } : one
+      )
+      return new Response(null, { status: 204 })
+    }
+    if (pathname.endsWith("/names")) return json({ names })
+    if (pathname.endsWith("/pictures")) {
+      const only = searchParams.get("only")
+      return json({
+        pictures: now.sorted.filter(
+          (one) =>
+            isShown(one) &&
+            (only === "skipped"
+              ? one.answer === "skip"
+              : only === "best"
+                ? one.answer === "best"
+                : one.answer !== "skip")
+        ),
+      })
+    }
+    if (request.method === "DELETE") {
+      now.sort = null
+      return new Response(null, { status: 204 })
+    }
+    if (request.method === "POST") {
+      if (now.sort)
+        return json(
+          { status: 409, code: "conflict", reason: "sort/exists", title: "x" },
+          409
+        )
+      const { albumId, ...body } = (await request
+        .clone()
+        .json()) as StartSortInput
+      now.sort = aSort({ albumIds: [albumId], ...body })
+    }
+    if (request.method === "PATCH" && now.sort) {
+      const { addAlbumId, dropAlbumId, isStopped, more, ...body } =
+        (await request.clone().json()) as EditSortInput
+      const { albumIds, state } = now.sort
+      now.sort = {
+        ...now.sort,
+        ...body,
+        state: isStopped
+          ? "stopped"
+          : more || isStopped === false
+            ? "open"
+            : state,
+        albumIds: [...albumIds, addAlbumId ?? ""].filter(
+          (id) => id && id !== dropAlbumId
+        ),
+      }
+    }
+    return json({ sort: now.sort })
   }
   const requests = stubApi(async (request) => {
     const { pathname } = new URL(request.url)
@@ -249,12 +340,36 @@ export function openShow({
         }))
       )
     if (pathname.endsWith("/songs")) return json(songs)
+    if (pathname.endsWith("/backstage")) return json(now.backstage)
+    if (pathname.endsWith("/rehearsals")) return json([])
     if (request.method !== "GET" && now.refusal)
       return json({ ...now.refusal, title: "x" }, now.refusal.status)
+    if (pathname.includes("/pictures/sort")) return answerSort(request)
+    if (albumId === "hide") {
+      const { driveId, isHidden } = (await request
+        .clone()
+        .json()) as HidePictureInput
+      if (isHidden) now.hidden.add(driveId)
+      else now.hidden.delete(driveId)
+      return new Response(null, { status: 204 })
+    }
+    if (request.method === "PUT") {
+      const id = pathname.split("/").at(-1)!
+      const { pictures } = now.backstage
+      now.backstage = {
+        ...now.backstage,
+        pictures: [...pictures, aPicture(id, 0, { by: "me" })],
+      }
+      return json({ isThere: true })
+    }
     if (what === "files") {
       const view = await folders[albumId]
       return typeof view === "object"
-        ? json(view)
+        ? json(
+            view.show === "pictures"
+              ? { ...view, files: view.files.filter(isShown) }
+              : view
+          )
         : json({ status: view, code: "x", title: "x" }, view ?? 404)
     }
     if (albumId === "undo") {
@@ -308,19 +423,27 @@ export function openShow({
       )
     }
     return now.listStatus === 200
-      ? json({ albums: now.albums, listsFolders: now.listsFolders })
+      ? json({
+          albums: now.albums.map((album) => ({
+            ...album,
+            files: album.files.filter(isShown),
+          })),
+          listsFolders: now.listsFolders,
+        })
       : json({ status: now.listStatus, code: "x", title: "x" }, now.listStatus)
   })
 
   /** What of AppLayout the pictures live with. */
   function Layout() {
     const dock = useDockState()
+    const hasWaited = useHasWaited()
     return (
       <PictureDockContext value={dock}>
         <main id="main" tabIndex={-1}>
           <Outlet />
         </main>
         {dock.docked && <PictureDock isFocus={false} isHidden={false} />}
+        {hasWaited && <WaitingSender />}
       </PictureDockContext>
     )
   }
@@ -357,6 +480,8 @@ export function openShow({
         store.dispatch(
           api.util.invalidateTags([
             { type: "Pictures", id: "s" },
+            { type: "PictureSort", id: "s" },
+            { type: "Backstage", id: "s" },
             { type: "Space", id: "s" },
           ] as never)
         )

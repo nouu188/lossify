@@ -60,13 +60,17 @@ People are sent as P1, P2… and everything else only when an answer needs it.
 | Songs         | Titles, artists, keys, tempos, lengths, how many like them, whether there is a recording                       |
 | People        | Who is on which part, what they can play, keys that suit them, who sings many songs in a row                   |
 | Rehearsals    | Times, places, songs, who is called; for show admins who answered yes, late or no, for others their own answer |
+| Choosing time | The times, the last day to answer, whether the person asking has answered; nothing about the others            |
 | Free time     | The five best times with how many are free and who is missing, and who marked no free time at all              |
 | Readiness     | Counts for each song; for the person who asks, what they said about their own songs                            |
 | Who opted out | How many, and "a member who opted out" where one of them has a part                                            |
 
 Never sent: emails and pictures of members, their names (see the known gaps), anything else about people who opted out,
-who asks to join the club or that anybody does, notes, links, also those to pictures, recordings, what people wrote with a
-reply, what somebody brings to a show, database ids, invite codes and tokens.
+who asks to join the club or that anybody does, notes, links, also those to pictures, that a show has pictures or that
+people sort them, what somebody brings to a show, recordings, what people wrote with a reply, database ids, invite codes
+and tokens.
+
+Nor that people take backstage pictures: no picture, note or number of them reaches a tool or the model.
 
 The best times come from the free time people marked, in steps of half an hour. The blocks themselves stay here, but a
 question about one person ("When is Linh free?") sends the times when P2 is free, which is nearly the same. Only show

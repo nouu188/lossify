@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react"
 import { Provider } from "react-redux"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
@@ -19,6 +19,11 @@ import type {
 } from "@/contracts/api"
 import { DAY, HOUR } from "@/contracts/logic"
 import { aShow, at, NOW } from "@/lib/overview.fixture"
+import {
+  everyHour,
+  severalTimes,
+  timeFields,
+} from "@/pages/show/rehearsals/planner/late-parts"
 import RehearsalEditorPage from "@/pages/show/rehearsals/rehearsal-editor-page"
 import { json, stubApi } from "@/test/api"
 import { enterDate, typeTime } from "@/test/fields"
@@ -37,6 +42,8 @@ const PAST: RehearsalDto = {
   replies: [],
   previous: null,
   changedAt: null,
+  again: null,
+  canSuggestTime: false,
   updatedBy: null,
   version: 1,
   updatedAt: at(-6 * DAY),
@@ -163,6 +170,11 @@ function open(days: number, role: "admin" | "member", path = "new") {
         ?.json()) as CreateRehearsalInput | undefined,
   }
 }
+
+// They come a moment after the page. What these tests are about begins once they are there.
+beforeAll(async () => {
+  await Promise.all([timeFields.get(), severalTimes.get(), everyHour.get()])
+})
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] })

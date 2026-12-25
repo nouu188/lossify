@@ -5,6 +5,8 @@ import {
   atStart,
   count,
   countdown,
+  countdownInside,
+  dayInside,
   dayShort,
   first,
   of,
@@ -79,6 +81,30 @@ export const needs: CoreTexts["needs"] = {
       `${countdown(days)} tập lúc ${time}. Còn ${who(people, NAMES)} chưa trả lời.`,
     whyOnlyYou: ({ days, time }) => `${countdown(days)} tập lúc ${time}.`,
     action: "Trả lời",
+  },
+  settle: {
+    title: ({ name }) => `Chốt giờ tập ${name}`,
+    nobodyMissing: ({ day }) => `Không ai vắng ${dayInside(day)}.`,
+    allAnswered: "Mọi người đã trả lời.",
+    dayOver: ({ people }) =>
+      `Đã quá hạn trả lời. Còn ${who(people, NAMES)} chưa trả lời.`,
+    firstIsNear: ({ days }) => `Giờ đầu tiên là ${countdownInside(days)}.`,
+    action: "Chốt giờ",
+  },
+  choosing: {
+    title: ({ people, name }) =>
+      `${count(people, "người")} chưa trả lời giờ tập ${name}`,
+    why: ({ days, people }) =>
+      `Hạn trả lời: ${countdownInside(days)}. Còn ${who(people, NAMES)} chưa trả lời.`,
+    onlyYou: ({ name }) => `Bạn chưa trả lời giờ tập ${name}`,
+    whyOnlyYou: ({ days }) => `Hạn trả lời: ${countdownInside(days)}.`,
+    action: "Trả lời",
+  },
+  asked: {
+    title: ({ names, day }) =>
+      `${first(names, NAMES)} đề xuất giờ khác cho buổi ${dayShort(day)}`,
+    why: "Chốt giờ đó, chọn lại cùng mọi người, hoặc giữ nguyên.",
+    action: "Xem giờ đề xuất",
   },
   gear: {
     title: ({ things }) =>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 
 import {
@@ -17,6 +17,9 @@ export function useOpenRow(name: ViewName, ids: string[] | undefined) {
   const named = view[name]
   const gone = named !== undefined && ids !== undefined && !ids.includes(named)
   const open = gone ? undefined : named
+  const arrives = useArrival()
+  const [isMissing, setIsMissing] = useState(false)
+  if (gone && arrives && !isMissing) setIsMissing(true)
 
   useEffect(() => {
     if (gone) setView({ [name]: null })
@@ -32,6 +35,8 @@ export function useOpenRow(name: ViewName, ids: string[] | undefined) {
 
   return {
     open,
+    /** Somebody followed a link to a row that was gone by then. */
+    isMissing,
     toggle: (id: string, button: Element) => {
       const row = button.closest("li") ?? button
       pressed.current = { row, top: row.getBoundingClientRect().top }

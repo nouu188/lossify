@@ -102,6 +102,7 @@ export class WorkspacesService {
           parts: input.parts ? asJson(input.parts) : undefined,
           aiEnabled: input.aiEnabled,
           showAdminsInvite: input.showAdminsInvite,
+          membersAddPictures: input.membersAddPictures,
         },
       });
       await this.recordChanges(tx, ctx, before, after);
@@ -302,6 +303,12 @@ export class WorkspacesService {
         : 'show-admins-invite-off';
       await recordEvent(tx, { ...entry, kind });
     }
+    if (before.membersAddPictures !== after.membersAddPictures) {
+      const kind = after.membersAddPictures
+        ? 'members-pictures-on'
+        : 'members-pictures-off';
+      await recordEvent(tx, { ...entry, kind });
+    }
     if (before.aiEnabled !== after.aiEnabled) {
       const kind = after.aiEnabled ? 'ai-on' : 'ai-off';
       await recordEvent(tx, { ...entry, kind });
@@ -366,6 +373,7 @@ export class WorkspacesService {
           ? { code: workspace.askCode, open: workspace.askOpen }
           : null,
       showAdminsInvite: workspace.showAdminsInvite,
+      membersAddPictures: workspace.membersAddPictures,
     };
   }
 }

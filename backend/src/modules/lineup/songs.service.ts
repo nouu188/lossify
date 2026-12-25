@@ -353,6 +353,11 @@ export class SongsService {
     this.hub.publish({ ...base, entity: 'lineup', action: 'changed' });
     if (result.removedFromRehearsals > 0) {
       this.hub.publish({ ...base, entity: 'rehearsals', action: 'changed' });
+      this.hub.publish({
+        ...base,
+        entity: 'rehearsal-polls',
+        action: 'changed',
+      });
     }
     const { takes, ...song } = result.song;
     const { undoId } = this.undo.keep(

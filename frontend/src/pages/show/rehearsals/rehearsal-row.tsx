@@ -1,14 +1,16 @@
 import { MapPin } from "lucide-react"
 
 import { useSession } from "@/app/session/use-session"
+import { OwnWish } from "@/components/shared/own-wish"
 import { RehearsalReply } from "@/components/shared/rehearsal-reply"
 import type { RehearsalDto, RehearsalWarning } from "@/contracts/api"
 import { useFormat } from "@/hooks/use-format"
 import { useLanding } from "@/hooks/use-open-row"
-import { moveText, recentMove } from "@/lib/rehearsal-move"
+import { newsText, newsTone } from "@/lib/rehearsal-move"
 import { nowWords } from "@/lib/rehearsal-now"
 import { cn } from "@/lib/utils"
 import { OwnNote } from "@/pages/show/rehearsals/own-note"
+import { AgainBlock } from "@/pages/show/rehearsals/polls/again-block"
 import { RehearsalAnswers } from "@/pages/show/rehearsals/rehearsal-answers"
 import { callTimes } from "@/pages/show/rehearsals/rehearsal-model"
 import { RehearsalSongs } from "@/pages/show/rehearsals/rehearsal-songs"
@@ -37,13 +39,15 @@ export function RehearsalRow({
   const t = useTexts("show")
   const format = useFormat()
   const { memberId } = useSession()
-  const { now, memberById, songById, manage, answers } = ctx
-  const row = useLanding<HTMLLIElement>(answers.open === r.id)
+  const { now, memberById, songById, manage, answers, polls } = ctx
+  const row = useLanding<HTMLLIElement>(
+    answers.open === r.id && polls.setHereId !== r.id
+  )
   const start = Date.parse(r.startsAt)
   const end = Date.parse(r.endsAt)
   const over = end <= now
   const called = memberId !== null && r.calledMemberIds.includes(memberId)
-  const previous = over ? null : recentMove(r, now)
+  const news = over ? null : newsText(t, r, now, format)
   const mine = called
     ? callTimes({ ...r, start, end }, songById).get(memberId)
     : undefined
@@ -60,8 +64,9 @@ export function RehearsalRow({
             </p>
           )}
           <h3
+            id={`rehearsal-${r.id}`}
             tabIndex={-1}
-            className="text-xl leading-tight font-semibold outline-none"
+            className="scroll-mt-20 text-xl leading-tight font-semibold outline-none"
           >
             <span className="sr-only">{format.day(r.startsAt)}, </span>
             {format.timeRange(r.startsAt, r.endsAt)}
@@ -78,9 +83,14 @@ export function RehearsalRow({
               {r.note}
             </p>
           )}
-          {previous && (
-            <p className="mt-1 text-sm font-medium text-pretty text-warning-text">
-              {moveText(t, r, previous, format)}
+          {news && (
+            <p
+              className={cn(
+                "mt-1 text-sm font-medium text-pretty",
+                newsTone(r, now)
+              )}
+            >
+              {news}
             </p>
           )}
           {!over && called && (
@@ -96,6 +106,7 @@ export function RehearsalRow({
                   : t.rehearsals.neededAll}
               </p>
               <RehearsalReply rehearsal={r} besideDate className="mt-1" />
+              <OwnWish rehearsal={r} className="mt-1 text-sm" />
             </>
           )}
           {!over && !called && memberId && memberById.has(memberId) && (
@@ -113,6 +124,11 @@ export function RehearsalRow({
           className={cn("min-w-0", manage && "@xl:pr-24")}
         />
         {manage && <RowActions rehearsal={r} manage={manage} now={now} />}
+        {!over && r.again && (
+          <div className="min-w-0 empty:hidden @xl:col-span-2">
+            <AgainBlock rehearsal={r} ctx={ctx} />
+          </div>
+        )}
         {manage && (
           <div className="min-w-0 @xl:col-span-2">
             <RehearsalAnswers

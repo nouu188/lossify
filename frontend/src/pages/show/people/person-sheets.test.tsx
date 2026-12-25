@@ -139,7 +139,10 @@ describe("removing somebody", () => {
     expect(sheet).toHaveAccessibleName(
       "An was removed from the show. 1 part to fill."
     )
-    expect(screen.queryByText("Out: An")).not.toBeInTheDocument()
+    // The sheet goes on at once; the list behind it is told in the next frame (Redux Toolkit collects changes until then).
+    await waitFor(() =>
+      expect(screen.queryByText("Out: An")).not.toBeInTheDocument()
+    )
     expect(within(sheet).getByRole("button", { name: "Undo" })).toBeVisible()
 
     press(/^Lan/, sheet)

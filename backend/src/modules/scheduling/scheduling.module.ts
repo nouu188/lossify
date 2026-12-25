@@ -3,6 +3,7 @@ import {
   FreeTimeController,
   SpaceAvailabilityController,
 } from './availability.controller';
+import { BackstageHome } from '../backstage/backstage-home';
 import { AvailabilityService } from './availability.service';
 import {
   CalendarFeedController,
@@ -11,12 +12,15 @@ import {
 import { CalendarService } from './calendar.service';
 import { HomeController } from './home.controller';
 import { HomeService } from './home.service';
+import { RehearsalPollsController } from './rehearsal-polls.controller';
+import { RehearsalPollsService } from './rehearsal-polls.service';
 import { RehearsalsController } from './rehearsals.controller';
 import { RehearsalsService } from './rehearsals.service';
 
 @Module({
   controllers: [
     RehearsalsController,
+    RehearsalPollsController,
     FreeTimeController,
     SpaceAvailabilityController,
     HomeController,
@@ -25,10 +29,17 @@ import { RehearsalsService } from './rehearsals.service';
   ],
   providers: [
     RehearsalsService,
+    RehearsalPollsService,
     AvailabilityService,
+    BackstageHome,
     HomeService,
     CalendarService,
   ],
-  exports: [RehearsalsService, AvailabilityService, HomeService],
+  exports: [
+    RehearsalsService,
+    RehearsalPollsService,
+    AvailabilityService,
+    HomeService,
+  ],
 })
 export class SchedulingModule {}

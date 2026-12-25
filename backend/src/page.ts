@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import express from 'express';
 import type { RequestHandler } from 'express';
 import helmet from 'helmet';
@@ -13,6 +13,11 @@ import type { Env } from './config/env';
 const GOOGLE = 'https://accounts.google.com/gsi/';
 /** Google's view of a shared folder, and no other page of Drive. */
 const DRIVE_FOLDER = 'https://drive.google.com/embeddedfolderview';
+/** The original of a picture, which only ever arrives as a download (`originalOf` in contracts/links.ts). */
+const DRIVE_ORIGINALS = [
+  'https://drive.google.com/uc',
+  'https://drive.usercontent.google.com/download',
+];
 /** To hand on a picture as a file: the page takes it from what the browser has loaded already. */
 const DRIVE_PICTURES = 'https://lh3.googleusercontent.com';
 const YOUTUBE = 'https://www.youtube.com';
@@ -53,6 +58,7 @@ export function servePage(
   // The names of these files change with their content.
   page.use(
     '/assets',
+    packed(join(dir, 'assets')),
     express.static(join(dir, 'assets'), {
       ...files,
       immutable: true,
@@ -79,6 +85,24 @@ export function servePage(
   app.use(outsideApi);
 }
 
+/**
+ * The build leaves "name.js.br" beside its scripts and styles, a seventh smaller than what a proxy packs on the way. It
+ * goes out under the name that was asked for. For a browser that cannot read it the proxy still packs the file itself.
+ */
+function packed(assets: string): RequestHandler {
+  const names = new Set(readdirSync(assets));
+  return (req, res, next) => {
+    const { path } = req;
+    if (!names.has(`${path.slice(1)}.br`)) return next();
+    res.vary('Accept-Encoding');
+    if (!req.acceptsEncodings('br')) return next();
+    res.type(extname(path));
+    res.setHeader('Content-Encoding', 'br');
+    req.url = req.url.replace(path, `${path}.br`);
+    next();
+  };
+}
+
 function pageHeaders(html: string, env: Env): RequestHandler[] {
   const https = env.APP_ORIGIN.startsWith('https:');
   return [
@@ -100,7 +124,7 @@ function pageHeaders(html: string, env: Env): RequestHandler[] {
           imgSrc: ["'self'", 'data:', 'https://*.googleusercontent.com'],
           fontSrc: ["'self'", 'data:'],
           connectSrc: ["'self'", GOOGLE, DRIVE_PICTURES],
-          frameSrc: [...PLAYERS, GOOGLE, DRIVE_FOLDER],
+          frameSrc: [...PLAYERS, GOOGLE, DRIVE_FOLDER, ...DRIVE_ORIGINALS],
           manifestSrc: ["'self'"],
           workerSrc: ["'self'"],
           mediaSrc: ["'self'"],
@@ -137,11 +161,13 @@ function inlineScriptHashes(html: string): string[] {
 
 const withPlayers = `(self ${PLAYERS.map((origin) => `"${origin}"`).join(' ')})`;
 const PERMISSIONS = [
-  ...['camera', 'microphone', 'geolocation', 'payment', 'usb'].map(
+  ...['microphone', 'geolocation', 'payment', 'usb'].map(
     (feature) => `${feature}=()`,
   ),
   ...['autoplay', 'encrypted-media', 'fullscreen', 'picture-in-picture'].map(
     (feature) => `${feature}=${withPlayers}`,
   ),
   'screen-wake-lock=(self)',
+  // Backstage pictures. The browser still asks the person.
+  'camera=(self)',
 ].join(', ');

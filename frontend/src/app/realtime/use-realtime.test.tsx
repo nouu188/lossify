@@ -167,6 +167,17 @@ describe("useRealtime retries", () => {
     invalidate.mockRestore()
   })
 
+  // index.html asked for it before the stream began. A page opened later would show it, and nothing would correct it.
+  it("throws away what nobody has used of the early answers once a stream has begun", async () => {
+    window.__early = { "/api/spaces/s1/gear": Promise.resolve(new Response()) }
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(window.__early).toBeDefined()
+    FakeEventSource.instances[0].listeners.get("hello")!({ data: "{}" })
+    await act(() => vi.advanceTimersByTimeAsync(300))
+    expect(window.__early).toBeUndefined()
+  })
+
   // Wi-Fi that hangs closes nothing: no error ever comes.
   it("opens a new stream when the old one has gone quiet, and says so only when that has no answer either", async () => {
     const isOnline = () => store.getState().appState.online
@@ -198,7 +209,10 @@ describe("useRealtime retries", () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(Response.json({ memberships: [{ memberId: "me-1" }] }))
     )
-    await act(() => vi.advanceTimersByTimeAsync(18_000))
+    // It asks again 6 to 18 s after the last time, by chance. The new stream says hello at once: one that stays quiet
+    // for 8 s would be given up for the next.
+    for (let s = 0; s < 18 && streams.length < 3; s++)
+      await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(streams).toHaveLength(3)
     say("hello")
     expect(isOnline()).toBe(true)

@@ -9,13 +9,17 @@ import {
 } from "react"
 import { Link } from "react-router-dom"
 
+import { useLookAgainMutation } from "@/app/api/endpoints/picture-sort"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { PendingButton } from "@/components/shared/pending-button"
 import { Button } from "@/components/ui/button"
 import type {
   DriveFolderDto,
   PictureAlbumDto,
+  PictureSortDto,
   ShowPicturesDto,
 } from "@/contracts/api"
+import { SORT } from "@/contracts/constants"
 import { drivePage, type DriveRef } from "@/contracts/links"
 import { useFormat } from "@/hooks/use-format"
 import { useOnline } from "@/hooks/use-online"
@@ -27,6 +31,7 @@ import { cn } from "@/lib/utils"
 import { AlbumMenu } from "@/pages/show/pictures/album-menu"
 import { DriveFrame } from "@/pages/show/pictures/drive-frame"
 import { HowToShare } from "@/pages/show/pictures/how-to-share"
+import { NotLoaded } from "@/pages/show/pictures/not-loaded"
 import {
   GreySquares,
   PictureGrid,
@@ -65,6 +70,8 @@ export function AlbumSection({
   onNear,
   onAnswered,
   onAddHere,
+  sort,
+  onSort,
   onRemoved,
 }: {
   spaceId: string
@@ -87,6 +94,10 @@ export function AlbumSection({
   onNear: (albumId: string, isNear: boolean) => void
   onAnswered: (albumId: string) => void
   onAddHere: (album: PictureAlbumDto) => void
+  /** Sorting the pictures of the show together. null: nobody has asked for it. */
+  sort: PictureSortDto | null
+  /** The pictures of this album too. */
+  onSort: () => void
   onRemoved: (albumId: string) => void
 }) {
   const t = useTexts("pictures")
@@ -133,10 +144,15 @@ export function AlbumSection({
     if (await canBeSeen(pictures.map(({ driveId }) => driveId))) setShutAt(null)
     setProbing(false)
   }
+  const isInSort = sort?.albumIds.includes(album.id) ?? false
+  const [lookForSort] = useLookAgainMutation()
   /** `isAskedFor`: somebody pressed "Try again". Otherwise they came back to the page. */
   const look = (isAskedFor: boolean) => {
     lookAgain({ onlyOld: !isAskedFor })
     if (isShut) void probe()
+    // The same folder waits for the same thing there.
+    if (isAskedFor && isInSort && album.folder)
+      void lookForSort({ sid: spaceId })
   }
   const lookLater = useEffectEvent(() => {
     if (isNear.current) look(false)
@@ -151,6 +167,12 @@ export function AlbumSection({
 
   // The field goes when renaming ends, and the focus comes back to the menu it was opened from.
   const menu = useRef<HTMLButtonElement>(null)
+  const [isRemoving, setRemoving] = useState(false)
+  // Without a sheet in between: its button goes at once.
+  const addToSort = () => {
+    if (sort) menu.current?.focus({ preventScroll: true })
+    onSort()
+  }
   const wasRenaming = useRef(false)
   useEffect(() => {
     if (wasRenaming.current && !isRenaming) menu.current?.focus()
@@ -172,8 +194,24 @@ export function AlbumSection({
       : album.folder && (status !== "pictures" || count === 0)
         ? words.folder
         : words.count({ pictures: count - videos - pdfs, videos, pdfs })
+  const isReadable = album.folder ? listsFolders : true
+  const canSort =
+    canManage &&
+    !isInSort &&
+    !isClosed &&
+    (known !== null ? known > 0 || folders.length > 0 : !isReadable)
+  /** So many that nobody wants to go through them alone. */
+  const isMuch =
+    (known !== null && known >= SORT.from) || more || folders.length > 0
+  const hasSortButton = canSort && isReadable && isMuch
   const row = (
-    <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-sm",
+        // Below the link the button would otherwise lie in the area of the link for a finger.
+        hasSortButton ? "gap-y-3" : "gap-y-0.5"
+      )}
+    >
       <p className="text-pretty text-muted-foreground">{about}</p>
       {album.folder && (
         <DriveLinkText href={folderPage(album.folder)}>
@@ -186,8 +224,21 @@ export function AlbumSection({
           {count === 1 ? words.open : words.openFirst}
         </DriveLinkText>
       )}
+      {hasSortButton && (
+        <Button variant="outline" size="sm" onClick={addToSort}>
+          {t.sort.together}
+        </Button>
+      )}
     </div>
   )
+  const remove = () => {
+    onRemoved(album.id)
+    void takeOffAlbum(album, {
+      title,
+      name,
+      pictures: album.folder ? null : count,
+    })
+  }
   const actions = canManage && (
     <AlbumMenu
       ref={menu}
@@ -202,14 +253,11 @@ export function AlbumSection({
       isListed={album.folder !== null && listsFolders}
       onAddHere={album.folder ? undefined : () => onAddHere(album)}
       onRename={() => setRenaming(true)}
-      onRemove={() => {
-        onRemoved(album.id)
-        void takeOffAlbum(album, {
-          title,
-          name,
-          pictures: album.folder ? null : count,
-        })
-      }}
+      onSort={canSort && !hasSortButton ? onSort : undefined}
+      onRemove={() =>
+        // What the others have chosen from it goes along.
+        isInSort && sort!.seen > 0 ? setRemoving(true) : remove()
+      }
     />
   )
   const retry = (
@@ -280,7 +328,7 @@ export function AlbumSection({
         {count > 0 && (
           <PictureGrid
             spaceId={spaceId}
-            albumId={album.id}
+            from={{ albumId: album.id }}
             pictures={pictures}
             shown={shown}
             round={round + retries}
@@ -293,21 +341,7 @@ export function AlbumSection({
             {canManage && ` ${words.emptyForAdmins}`}
           </p>
         )}
-        {failed > 0 && (
-          <div
-            role="status"
-            className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground"
-          >
-            <p>{words.notLoaded(failed)}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setRetries(retries + 1)}
-            >
-              {t.common.retry}
-            </Button>
-          </div>
-        )}
+        <NotLoaded pictures={failed} onRetry={() => setRetries(retries + 1)} />
         {shown < count && (
           <Button
             variant="outline"
@@ -360,6 +394,18 @@ export function AlbumSection({
       )}
       {box}
       <div className="mt-3">{content()}</div>
+      <ConfirmDialog
+        open={isRemoving}
+        onOpenChange={setRemoving}
+        title={t.sort.removeAlbum.question({ name: title })}
+        description={t.sort.removeAlbum.why}
+        confirmLabel={t.sort.removeAlbum.action}
+        cancelLabel={t.sort.removeAlbum.keep}
+        onConfirm={() => {
+          setRemoving(false)
+          remove()
+        }}
+      />
     </section>
   )
 }

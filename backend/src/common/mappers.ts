@@ -160,6 +160,7 @@ export function toRehearsalDto(
   partsBySongId: Record<string, SongPart[]>,
   spaceMemberIds: string[],
   viewer: ShowViewer,
+  otherTimes: Pick<RehearsalDto, 'again' | 'canSuggestTime'>,
 ): RehearsalDto {
   const songIds = parseStringArray(r.songIds);
   const called = calledMemberIds(
@@ -192,6 +193,7 @@ export function toRehearsalDto(
       })),
     previous: parsePrevious(r.previous),
     changedAt: isoOrNull(r.changedAt),
+    ...otherTimes,
     updatedBy: toPersonRef(r.updatedBy),
     version: r.version,
     updatedAt: iso(r.updatedAt),

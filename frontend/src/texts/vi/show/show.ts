@@ -13,7 +13,7 @@ export const show: ShowTexts["show"] = {
   delete: {
     action: "Xóa chương trình",
     question: ({ show }) => `Xóa chương trình ${show}?`,
-    why: "Setlist, bài đề xuất, lịch tập, đồ cần mang và link ảnh cũng bị xóa. Ảnh vẫn còn trong Google Drive, mọi người vẫn ở trong câu lạc bộ. Xóa rồi không khôi phục được.",
+    why: "Setlist, bài đề xuất, lịch tập, đồ cần mang, link ảnh và ảnh hậu trường cũng bị xóa. Ảnh trong Google Drive vẫn còn, mọi người vẫn ở trong câu lạc bộ. Xóa rồi không khôi phục được.",
     keep: "Giữ nguyên",
     done: ({ show }) => `Đã xóa chương trình ${show}`,
     failed: ({ show }) => `Chưa xóa được chương trình ${show}.`,
@@ -31,6 +31,8 @@ export const show: ShowTexts["show"] = {
     past: "Thời điểm này đã qua.",
     pastForGood:
       "Thời điểm này đã qua. Lưu rồi thì chỉ quản trị viên câu lạc bộ mới đổi lại được.",
+    losesPictures:
+      "Ảnh hậu trường cũng sẽ mất, trừ ảnh được giữ lại. Sau ba ngày thì không lấy lại được.",
     askClubAdmin: "Nhờ quản trị viên câu lạc bộ đổi ngày diễn.",
     venue: "Địa điểm",
     description: "Mô tả",

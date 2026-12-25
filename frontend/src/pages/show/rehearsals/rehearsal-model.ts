@@ -1,14 +1,10 @@
-import {
-  createRehearsalSchema,
-  updateRehearsalSchema,
-  type CreateRehearsalInput,
-  type RehearsalDto,
-  type RehearsalWarning,
-  type SongDto,
-  type SpaceMemberDto,
-  type UpdateRehearsalInput,
+import type {
+  RehearsalDto,
+  RehearsalPollDto,
+  RehearsalWarning,
+  SongDto,
+  SpaceMemberDto,
 } from "@/contracts/api"
-import { LIMITS } from "@/contracts/constants"
 import {
   callWindows,
   MINUTE,
@@ -16,15 +12,20 @@ import {
   zonedToInstant,
   type Interval,
 } from "@/contracts/logic"
-import { why } from "@/contracts/problems"
+import { chatLinks } from "@/lib/chat-links"
 import {
   buildCancellation,
+  buildPollCancellation,
+  buildPollMessage,
   buildRehearsalMessage,
   type RehearsalMessageInput,
 } from "@/lib/chat-messages"
 import type { Formatter } from "@/lib/format"
+import { dayOfYmd } from "@/lib/month-grid"
 import { compareNames, memberName } from "@/lib/names"
+import { pollName } from "@/lib/polls"
 import { fieldErrors } from "@/lib/problem"
+import { isJustSet, recentMove } from "@/lib/rehearsal-move"
 import { endHm, minutesBetweenHm } from "@/lib/clock"
 import type { Texts } from "@/texts"
 import type { Choice } from "@/texts/en/show/rehearsals"
@@ -43,6 +44,12 @@ export interface RehearsalFormValues {
   end: string
   location: string
   note: string
+  /** Everybody chooses the time. Then date and start are one more to add, and there is no end. */
+  together: boolean
+  /** Where the times to add begin. */
+  times: number[]
+  /** Where those begin that are taken off the list. What others add meanwhile is in neither, so it stays. */
+  without: number[]
 }
 
 export type RehearsalFormField = keyof RehearsalFormValues
@@ -50,8 +57,6 @@ export type RehearsalFormErrors = Partial<Record<RehearsalFormField, string>>
 
 export const DURATIONS = [60, 90, 120, 180]
 const FIVE_MINUTES = 5 * MINUTE
-
-const iso = (ms: number) => new Date(ms).toISOString()
 
 /** When something ends: "19:00" + 90 → "20:30". Past midnight it wraps, which the time-order rule then rejects. */
 export function addMinutesToHm(hm: string, minutes: number): string {
@@ -79,6 +84,27 @@ export function valuesFromRehearsal(
     end: endHm(end.hm),
     location: r.location,
     note: r.note,
+    ...ONE_TIME,
+  }
+}
+
+const ONE_TIME = { together: false, times: [], without: [] }
+
+/** Of a rehearsal whose time is being chosen. */
+export function valuesFromPoll(
+  { songIds, fullCast, minutes, location, note, times }: RehearsalPollDto,
+  timeZone: string
+): RehearsalFormValues {
+  const start = times[0]
+    ? zonedParts(Date.parse(times[0].startsAt), timeZone).hm
+    : undefined
+  return {
+    ...emptyValues([...songIds], start ? { ymd: "", hm: start } : undefined),
+    fullCast,
+    durationMinutes: minutes,
+    location,
+    note,
+    together: true,
   }
 }
 
@@ -97,6 +123,7 @@ export function emptyValues(
     end: addMinutesToHm(start, 120),
     location: "",
     note: "",
+    ...ONE_TIME,
   }
 }
 
@@ -110,6 +137,7 @@ export function valuesForAnother({
   durationMinutes,
   location,
   start,
+  together,
 }: RehearsalFormValues): RehearsalFormValues {
   const usual = emptyValues(songIds)
   const from =
@@ -123,6 +151,7 @@ export function valuesForAnother({
     location,
     start: from,
     end: addMinutesToHm(from, durationMinutes),
+    together,
   }
 }
 
@@ -131,6 +160,7 @@ const CHOICES: { name: Choice; fields: RehearsalFormField[] }[] = [
   { name: "songs", fields: ["songIds", "fullCast"] },
   { name: "date", fields: ["date"] },
   { name: "time", fields: ["start", "end", "durationMinutes"] },
+  { name: "time", fields: ["together", "times", "without"] },
   { name: "place", fields: ["location"] },
   { name: "note", fields: ["note"] },
 ]
@@ -149,9 +179,9 @@ export const changesInWords = (
   before: RehearsalFormValues,
   after: RehearsalFormValues
 ) =>
-  t.rehearsals.changed(
-    changedChoices(before, after).map((choice) => choice.name)
-  )
+  t.rehearsals.changed([
+    ...new Set(changedChoices(before, after).map((choice) => choice.name)),
+  ])
 
 /** What I changed since `base`, as a patch to put on top of somebody else's version. */
 export function myChanges(
@@ -194,16 +224,13 @@ export function startWithin(
   )
 }
 
-export type RehearsalValidation =
-  | { ok: true; input: CreateRehearsalInput }
-  | { ok: true; input: UpdateRehearsalInput; version: number }
-  | { ok: false; errors: RehearsalFormErrors }
-
 /** Maps a contract path (`startsAt`, `songIds.2`, `body.location`) to a form field. */
-function formField(path: string): RehearsalFormField | null {
+export function formField(path: string): RehearsalFormField | null {
   const head = path.replace(/^(body|query)\./, "").split(".")[0]
   if (head === "startsAt") return "start"
   if (head === "endsAt") return "end"
+  if (head === "times" || head === "addTimes" || head === "minutes")
+    return "times"
   if (
     head === "songIds" ||
     head === "location" ||
@@ -213,69 +240,6 @@ function formField(path: string): RehearsalFormField | null {
   )
     return head
   return null
-}
-
-/**
- * Turns the form into the exact request body. Uses the contract schemas so the client and server rules
- * cannot drift. Warnings never block; only these hard rules do.
- */
-export function validateRehearsal(
-  values: RehearsalFormValues,
-  timeZone: string,
-  version?: number
-): RehearsalValidation {
-  const errors: RehearsalFormErrors = {}
-  if (!values.fullCast && values.songIds.length > LIMITS.songsPerRehearsal)
-    errors.songIds = why("rehearsal/max-songs", {
-      max: LIMITS.songsPerRehearsal,
-    })
-  if (!values.location.trim()) errors.location = why("rehearsal/no-place")
-  if (!values.date) errors.date = why("rehearsal/no-day")
-  if (!values.start) errors.start = why("rehearsal/no-start")
-  if (!values.end) errors.end = why("rehearsal/no-end")
-
-  // A stand-in day, so an empty date still lets the schema report every other field at once.
-  const day = values.date || "2000-01-01"
-  const startMs = zonedToInstant(
-    day,
-    values.start || "00:00",
-    timeZone
-  ).getTime()
-  const endMs = zonedToInstant(day, values.end || "23:59", timeZone).getTime()
-  if (endMs <= startMs) errors.end ??= why("time/end-first")
-
-  const candidate = {
-    startsAt: iso(startMs),
-    endsAt: iso(endMs),
-    location: values.location.trim(),
-    note: values.note.trim(),
-    fullCast: values.fullCast,
-    songIds: values.fullCast ? [] : values.songIds,
-  }
-  const parsed =
-    version === undefined
-      ? createRehearsalSchema.safeParse(candidate)
-      : updateRehearsalSchema.safeParse({ ...candidate, version })
-  const all = {
-    ...(parsed.success ? {} : issuesToErrors(parsed.error.issues)),
-    ...errors,
-  }
-  if (!parsed.success || Object.keys(all).length > 0)
-    return { ok: false, errors: all }
-  return version === undefined
-    ? { ok: true, input: parsed.data }
-    : { ok: true, input: { ...parsed.data, version }, version }
-}
-
-function issuesToErrors(
-  issues: { path: PropertyKey[]; message: string }[]
-): RehearsalFormErrors {
-  const errors: RehearsalFormErrors = {}
-  for (const issue of issues) {
-    const field = formField(String(issue.path[0] ?? ""))
-    if (field) errors[field] ??= issue.message
-  }
-  return errors
 }
 
 /** Server 422 / 409 field errors in form-field terms. */
@@ -377,10 +341,17 @@ export const messageName = (
   previous?: RehearsalDto["previous"]
 ): Send => t.shared.send[newsOf(r, previous)]
 
+/** The same for a rehearsal in the list, for as long as its time is news. */
+export const newsName = (t: Texts, r: RehearsalDto, now: number): Send =>
+  isJustSet(r, now)
+    ? t.shared.send.setTime
+    : messageName(t, r, recentMove(r, now))
+
 export interface MessageContext {
+  meId: string | null
+  isManager: boolean
   format: Formatter
   showName: string
-  link: string
   songById: Map<string, SongDto>
   memberById: Map<string, SpaceMemberDto>
 }
@@ -388,7 +359,7 @@ export interface MessageContext {
 const messageInput = (
   t: Texts,
   r: RehearsalDto,
-  { format, showName, link, songById, memberById }: MessageContext
+  { format, showName, songById, memberById }: MessageContext
 ): RehearsalMessageInput => ({
   showName,
   when: format.when(r.startsAt, r.endsAt),
@@ -397,8 +368,24 @@ const messageInput = (
   songs: r.songIds.map((id) => songById.get(id)?.title ?? t.shared.removedSong),
   wholeCast: r.fullCast,
   called: namesOf(t, r.calledMemberIds, memberById),
-  link,
+  link: chatLinks.rehearsal(r.spaceId, r.id),
 })
+
+/**
+ * Who still has to say whether they come. After a time was chosen together most have answered already. "nobody": it is a
+ * question to everybody, whatever `meId`, who sends it, has said. null: all have answered.
+ */
+function waitingFor(
+  t: Texts,
+  { calledMemberIds, replies }: RehearsalDto,
+  members: Map<string, SpaceMemberDto>,
+  meId: string | null
+) {
+  const hasSaid = (id: string) => replies.some((r) => r.memberId === id)
+  if (!calledMemberIds.some((id) => id !== meId && hasSaid(id))) return "nobody"
+  const left = calledMemberIds.filter((id) => !hasSaid(id))
+  return left.length === 0 ? null : namesOf(t, left, members)
+}
 
 /** Group-chat text for a rehearsal. `previous`: what it was, when it has moved. */
 export const chatMessage = (
@@ -409,6 +396,9 @@ export const chatMessage = (
 ): string =>
   buildRehearsalMessage(t, {
     ...messageInput(t, r, ctx),
+    isJustSet: isJustSet(r, Date.now()),
+    // Whoever does not run it can only have set a time that everybody had answered.
+    waiting: ctx.isManager ? waitingFor(t, r, ctx.memberById, ctx.meId) : null,
     previous: previous
       ? {
           when: ctx.format.when(previous.startsAt, previous.endsAt),
@@ -416,6 +406,45 @@ export const chatMessage = (
         }
       : undefined,
   })
+
+const pollInput = (t: Texts, poll: RehearsalPollDto, ctx: MessageContext) => ({
+  showName: ctx.showName,
+  location: poll.location,
+  note: poll.note,
+  songs: poll.songIds.map(
+    (id) => ctx.songById.get(id)?.title ?? t.shared.removedSong
+  ),
+  wholeCast: poll.fullCast,
+  called: namesOf(t, poll.calledMemberIds, ctx.memberById),
+  link: chatLinks.rehearsal(poll.spaceId, poll.id),
+  name: pollName(t, poll),
+  longer: poll.minutesBefore === null ? undefined : poll.minutes,
+})
+
+/** Group-chat text that asks which times suit everybody. `present`: when it is, if it has a time already. */
+export const pollMessage = (
+  t: Texts,
+  poll: RehearsalPollDto,
+  ctx: MessageContext,
+  present?: Pick<RehearsalDto, "startsAt" | "endsAt">
+): string =>
+  buildPollMessage(
+    t,
+    {
+      ...pollInput(t, poll, ctx),
+      times: poll.times.map((time) =>
+        ctx.format.when(time.startsAt, time.endsAt)
+      ),
+      answerBy: poll.answerBy ? dayOfYmd(poll.answerBy) : null,
+    },
+    present && ctx.format.when(present.startsAt, present.endsAt)
+  )
+
+export const pollCancellation = (
+  t: Texts,
+  poll: RehearsalPollDto,
+  ctx: MessageContext
+): string => buildPollCancellation(t, pollInput(t, poll, ctx))
 
 export const cancellationMessage = (
   t: Texts,

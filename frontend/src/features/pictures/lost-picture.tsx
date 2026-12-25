@@ -12,7 +12,7 @@ export function LostPicture({
   className,
 }: {
   onRetry: () => void
-  /** Its page in Drive. */
+  /** Its page in Drive. Missing: a backstage picture. */
   link?: string
   className?: string
 }) {
@@ -24,7 +24,11 @@ export function LostPicture({
       className={cn("grid justify-items-start gap-3 p-4 text-sm", className)}
     >
       <p className="max-w-prose text-pretty">
-        {isOnline ? t.pictures.dock.failed : t.pictures.dock.offline}
+        {!isOnline
+          ? t.pictures.dock.offline
+          : link
+            ? t.pictures.dock.failed
+            : t.backstageAlbum.failed}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={onRetry}>

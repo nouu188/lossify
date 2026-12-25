@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
 import { authApi } from "@/app/api/endpoints/auth"
+import { clubApi } from "@/app/api/endpoints/club"
+import { pictureSortApi } from "@/app/api/endpoints/picture-sort"
 import { spacesApi } from "@/app/api/endpoints/spaces"
 import { store } from "@/app/store"
 import { json, stubApi } from "@/test/api"
@@ -57,4 +59,21 @@ it("gives up on a question that gets no answer, says that it is offline, and ask
   expect(store.getState().appState.online).toBe(true)
   me.unsubscribe()
   vi.useRealTimers()
+})
+
+it("does not ask for the numbers of the club with every few pictures that somebody has sorted", async () => {
+  const requests = stubApi(() => json({ left: 1, isYours: true }))
+  const page = store.dispatch(clubApi.endpoints.getClubOverview.initiate("w"))
+  await page
+  const before = requests.length
+  await store.dispatch(
+    pictureSortApi.endpoints.savePortion.initiate({
+      sid: "s",
+      id: "p",
+      body: { answers: [{ at: 0, answer: "choose" }] },
+    })
+  )
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(requests).toHaveLength(before + 1)
+  page.unsubscribe()
 })

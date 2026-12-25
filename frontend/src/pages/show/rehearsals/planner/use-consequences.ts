@@ -2,11 +2,13 @@ import { useMemo } from "react"
 
 import type {
   RehearsalDto,
+  RehearsalPollDto,
   SongDto,
   SpaceDto,
   SpaceMemberDto,
 } from "@/contracts/api"
 import {
+  addDaysYmd,
   calledMemberIds,
   DAY,
   lineupSongIds,
@@ -14,9 +16,15 @@ import {
   rehearsalWarnings,
   todayYmd,
   zonedParts,
+  type Interval,
 } from "@/contracts/logic"
+import { POLL_FIRST_DAY } from "@/lib/polls"
 import { toBooking, type Booking } from "@/pages/show/rehearsals/bookings"
 import { attendance } from "@/pages/show/rehearsals/planner/attendance"
+import {
+  chosenTimes,
+  savedTimes,
+} from "@/pages/show/rehearsals/planner/chosen-times"
 import type { Situation } from "@/pages/show/rehearsals/planner/hour-counts"
 import { distinctWindows } from "@/pages/show/rehearsals/planner/window-words"
 import {
@@ -34,8 +42,12 @@ export interface PlannerData {
   space: SpaceDto
   /** The rehearsal being edited, as the server has it now. */
   rehearsal: RehearsalDto | undefined
+  /** The one being edited while it has no time yet. */
+  poll?: RehearsalPollDto
   /** Every rehearsal of the show, this one included. */
   rehearsals: RehearsalDto[]
+  /** The same of those without a time. */
+  polls: RehearsalPollDto[]
   /** What the club's other shows have booked. */
   otherShows: Booking[]
   songById: Map<string, SongDto>
@@ -53,7 +65,9 @@ export function useConsequences(
   {
     space,
     rehearsal,
+    poll,
     rehearsals,
+    polls,
     otherShows,
     songById,
     memberById,
@@ -97,7 +111,8 @@ export function useConsequences(
     [values.fullCast, pickedSongs, memberById]
   )
 
-  const span = spanOf(values, timeZone)
+  // Several times have no single forecast.
+  const span = values.together ? null : spanOf(values, timeZone)
   // Nobody is asked about a rehearsal that has been: a wrong place that is corrected afterwards leaves the answers alone.
   const isBehind = span !== null && span.end <= now
   const moved =
@@ -138,6 +153,9 @@ export function useConsequences(
   const daysToShow = (Date.parse(showDay) - Date.parse(today)) / DAY
   const days =
     daysToShow > 0 ? Math.min(LOOK_AHEAD_DAYS, daysToShow) : LOOK_AHEAD_DAYS
+  // People need time to answer, unless there is not so much left before the show.
+  const firstDay = values.together && days > POLL_FIRST_DAY ? POLL_FIRST_DAY : 0
+  const offeredFrom = addDaysYmd(today, firstDay)
   const bestTimes = useMemo(() => {
     if (!slotsByMember) return []
     const ranked = rankWindows({
@@ -145,8 +163,8 @@ export function useConsequences(
         memberId,
         slots: slotsByMember.get(memberId) ?? [],
       })),
-      fromYmd: today,
-      days,
+      fromYmd: offeredFrom,
+      days: days - firstDay,
       durationMinutes: values.durationMinutes,
       timeZone,
       busy: others.flatMap((b) =>
@@ -163,7 +181,8 @@ export function useConsequences(
   }, [
     slotsByMember,
     calledIds,
-    today,
+    offeredFrom,
+    firstDay,
     days,
     values.durationMinutes,
     timeZone,
@@ -181,8 +200,18 @@ export function useConsequences(
         showStart: Date.parse(space.eventAt),
         now,
         timeZone,
+        offeredFrom,
       },
-    [slotsByMember, calledIds, others, space.id, space.eventAt, now, timeZone]
+    [
+      slotsByMember,
+      calledIds,
+      others,
+      space.id,
+      space.eventAt,
+      now,
+      timeZone,
+      offeredFrom,
+    ]
   )
   const noFreeTimeIds = calledIds.filter(
     (id) =>
@@ -192,24 +221,39 @@ export function useConsequences(
   )
 
   // People are judged one by one in the panel. These are about the booking itself.
+  const warningsAt = (time: Interval) =>
+    rehearsalWarnings(
+      {
+        id: rehearsal?.id,
+        spaceId: space.id,
+        start: time.start,
+        end: time.end,
+        location: values.location.trim(),
+        fullCast: values.fullCast,
+        songIds: pickedIds,
+        calledMemberIds: calledIds,
+      },
+      { others, slotsByMember: {}, now, showAt: Date.parse(space.eventAt) }
+    )
   const warnings = span
-    ? rehearsalWarnings(
-        {
-          id: rehearsal?.id,
-          spaceId: space.id,
-          ...span,
-          location: values.location.trim(),
-          fullCast: values.fullCast,
-          songIds: pickedIds,
-          calledMemberIds: calledIds,
-        },
-        { others, slotsByMember: {}, now, showAt: Date.parse(space.eventAt) }
-      ).filter(
+    ? warningsAt(span).filter(
         (w) =>
           w.type === "in-past" ||
           w.type === "after-show" ||
           w.type === "location-busy"
       )
+    : []
+  /** Everything people will have to choose from. No panel says who is somewhere else then, so its warnings do. */
+  const times = values.together
+    ? chosenTimes(values, savedTimes(rehearsal ?? poll)).map((time) => ({
+        ...time,
+        warnings: warningsAt(time).filter(
+          (w) =>
+            w.type === "after-show" ||
+            w.type === "location-busy" ||
+            w.type === "double-booked"
+        ),
+      }))
     : []
 
   const timesBooked = useMemo(() => {
@@ -219,13 +263,19 @@ export function useConsequences(
     return count
   }, [siblings])
 
+  const beingChosen = new Set(
+    polls.filter((p) => p.id !== poll?.id).flatMap((p) => p.songIds)
+  )
+
   return {
     lineupSongs,
     timesBooked,
+    beingChosen,
     pickedSongs,
     removedCount: values.songIds.length - pickedIds.length,
     calledIds,
     span,
+    times,
     attendees,
     /** People to ask for their free time: unknown at the chosen time, or in general while none is chosen. */
     unknownIds:

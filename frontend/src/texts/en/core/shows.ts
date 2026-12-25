@@ -35,6 +35,9 @@ export const shows = {
   /** Behind the last of them, for two weeks. */
   pictures: "Pictures",
   picturesOf: ({ show }: { show: string }) => `Pictures of “${show}”`,
+  /** The same while people sort them. */
+  sort: "Sort pictures",
+  sortOf: ({ show }: { show: string }) => `Sort the pictures of “${show}”`,
   /** For a club admin, who makes the first one. */
   first: {
     title: "No shows yet",

@@ -5,8 +5,8 @@
  * Used by: backend services (authoritative), frontend optimistic updates, planners and badges.
  * Tests: <repo>/contracts/logic.test.ts (runs in the frontend Vitest suite).
  */
-import { DEFAULT_PARTS, FORMER_PART_NAMES, INKS, LIMITS, MOTIFS } from "./constants"
-import type { GearAnswer, Meter } from "./constants"
+import { DEFAULT_PARTS, FORMER_PART_NAMES, INKS, LIMITS, MOTIFS, POLL_ANSWER_DAYS } from "./constants"
+import type { GearAnswer, Meter, RehearsalReply } from "./constants"
 import type { Language } from "./language"
 import type { Cover, LineupSection, ProblemCode, RehearsalWarning, SongPart, SongTakeDto } from "./api"
 import { because, type Because } from "./problems"
@@ -400,6 +400,7 @@ export function showNeeds<
   songs: S[]
   /** People in the show. */
   members: P[]
+  /** Also those whose time is being chosen, with the end of the last time that is possible. */
   rehearsals: { endsAt: string | Date; songIds: string[] }[]
   /** Who marked any free time for the next FREE_DAYS_AHEAD days. null = not known yet, so nobody is named. */
   withFreeTime: ReadonlySet<string> | null
@@ -942,6 +943,64 @@ export function isSameRehearsal(
   )
 }
 
+/* ------------------------------------------------------------------------- */
+/* Choosing the time of a rehearsal together                                  */
+/* ------------------------------------------------------------------------- */
+
+/** Everybody needed has said "yes" or "late" to this time. Not when nobody is needed: then there is nobody it suits. */
+export const nobodyMissing = (
+  calledMemberIds: string[],
+  answers: { memberId: string; reply: RehearsalReply }[],
+): boolean =>
+  calledMemberIds.length > 0 &&
+  calledMemberIds.every((id) => answers.some((a) => a.memberId === id && a.reply !== "no"))
+
+/** It ends on the club day it begins. 24:00 still belongs to that day. */
+export const endsSameDay = (startsAt: number, minutes: number, timeZone: string): boolean =>
+  zonedParts(startsAt, timeZone).ymd === zonedParts(startsAt + minutes * MINUTE - 1, timeZone).ymd
+
+/**
+ * The club day until which people are asked to answer: in POLL_ANSWER_DAYS days, or the day before the times when they are nearer,
+ * never before today. One time tomorrow among others that are later does not shorten it. "" when no time is ahead.
+ */
+export function answerDay(starts: number[], now: number, timeZone: string): string {
+  const today = todayYmd(timeZone, now)
+  const inTime = addDaysYmd(today, POLL_ANSWER_DAYS)
+  const days = starts
+    .filter((start) => start > now)
+    .map((start) => zonedParts(start, timeZone).ymd)
+    .sort()
+  if (days.length === 0) return ""
+  const dayBefore = addDaysYmd(days.find((day) => day >= inTime) ?? days[0], -1)
+  if (dayBefore < today) return today
+  return dayBefore < inTime ? dayBefore : inTime
+}
+
+/** Why whoever runs it should set a time now. */
+export type DueReason = "nobody-missing" | "all-answered" | "day-over" | "first-is-near"
+
+/** The first reason that holds, over the times still ahead. null: it can wait for more answers. */
+export function whyDue(
+  poll: {
+    times: { startsAt: string; nobodyMissing: boolean }[]
+    /** How many people are needed, and how many of them have answered none of the times. */
+    called: number
+    waiting: number
+    answerBy: string
+  },
+  now: number,
+  timeZone: string,
+): DueReason | null {
+  const ahead = poll.times.filter((time) => Date.parse(time.startsAt) > now)
+  if (ahead.length === 0) return null
+  if (ahead.some((time) => time.nobodyMissing)) return "nobody-missing"
+  if (poll.called > 0 && poll.waiting === 0) return "all-answered"
+  const today = todayYmd(timeZone, now)
+  if (today > poll.answerBy) return "day-over"
+  const first = zonedParts(Math.min(...ahead.map((time) => Date.parse(time.startsAt))), timeZone).ymd
+  return today === poll.answerBy && first <= addDaysYmd(today, 1) ? "first-is-near" : null
+}
+
 /** Show is "past" once its event day (club tz) is over; "this-week" within 7 days. */
 export function showPhase(eventAt: number, now: number, timeZone: string): "upcoming" | "this-week" | "past" {
   const eventDay = zonedParts(eventAt, timeZone).ymd
@@ -956,3 +1015,38 @@ export function showPhase(eventAt: number, now: number, timeZone: string): "upco
  */
 export const SHOW_ADMIN_GRACE = DAY
 export const isOverForAdmins = (eventAt: number, now: number): boolean => now >= eventAt + SHOW_ADMIN_GRACE
+
+/** The day a picture belongs to, club tz: it ends at six in the morning, so what is taken after a show is on its day. */
+export const pictureDay = (at: Date | number, timeZone: string): string =>
+  zonedParts(Number(at) - 6 * HOUR, timeZone).ymd
+
+/** A rehearsal that calls the reader, or (without an end) the evening itself. */
+export interface PictureEvent {
+  spaceId: string
+  startsAt: number
+  endsAt?: number
+}
+
+/**
+ * The show whose pictures Home offers. Now: from one hour before a rehearsal until one hour after it, and on the day of a
+ * show, from six to six. If several are on, the one that begins nearest to now. Otherwise the last one of today or
+ * yesterday: whoever comes home, or gets up the next day, still finds what is new.
+ */
+export function picturesOnHome(events: PictureEvent[], now: number, timeZone: string): { spaceId: string; isNow: boolean } | null {
+  const day = (at: number) => pictureDay(at, timeZone)
+  const near = (e: PictureEvent) => Math.abs(e.startsAt - now)
+  const isOn = ({ startsAt, endsAt }: PictureEvent) =>
+    endsAt === undefined ? day(startsAt) === day(now) : startsAt - HOUR <= now && now <= endsAt + HOUR
+  const on = events.filter(isOn).sort((a, b) => near(a) - near(b))[0]
+  if (on) return { spaceId: on.spaceId, isNow: true }
+  const last = events
+    .filter((e) => e.startsAt <= now && day(e.startsAt) >= day(now - DAY))
+    .sort((a, b) => b.startsAt - a.startsAt)[0]
+  return last ? { spaceId: last.spaceId, isNow: false } : null
+}
+
+/** "Hội trường A" and "Hội trường A, tầng 2" are one place, "Hội trường A2" is another. */
+export function isSamePlace(a: string, b: string): boolean {
+  const [x, y] = [normalizeText(a), normalizeText(b)]
+  return x !== "" && y !== "" && (`${x} `.startsWith(`${y} `) || `${y} `.startsWith(`${x} `))
+}

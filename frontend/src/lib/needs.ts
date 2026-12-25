@@ -3,13 +3,19 @@ import type { ReactNode } from "react"
 import type {
   ClubOverviewDto,
   OverviewClashDto,
+  OverviewPollDto,
   OverviewRehearsalDto,
   OverviewShowDto,
   PersonRefDto,
   SpaceSummaryDto,
 } from "@/contracts/api"
 import { FREE_DAYS_AHEAD } from "@/contracts/constants"
-import { byName } from "@/contracts/logic"
+import {
+  byName,
+  whyDue,
+  zonedToInstant,
+  type DueReason,
+} from "@/contracts/logic"
 import { rehearsalAnswers } from "@/lib/answer-summary"
 import { chatLinks } from "@/lib/chat-links"
 import {
@@ -17,8 +23,10 @@ import {
   buildAvailabilityReminder,
   buildGearReminder,
   buildPartsReminder,
+  buildPollReminder,
 } from "@/lib/chat-messages"
 import type { Formatter } from "@/lib/format"
+import { pollNameInside, pollNameSent } from "@/lib/polls"
 import { isOn } from "@/lib/rehearsal-now"
 import type { Texts } from "@/texts"
 import type { Who } from "@/texts/values"
@@ -30,8 +38,9 @@ import type { Who } from "@/texts/values"
 
 /**
  * How many days before the show each thing should be settled, because something else has to wait for it: somebody
- * chosen for a song still has to learn it, and only then is a rehearsal worth it. For `clash` and `answers`: before the
- * rehearsal. Who has to be in two places cannot answer yet, so the clash comes first.
+ * chosen for a song still has to learn it, and only then is a rehearsal worth it. For `clash`, `answers` and `asked`: before
+ * the rehearsal. Who has to be in two places cannot answer yet, so the clash comes first. For `choosing`: before the day
+ * until which people were asked to answer.
  */
 const LEAD_DAYS = {
   lineup: 42,
@@ -42,6 +51,8 @@ const LEAD_DAYS = {
   incomplete: 18,
   clash: 10,
   answers: 7,
+  asked: 10,
+  choosing: 3,
   gear: 11,
   "gear-answers": 5,
 }
@@ -50,12 +61,16 @@ const LEAD_DAYS = {
  * has to be asked again.
  */
 const GEAR_SPARE_DAYS = { gear: 3, "gear-answers": 2 }
+/** Those who have answered no time are reminded from the day before the answers are due. */
+const REMIND_DAYS = 1
 type DatedKind = keyof typeof LEAD_DAYS
 
 /** Nothing sets a date for these. Up to 1 it is worth doing now, above 1 it can wait. */
 const UNDATED = {
   /** Before everything else, for as long as it lasts. */
   now: -1,
+  /** People wait for the time of a rehearsal, and nothing else has to happen before it is set. */
+  settle: 0,
   /** Somebody looks at a page that says "waiting", and hears nothing until then. */
   requests: 0.3,
   "no-show": 0.8,
@@ -79,6 +94,8 @@ export interface Need {
   /** Why it matters now, or what doing it brings. */
   why: string
   action: NeedAction
+  /** Which rehearsal, where a show can have the same need twice. */
+  about?: string
   /** Whose free time the reader can fill in, besides the reminder. Without the reader. */
   fill?: PersonRefDto[]
   /** Where the people it is about are listed, when the action is a message to them. */
@@ -94,6 +111,9 @@ export interface NeedContext {
   format: Formatter
   meId: string | null
 }
+
+const startOf = (ymd: string, timeZone: string) =>
+  zonedToInstant(ymd, "00:00", timeZone).toISOString()
 
 export const canWait = ({ urgency }: Pick<Need, "urgency">) => urgency > 1
 
@@ -271,12 +291,94 @@ function askThem(
   }
 }
 
+/** The time of a rehearsal is being chosen: somebody has to set it, or to ask those who have said nothing. */
+function needOfPoll(
+  t: Texts,
+  poll: OverviewPollDto,
+  show: SpaceSummaryDto,
+  { now, format, meId }: NeedContext
+): Need[] {
+  const { id, startsAt, answerBy, waitingFor, askedBy } = poll
+  const at = `/app/shows/${show.id}/rehearsals?answers=${id}`
+  const need = (
+    kind: Need["kind"],
+    fields: Omit<Need, "kind" | "show">
+  ): Need[] => [{ kind, show, about: id, ...fields }]
+
+  if (poll.state === "asked")
+    return startsAt
+      ? need("asked", {
+          title: t.needs.asked.title({
+            names: askedBy.map((p) => p.name),
+            day: format.dayOf(startsAt),
+          }),
+          why: t.needs.asked.why,
+          action: { label: t.needs.asked.action, to: at },
+          urgency: format.daysUntil(startsAt, now) / LEAD_DAYS.asked,
+        })
+      : []
+
+  const name = pollNameInside(t, poll)
+  const { people, onlyMe, action } = askThem(
+    waitingFor,
+    meId,
+    (names) =>
+      buildPollReminder(t, {
+        names,
+        showName: show.name,
+        name: pollNameSent(t, poll),
+        link: chatLinks.rehearsal(show.id, id),
+      }),
+    { label: t.needs.choosing.action, to: at }
+  )
+
+  const due = whyDue(
+    { ...poll, waiting: waitingFor.length },
+    now,
+    format.timeZone
+  )
+  if (due) {
+    const words = t.needs.settle
+    const ahead = poll.times.filter((time) => Date.parse(time.startsAt) > now)
+    const suits = ahead.find((time) => time.nobodyMissing) ?? ahead[0]
+    const why: Record<DueReason, () => string> = {
+      "nobody-missing": () =>
+        words.nobodyMissing({ day: format.dayOf(suits.startsAt) }),
+      "all-answered": () => words.allAnswered,
+      "day-over": () => words.dayOver({ people }),
+      "first-is-near": () =>
+        words.firstIsNear({ days: format.daysUntil(ahead[0].startsAt, now) }),
+    }
+    return need("settle", {
+      title: words.title({ name }),
+      why: why[due](),
+      action: { label: words.action, to: at },
+      urgency: UNDATED.settle,
+    })
+  }
+
+  // The day begins at midnight in the club, and `daysUntil` counts whole days there.
+  const days = format.daysUntil(startOf(answerBy, format.timeZone), now)
+  if (waitingFor.length === 0 || days > REMIND_DAYS) return []
+  const words = t.needs.choosing
+  return need("choosing", {
+    title: onlyMe
+      ? words.onlyYou({ name })
+      : words.title({ people: waitingFor.length, name }),
+    why: onlyMe ? words.whyOnlyYou({ days }) : words.why({ days, people }),
+    action,
+    who: onlyMe ? undefined : at,
+    urgency: days / LEAD_DAYS.choosing,
+  })
+}
+
 function needsOfShow(
   t: Texts,
   item: OverviewShowDto,
   overview: ClubOverviewDto,
-  { now, format, meId }: NeedContext
+  ctx: NeedContext
 ): Need[] {
+  const { now, format, meId } = ctx
   const { space: show } = item
   if (Date.parse(show.eventAt) <= now) return []
   const daysLeft = format.daysUntil(show.eventAt, now)
@@ -290,7 +392,7 @@ function needsOfShow(
   const ofSongs = {
     songs,
     daysLeft,
-    isBooked: item.rehearsals.length > 0,
+    isBooked: item.rehearsals.length > 0 || item.polls.length > 0,
   }
   const needs: Need[] = []
 
@@ -314,6 +416,8 @@ function needsOfShow(
       },
       urgency: UNDATED.now,
     })
+
+  needs.push(...item.polls.flatMap((poll) => needOfPoll(t, poll, show, ctx)))
 
   if (songs === 0) {
     const words = t.needs.lineup
@@ -385,8 +489,11 @@ function needsOfShow(
       },
     })
 
-  // Nobody can say yes to a rehearsal that has to move first.
-  const toMove = overview.clashes.map(({ rehearsals: [move] }) => move.id)
+  // Nobody can say yes to a rehearsal that has to move first, and nobody is reminded while its time is chosen again.
+  const toMove = [
+    ...overview.clashes.map(({ rehearsals: [move] }) => move.id),
+    ...item.polls.filter((p) => p.state === "open").map((p) => p.id),
+  ]
   const next = item.rehearsals.find(
     (r) =>
       r !== running &&

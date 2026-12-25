@@ -38,6 +38,7 @@ export function AddedBox({
   added,
   parts,
   shelf,
+  isSorted,
   turns: { mayAsk, onAnswered },
   round,
   onLookAgain,
@@ -50,6 +51,8 @@ export function AddedBox({
   added: Added
   parts: Added["albums"]
   shelf: ShowPicturesDto
+  /** People sort one of these albums already. Its menu asks before it takes their work away, "Undo" would not. */
+  isSorted: boolean
   turns: ReturnType<typeof useTurns>
   round: number
   onLookAgain: () => void
@@ -114,7 +117,7 @@ export function AddedBox({
   }[is]
   const hasHelp = is === "closed" && !isSaidBelow
   const hasMessage = is !== "closed" && is !== "empty"
-  const undoButton = (
+  const undoButton = !isSorted && (
     <PendingButton
       variant="ghost"
       size="sm"

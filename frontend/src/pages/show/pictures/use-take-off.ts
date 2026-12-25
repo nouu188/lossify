@@ -1,8 +1,10 @@
+import { useHidePictureMutation } from "@/app/api/endpoints/picture-sort"
 import {
   useRemoveAlbumMutation,
   useRemovePictureMutation,
   useUndoPicturesMutation,
 } from "@/app/api/endpoints/pictures"
+import { useAppDispatch } from "@/app/hooks"
 import type { PictureAlbumDto } from "@/contracts/api"
 import { notify } from "@/lib/notify"
 import { isBecause, mayWorkLater } from "@/lib/problem"
@@ -10,7 +12,11 @@ import {
   forgetRemoval,
   rememberRemoval,
 } from "@/pages/show/pictures/recent-removals"
+import { dropPicture, loadPictures } from "@/pages/show/pictures/shown-pictures"
 import { useTexts } from "@/texts"
+
+/** The server has no undo id for a picture that is only hidden: its own id brings it back. */
+const HIDDEN = "hidden-"
 
 /** Takes albums and pictures out of a show and brings them back. In Google Drive nothing changes. */
 export function useTakeOff(spaceId: string) {
@@ -18,13 +24,24 @@ export function useTakeOff(spaceId: string) {
   const [removeAlbum] = useRemoveAlbumMutation()
   const [removePicture] = useRemovePictureMutation()
   const [undoPictures, { isLoading: isUndoing }] = useUndoPicturesMutation()
+  const [hide, { isLoading: isHiding }] = useHidePictureMutation()
+  const dispatch = useAppDispatch()
+
+  const setHidden = (driveId: string, isHidden: boolean) =>
+    hide({ sid: spaceId, body: { driveId, isHidden } }).unwrap()
+  const bringBack = async (undoId: string) => {
+    if (!undoId.startsWith(HIDDEN))
+      return void (await undoPictures({ sid: spaceId, undoId }).unwrap())
+    await setHidden(undoId.slice(HIDDEN.length), false)
+    dispatch(loadPictures(spaceId))
+  }
 
   /** The newest first. False: it stopped, and the rest can be tried again. What never works any more counts as done. */
   const undo = async (undoIds: string[]): Promise<boolean> => {
     let refusal: unknown = null
     for (const [i, undoId] of undoIds.entries())
       try {
-        await undoPictures({ sid: spaceId, undoId }).unwrap()
+        await bringBack(undoId)
         forgetRemoval(spaceId, undoId)
       } catch (error) {
         // Where the show is full it works again as soon as somebody has made room.
@@ -94,5 +111,37 @@ export function useTakeOff(spaceId: string) {
     }
   }
 
-  return { takeOffAlbum, takeOffPicture, undo, isUndoing }
+  /** Out of every album and list of the show. For what lies in a folder, and for what is being sorted. */
+  const hidePicture = async (
+    driveId: string,
+    about: {
+      /** What it was removed from, for the rows of "Just removed". */
+      from: string
+      title: string
+    }
+  ) => {
+    try {
+      await setHidden(driveId, true)
+      dispatch(dropPicture(spaceId, driveId))
+      const undoId = HIDDEN + driveId
+      rememberRemoval(spaceId, {
+        undoId,
+        albumId: about.from,
+        name: about.title,
+        pictures: 1,
+        isAlbum: false,
+      })
+      notify.undo(t.album.pictureRemoved, () => void undo([undoId]))
+    } catch (error) {
+      notify.failed(error, t.album.pictureNotRemoved)
+    }
+  }
+
+  return {
+    takeOffAlbum,
+    takeOffPicture,
+    hidePicture,
+    undo,
+    isUndoing: isUndoing || isHiding,
+  }
 }

@@ -19,8 +19,8 @@ import { LANGUAGES, type Language } from "./language"
 import { DRIVE_ID, isGooglePhotos, isPlainUrl, parseDriveLink, type DriveRef } from "./links"
 import { cleanName, cleanText, normalizeText } from "./logic"
 import { why, type Because, type FieldName } from "./problems"
-import { ROLES, INKS, MOTIFS, METERS, READINESS, REHEARSAL_REPLIES, GEAR_ANSWERS, LIMITS, CLUB_EVENT_GROUPS, STATS_RANGES } from "./constants"
-import type { Role, Cover, Meter, Readiness, RehearsalReply, GearAnswer, ClubEventGroup, ClubEventKind, StatsRange } from "./constants"
+import { ROLES, INKS, MOTIFS, METERS, READINESS, REHEARSAL_REPLIES, GEAR_ANSWERS, LIMITS, SORT, SORT_ANSWERS, SORT_CHOICES, SORT_LISTS, CLUB_EVENT_GROUPS, STATS_RANGES, BACKSTAGE } from "./constants"
+import type { Role, Cover, Meter, Readiness, RehearsalReply, PollState, GearAnswer, SortChoice, ClubEventGroup, ClubEventKind, StatsRange } from "./constants"
 
 /* ------------------------------------------------------------------------- */
 /* Constants (enums live in code, stored as TEXT in the database)             */
@@ -202,6 +202,8 @@ export interface WorkspaceDto {
   ask: AskLinkDto | null
   /** Switch "Coordinators can invite people". Off in a new club. Everybody in the club may read it, club admins change it. */
   showAdminsInvite: boolean
+  /** Everybody in a show can add backstage pictures. Off: only admins. On at first. */
+  membersAddPictures: boolean
 }
 
 export const updateWorkspaceSchema = z
@@ -217,6 +219,7 @@ export const updateWorkspaceSchema = z
     aiEnabled: z.boolean().optional(),
     /** Admins of shows may read the invite link and add people by email. */
     showAdminsInvite: z.boolean().optional(),
+    membersAddPictures: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), { error: "Nothing to update" })
 export type UpdateWorkspaceInput = z.infer<typeof updateWorkspaceSchema>
@@ -533,6 +536,8 @@ export interface MemberImpactDto {
   upcomingRehearsals: { id: string; startsAt: string; location: string }[]
   /** Things that nobody else is down to bring, and that they have not refused. Empty once the show is over. */
   gear: string[]
+  /** How many backstage pictures of theirs others can see. They stay in the show, with the name. */
+  pictures: number
 }
 
 /**
@@ -749,7 +754,7 @@ export type MoveSectionInput = z.infer<typeof moveSectionSchema>
 
 export interface LineupResultDto {
   lineup: LineupSection[]
-  /** Set by unfinalize: how many rehearsals the song was taken out of. */
+  /** Set by unfinalize: how many rehearsals the song was taken out of, those without a time included. */
   removedFromRehearsals?: number
 }
 
@@ -838,7 +843,8 @@ export interface ShowPicturesDto {
 /**
  * Answer of POST /spaces/:id/pictures, DELETE …/pictures/:albumId and POST …/pictures/:albumId/remove: the albums that are new
  * or different now, in the order of the page. Empty when the album went. For 15 minutes POST …/pictures/undo with `undoId`
- * (undoSchema) takes back this change and nothing that came after it, only for the person who made it. 204.
+ * (undoSchema) takes back this change and nothing that came after it, only for the person who made it. 204. 409 album/sorted:
+ * the album would go, and with it what people have chosen in it.
  */
 export interface PicturesChangedDto {
   albums: PictureAlbumDto[]
@@ -884,6 +890,7 @@ const driveLink = z
     return z.NEVER
   })
 const albumName = optionalLine(LIMITS.nameMax, "album-name")
+const driveId = z.string().regex(DRIVE_ID, { error: why("field/wrong") })
 
 /** POST /spaces/:id/pictures. All or nothing: one bad link refuses the request and says which ("body.links.3"). */
 export const addPicturesSchema = z.object({
@@ -908,10 +915,171 @@ export const renameAlbumSchema = z.object({ name: albumName })
 export type RenameAlbumInput = z.infer<typeof renameAlbumSchema>
 
 /** POST /spaces/:id/pictures/:albumId/remove: one picture of an album of single pictures. The last one takes the album along. */
-export const removePictureSchema = z.object({
-  driveId: z.string().regex(DRIVE_ID, { error: why("field/wrong") }),
-})
+export const removePictureSchema = z.object({ driveId })
 export type RemovePictureInput = z.infer<typeof removePictureSchema>
+
+/**
+ * POST /spaces/:id/pictures/hide: one picture goes from every album and list of the show, or comes back as it was. For what
+ * lies in a folder, and for what is being sorted: `remove` above takes a picture only out of its album. In Google Drive it
+ * stays. 204, also when nothing changes. Works without a sorting.
+ */
+export const hidePictureSchema = z.object({ driveId, isHidden: z.boolean() })
+export type HidePictureInput = z.infer<typeof hidePictureSchema>
+
+/* ------------------------------------------------------------------------- */
+/* Sorting the pictures of a show together                                    */
+/* ------------------------------------------------------------------------- */
+
+/** What the last look into the folders left out, as numbers. */
+export interface SortLeftOutDto {
+  videos: number
+  /** RAW files that have a picture of the same name beside them. */
+  raw: number
+  /** The same file twice. */
+  doubles: number
+  /** Google has no preview of them. */
+  unreadable: number
+  /** Inside an album, and not shared. */
+  closedFolders: number
+  /** Only a part fits, by the number of pictures or of folders. */
+  more: "pictures" | "folders" | null
+}
+
+/** How the sorting of a show's pictures stands. */
+export interface PictureSortDto {
+  /**
+   * What was seen decides, not whether Google is being asked at the moment.
+   *   reading  one of the folders is being looked at for the first time, and nothing else is left to see
+   *   closed   all that is left lies in folders that are not shared
+   *   google   the same as "reading", but Google does not answer
+   *   empty    there is nothing to sort
+   */
+  state: "reading" | "closed" | "google" | "empty" | "open" | "stopped" | "done"
+  /** Files found so far, while the folders are read. */
+  found: number
+  pictures: number
+  seen: number
+  /** With the best ones. Skipped are `seen - chosen`. */
+  chosen: number
+  best: number
+  /** People who have some of the pictures in front of them: they answered or got them a moment ago. Never who. */
+  helping: number
+  /** So many the reader still has in front of them. null: they have none. Only their own number, never that of others. */
+  yours: number | null
+  /** Came into the folders after everything was seen. An admin lets them in (`more`). */
+  waiting: number
+  /** Did not load for two people. The same. */
+  failed: number
+  leftOut: SortLeftOutDto
+  /** The last look into the folders. "key": Google refuses the key of this server. `albumIds`: the closed ones. */
+  trouble: { kind: "closed" | "google" | "key"; albumIds: string[] } | null
+  /** Everybody in the club may help, not only the people of the show. */
+  forClub: boolean
+  /** What to look for. "" = the app's own sentence, in the language of the reader. */
+  hint: string
+  /** Albums in the sorting that are in the show. Never none. */
+  albumIds: string[]
+}
+/**
+ * GET, POST and PATCH /spaces/:id/pictures/sort. null: nobody has asked to sort the pictures of this show, or none of these
+ * albums is there any more.
+ */
+export interface SortDto {
+  sort: PictureSortDto | null
+}
+
+/**
+ * GET …/pictures/sort. "visit": somebody is in the tab, so the folders are looked at again when the last time is ten
+ * minutes ago; "again": they pressed "Try again". Without it (Home, the list of shows) Google is never asked.
+ */
+export const sortQuerySchema = z.object({ look: z.enum(["visit", "again"]).optional() })
+export type SortQuery = z.infer<typeof sortQuerySchema>
+
+const sortHint = optionalLine(SORT.hintMax, "sort-hint")
+
+/** POST …/pictures/sort. 409 sort/exists, sort/needs-key; 404 album/gone. */
+export const startSortSchema = z.object({
+  albumId: idSchema,
+  forClub: z.boolean().default(true),
+  hint: sortHint.default(""),
+})
+export type StartSortInput = z.input<typeof startSortSchema>
+export type StartSortParsed = z.output<typeof startSortSchema>
+
+/** PATCH …/pictures/sort. What is left out stays. */
+export const editSortSchema = z
+  .object({
+    addAlbumId: idSchema,
+    /** Its answers stay with it, so adding it again brings them back. */
+    dropAlbumId: idSchema,
+    forClub: z.boolean(),
+    hint: sortHint,
+    isStopped: z.boolean(),
+    /** Lets in what came later and what did not load (`waiting`, `failed`). */
+    more: z.literal(true),
+  })
+  .partial()
+export type EditSortInput = z.infer<typeof editSortSchema>
+
+/** A picture that somebody has looked at. */
+export interface SortedPictureDto extends DriveRef {
+  answer: SortChoice
+}
+/** GET …/pictures/sort/pictures?only=, in the order of the evening. "chosen" holds the best ones too; "skipped" is for admins. */
+export interface SortListDto {
+  pictures: SortedPictureDto[]
+}
+export const sortListQuerySchema = z.object({ only: z.enum(SORT_LISTS).default("chosen") })
+export type SortListQuery = z.infer<typeof sortListQuerySchema>
+
+/** GET …/pictures/sort/names?only=. null: no key, or Google did not answer in time. Pasted pictures have no name and are left out. */
+export interface SortNamesDto {
+  names: { driveId: string; name: string }[] | null
+}
+
+/** POST …/pictures/sort/decide: an admin's word on one picture. After it only an admin changes the picture. 204. */
+export const decidePictureSchema = z.object({ driveId, answer: z.enum(SORT_CHOICES) })
+export type DecidePictureInput = z.infer<typeof decidePictureSchema>
+
+/** One picture of the portion that somebody has. */
+export interface PortionPictureDto extends DriveRef {
+  /** Its place in the portion, for saveSortSchema. Pictures that nobody can see are left out, so there are gaps. */
+  at: number
+  answer: SortChoice | null
+}
+/**
+ * POST …/pictures/sort/next. Everything the sorting page needs, also for somebody who is not in the show. The same person
+ * asking again gets the same portion. "busy": others have the rest at the moment.
+ */
+export type SortNextDto = {
+  showName: string
+  /** They may open the show itself. */
+  inShow: boolean
+  hint: string
+  pictures: number
+  /** Nobody has seen these yet. */
+  left: number
+} & (
+  | { state: "portion"; id: string; portion: PortionPictureDto[] }
+  | { state: "reading" | "closed" | "google" | "empty" | "busy" | "done" | "stopped" }
+)
+/** `after`: the portion this person has just gone through. What did not load in it is for others. */
+export const nextPortionSchema = z.object({ after: idSchema.optional() })
+export type NextPortionInput = z.infer<typeof nextPortionSchema>
+
+/** PUT …/pictures/sort/portions/:id. Every answer is absolute: sending it twice does no harm. */
+export const saveSortSchema = z.object({
+  answers: z
+    .array(z.object({ at: z.number().int().min(0).max(99), answer: z.enum(SORT_ANSWERS) }))
+    .min(1)
+    .max(100),
+})
+export type SaveSortInput = z.infer<typeof saveSortSchema>
+export interface SortSavedDto {
+  left: number
+  /** false: it took too long and somebody else has the rest. The answers filled in what was still open. */
+  isYours: boolean
+}
 
 /* ------------------------------------------------------------------------- */
 /* Rehearsals                                                                  */
@@ -933,14 +1101,25 @@ export interface RehearsalDto {
   /**
    * Answers of called people. Show admins get all of them; everyone else only their own, because a note can say
    * why somebody is missing. Cleared when the time or place changes, so everyone else answers again; whoever moved it
-   * keeps their own "yes". Correcting a rehearsal that stays in the past clears nothing. Notes go REPLY_NOTE_DAYS after the
-   * rehearsal.
+   * keeps their own "yes". Setting a time that people were asked about (setTimeSchema) makes their answers to it the replies.
+   * Correcting a rehearsal that stays in the past clears nothing. Notes go REPLY_NOTE_DAYS after the rehearsal.
    * `setBy`: the show admin who wrote the answer down for them. null = the person answered themselves.
    */
   replies: { memberId: string; reply: RehearsalReply; note: string; setBy: WriterDto | null }[]
   /** Time and place before the latest move, shown for 72 hours after changedAt. */
   previous: { startsAt: string; endsAt: string; location: string } | null
+  /** Without `previous`: its first time was chosen out of several then. */
   changedAt: string | null
+  /**
+   * Other times for it. "open": for everybody in the show. "asked" and "kept": for whoever has suggested one, and for whoever runs
+   * it (after "kept" only so that "Choose a new time" can offer the suggested ones again; the page says nothing about it).
+   */
+  again: RehearsalPollDto | null
+  /**
+   * The reader has said "late" or "no" and can suggest another time (suggestTimeSchema). false once they have, while `again` is
+   * "open" (it has its own `canAddTime`), and after the time was kept.
+   */
+  canSuggestTime: boolean
   updatedBy: PersonRefDto | null
   version: number
   updatedAt: string
@@ -1031,6 +1210,183 @@ export interface RehearsalWriteResultDto {
   rehearsal: RehearsalDto
   /** Never blocking. Computed server-side across the whole club. */
   warnings: RehearsalWarning[]
+}
+
+/* ------------------------------------------------------------------------- */
+/* Choosing the time of a rehearsal together                                  */
+/* ------------------------------------------------------------------------- */
+
+export interface PollAnswerDto {
+  memberId: string
+  name: string
+  reply: RehearsalReply
+  /** The show admin who wrote it down for them. null: their own word. About others only whoever runs the rehearsal gets it. */
+  setBy: WriterDto | null
+}
+
+export interface PollTimeDto {
+  id: string
+  startsAt: string
+  endsAt: string
+  /**
+   * The member who added it. null: it came from whoever runs the rehearsal, or that person has left the club, or the reader is
+   * neither needed nor runs it: whoever adds a time can come then, which is no business of theirs.
+   */
+  suggestedBy: PersonRefDto | null
+  /**
+   * Of the people needed now. For whoever runs it: everybody's. For somebody needed: their own and the "yes" of the others, in
+   * "asked" and "kept" only their own. For everybody else: none.
+   */
+  answers: PollAnswerDto[]
+  /** Of the people needed now. null for somebody who is neither needed nor runs it, and in "asked" and "kept". */
+  counts: { yes: number; late: number; no: number; none: number } | null
+  /**
+   * The reader may set, or take off, this time now. Without a place yet `canSet` is true for whoever runs it, who has to name one
+   * (setTimeSchema), and false for everybody else.
+   */
+  canSet: boolean
+  canRemove: boolean
+  /** The show in which the reader has a set rehearsal then. Their own appointment, so its name is no secret to them. */
+  clash: string | null
+}
+
+/**
+ * The time of a rehearsal is being chosen. While there is no time yet it is no RehearsalDto, and nothing that lists rehearsals
+ * knows it.
+ */
+export interface RehearsalPollDto {
+  /** Also the id of its rehearsal, before and after a time is set, so a link that was sent at the beginning goes on working. */
+  id: string
+  spaceId: string
+  state: PollState
+  /** The reader runs it. */
+  canManage: boolean
+  /** All of this down to `calledMemberIds` is that of the rehearsal, when there is one. */
+  minutes: number
+  /** It has got longer, so whoever had said that they can come is asked again: how long it was before. null otherwise. */
+  minutesBefore: number | null
+  note: string
+  /** "" = not known yet. */
+  location: string
+  fullCast: boolean
+  /** Run order. Also empty after its songs were removed: then nobody is needed and no time can be set. */
+  songIds: string[]
+  calledMemberIds: string[]
+  /** Title of the first song, for its name where the songs are not loaded. null: whole cast, or no song left. */
+  firstSong: string | null
+  /** Club day "2026-12-28". A wish, not a lock: people can answer after it. "" in "asked" and "kept". */
+  answerBy: string
+  /** Not begun yet, soonest first. Empty: all have passed, and only whoever runs it still gets the poll. */
+  times: PollTimeDto[]
+  canAddTime: boolean
+  /** Of the rehearsal, when there is one: one counter runs through both. Answers and suggested times do not raise it. */
+  version: number
+}
+
+const pollFields = {
+  minutes: z
+    .number()
+    .int()
+    .min(15)
+    .max(LIMITS.rehearsalMaxHours * 60, { error: why("rehearsal/too-long", { max: LIMITS.rehearsalMaxHours }) }),
+  location: optionalLine(LIMITS.locationMax, "location").default(""),
+  note: rehearsalFields.note,
+  fullCast: rehearsalFields.fullCast,
+  songIds: rehearsalFields.songIds,
+}
+const needsSongs = <T extends z.ZodType<{ fullCast: boolean; songIds: string[] }>>(schema: T) =>
+  schema.refine((v) => v.fullCast || v.songIds.length > 0, { error: why("song/none"), path: ["songIds"] })
+/** Beginnings of times. The length is that of the rehearsal. */
+const pollTimes = z
+  .array(isoInstant)
+  .max(LIMITS.timesPerPoll, { error: why("poll/max-times", { max: LIMITS.timesPerPoll }) })
+  .refine((list) => new Set(list.map((at) => Date.parse(at))).size === list.length, { error: why("poll/twice") })
+/** All that can be ahead at once. */
+const POLL_TIMES_MAX = LIMITS.timesPerPoll + LIMITS.suggestionsPerPoll
+/** Ids that are gone already are ignored. A time that is not named stays: somebody may have suggested it meanwhile. */
+const timeChanges = { addTimes: pollTimes.default([]), removeTimeIds: z.array(idSchema).max(POLL_TIMES_MAX).default([]) }
+
+/**
+ * GET /spaces/:id/rehearsal-polls: those without a rehearsal, for everybody who may open the show (RehearsalPollDto[]). The
+ * nearest `answerBy` first, those whose times have all passed last.
+ * POST the same address, for people who manage the show, begins one → 201 RehearsalPollDto. The same songs, people, length and
+ * times as an open one: that one comes back.
+ * Every time has to be ahead (422 time/past) and to end on the day it begins (422 poll/past-midnight, logic.endsSameDay).
+ */
+export const startPollSchema = needsSongs(
+  z.object({ ...pollFields, times: pollTimes.min(1, { error: why("poll/none") }) }),
+)
+export type StartPollInput = z.infer<typeof startPollSchema>
+
+/**
+ * PUT /spaces/:id/rehearsal-polls/:pollId, for people who manage the show, only while there is no rehearsal → RehearsalPollDto.
+ * When it gets longer, everybody who said "yes" or "late" is asked again. DELETE the same address cancels it. 204.
+ */
+export const updatePollSchema = needsSongs(z.object({ ...pollFields, ...timeChanges, version }))
+export type UpdatePollInput = z.infer<typeof updatePollSchema>
+
+/**
+ * PUT /spaces/:id/rehearsals/:rehearsalId/poll, for people who manage the show: other times for a rehearsal that is set. The old
+ * time stands until another one is set. Begins a poll, opens one that is "asked" or "kept", or changes the times of an open one.
+ * → RehearsalPollDto. `version` is that of the rehearsal, and it is raised.
+ */
+export const chooseAgainSchema = z.object({ ...timeChanges, version })
+export type ChooseAgainInput = z.infer<typeof chooseAgainSchema>
+
+/**
+ * PUT /spaces/:id/rehearsal-polls/:pollId/answers/:memberId, of an "open" one → RehearsalPollDto. All of one request or none.
+ * People who are needed answer for themselves. For somebody else only people who manage the show, only where the person has no
+ * answer of their own (403 poll/own-word), and null only takes back what an admin wrote down.
+ * 409 poll/closed with the RehearsalDto as `current` when a time has been set or the rehearsal has begun, 409 poll/time-gone with
+ * the RehearsalPollDto when one of the times is not there any more. The same two on every route of a poll.
+ */
+export const answerPollSchema = z.object({
+  answers: z
+    .array(z.object({ timeId: idSchema, reply: z.enum(REHEARSAL_REPLIES).nullable() }))
+    .min(1)
+    .max(POLL_TIMES_MAX)
+    .refine((list) => new Set(list.map((a) => a.timeId)).size === list.length, { error: "Answer each time once" }),
+})
+export type AnswerPollInput = z.infer<typeof answerPollSchema>
+
+/**
+ * POST /spaces/:id/rehearsal-polls/:pollId/times, for people who are needed and people who manage the show. Whoever adds a time can
+ * come then, if they are needed. Is it there already, it is a "yes" to it.
+ * DELETE …/times/:timeId takes one off. 204. In "asked" it takes back the caller's own suggestion.
+ * POST /spaces/:id/rehearsals/:rehearsalId/times: for a rehearsal that is set, by somebody needed who has said "late" or "no"
+ * (403 poll/answer-first). One suggestion each, a second one replaces the first. While the time is being chosen again it is the
+ * same as the first route.
+ * → RehearsalPollDto, both.
+ */
+export const suggestTimeSchema = z.object({ startsAt: isoInstant })
+export type SuggestTimeInput = z.infer<typeof suggestTimeSchema>
+
+/**
+ * POST /spaces/:id/rehearsal-polls/:pollId/set, for whoever has PollTimeDto.canSet: the rehearsal is at this time now, and the
+ * answers to it are its replies. POST …/keep ends a poll of a rehearsal that is set with the time it has. 204.
+ */
+export const setTimeSchema = z.object({
+  timeId: idSchema,
+  /** RehearsalPollDto.version. */
+  version,
+  /** Counts only while the place is not known, and only from people who manage the show. */
+  location: requiredLine(LIMITS.locationMax, "location").optional(),
+})
+export type SetTimeInput = z.infer<typeof setTimeSchema>
+
+/**
+ * For 15 minutes POST /spaces/:id/rehearsals/:rehearsalId/unset with `undoId` (undoSchema) brings the poll back with all times and
+ * answers, and the time that the rehearsal had before, if it had one → UnsetTimeResultDto. Only for whoever set it. 409
+ * changed-meanwhile when the rehearsal is different by now, 409 rehearsal/duplicate when another one is at the old time. What
+ * people have said themselves in between stays, as their answer to that time.
+ * `warnings`: for somebody who does not run the rehearsal only what is about the place, the show and the songs.
+ */
+export interface SetTimeResultDto extends RehearsalWriteResultDto {
+  undoId: string
+}
+export interface UnsetTimeResultDto {
+  /** null: the rehearsal has its old time, and nobody suggests another one any more. */
+  poll: RehearsalPollDto | null
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1286,10 +1642,27 @@ export interface HomeShowDto {
   space: SpaceSummaryDto
   /** Lineup songs where the caller is on a part, in running order. */
   songs: HomeSongDto[]
-  /** Up to 5 upcoming rehearsals (endsAt > now) where the caller is called, ascending. `replies` has only the caller's. */
+  /**
+   * Up to 5 upcoming rehearsals (endsAt > now) where the caller is called, ascending, and later ones whose time is being chosen
+   * again. `replies` has only the caller's.
+   */
   nextRehearsals: RehearsalDto[]
+  /** Rehearsals without a time yet that need the caller, with a time ahead. The nearest `answerBy` first. */
+  polls: RehearsalPollDto[]
   /** Only what the caller brings, by age, without what is ticked as here. */
   gear: { bringBy: string | null; things: HomeThingDto[] }
+}
+
+export interface HomeBackstageDto {
+  spaceId: string
+  isNow: boolean
+  mayAdd: boolean
+  /** As in BackstageDto. */
+  wantsStage: boolean
+  /** All of them. */
+  count: number
+  /** The newest hundred, oldest first, for the row. `addedAt` says which are new on this device. */
+  pictures: { id: string; addedAt: string; isOwn: boolean }[]
 }
 
 export interface HomeDto {
@@ -1299,6 +1672,8 @@ export interface HomeDto {
   hasUpcomingAvailability: boolean
   /** What admins changed in the caller's free time, while it waits for their word. */
   freeTimeHelp: FreeTimeHelpDto | null
+  /** The row "Backstage" (logic.picturesOnHome). When it is not now, the page shows it only for new pictures of others. */
+  backstage: HomeBackstageDto | null
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1327,13 +1702,34 @@ export interface OverviewRehearsalDto {
   waitingFor: PersonRefDto[]
 }
 
+/** The time of a rehearsal is being chosen ("open"), or somebody suggests another one ("asked"). */
+export interface OverviewPollDto {
+  /** Also the id of its rehearsal. */
+  id: string
+  state: Exclude<PollState, "kept">
+  /** When the rehearsal is now. null: it has no time yet. */
+  startsAt: string | null
+  /** As in RehearsalPollDto. */
+  firstSong: string | null
+  songs: number
+  fullCast: boolean
+  /** Ahead, soonest first. At least one. */
+  times: { startsAt: string; nobodyMissing: boolean }[]
+  answerBy: string
+  called: number
+  /** Needed, and no answer to any of the times. Sorted by name. Empty in "asked". */
+  waitingFor: PersonRefDto[]
+  /** Who suggested these times. Sorted by name. Empty in "open". */
+  askedBy: PersonRefDto[]
+}
+
 export interface OverviewShowDto {
   space: SpaceSummaryDto
   /** Lineup songs with a part that has nobody, or without parts. Same rule as the show's to-do list. */
   needPeople: number
   /** Lineup songs without a key or a recording. */
   incomplete: number
-  /** Lineup songs in no upcoming rehearsal. */
+  /** Lineup songs in no upcoming rehearsal, nor in one whose time is being chosen. */
   notRehearsed: number
   /** Lineup songs that have everyone, and everyone on them says they are ready. */
   readySongs: number
@@ -1343,6 +1739,8 @@ export interface OverviewShowDto {
   noFreeTime: PersonRefDto[]
   /** Up to 3 that are not over, soonest first. */
   rehearsals: OverviewRehearsalDto[]
+  /** Of all its rehearsals, the soonest time first. */
+  polls: OverviewPollDto[]
   gear: {
     bringBy: string | null
     /** How many things are on the list, and how many of them are ticked as here. */
@@ -1585,6 +1983,10 @@ export const PROBLEM_CODES = [
   "member/not-in-space",
   "space/duplicate-name",
   "rehearsal/duplicate",
+  /** No time is chosen any more: one has been set, or the rehearsal has begun. `current` is the rehearsal. */
+  "poll/closed",
+  /** This time is not on the list any more. `current` is the poll as it is now. */
+  "poll/time-gone",
   "slot/in-past",
   "limit/reached",
   "workspace/last-admin",
@@ -1623,11 +2025,74 @@ export interface ProblemDto extends Partial<Because> {
   traceId?: string
   /** validation/failed only. */
   errors?: FieldErrorDto[]
-  /** conflict/stale-version: the current server entity (SongDto | RehearsalDto | SpaceDto). */
+  /** conflict/stale-version, poll/closed, poll/time-gone: the entity as it is now (Song-, Rehearsal-, RehearsalPoll- or SpaceDto). */
   current?: unknown
   /** song/duplicate: DuplicateSongDto; rehearsal/duplicate: RehearsalDto. */
   existing?: unknown
 }
+
+/* ------------------------------------------------------------------------- */
+/* Backstage pictures                                                         */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * One picture. Its files: GET /spaces/:id/backstage/:pictureId/picture and …/small, JPEG. The browser may keep them, and has to
+ * ask each time (304, or 404 once the reader may not see it any more).
+ */
+export interface BackstagePictureDto {
+  id: string
+  /** Member.id, a key of `names`. Null: that person has left the club, or the picture is of an earlier show. */
+  by: string | null
+  note: string
+  width: number
+  height: number
+  /** When it was taken, by the clock of the phone. */
+  takenAt: string
+  /** When it came to the server. "New" is what is later than the last one that this device has shown. */
+  addedAt: string
+  isKept: boolean
+}
+
+/** GET /spaces/:id/backstage. For everybody in the show and club admins: all that can be seen now. */
+export interface BackstageDto {
+  /** Oldest first. */
+  pictures: BackstagePictureDto[]
+  names: Record<string, string>
+  mayAdd: boolean
+  /** To an admin on the day of the show, until it begins, while none of this day is kept: one of the stage is wanted. */
+  wantsStage: boolean
+  /** After this nobody sees them any more, except the kept ones, which stay until `keptUntil`. */
+  endsAt: string
+  keptUntil: string
+  /** For admins of a show that is not over: what was kept of the last show before it at the same place, once that has begun. */
+  before: { show: string; cover: Cover; pictures: BackstagePictureDto[] } | null
+}
+
+/**
+ * PUT /spaces/:id/backstage/:pictureId: multipart, with the files `picture` and `small`. The id is made by the device: sent
+ * twice is one picture. 403 backstage/only-admins; 409 backstage/over, max-day (goes the next day), max, no-room.
+ */
+export const addBackstageSchema = z.object({
+  note: optionalLine(BACKSTAGE.noteMax, "note").default(""),
+  /** The server puts it between the day the show was created and now. */
+  takenAt: isoInstant.optional().catch(undefined),
+  /** Only for admins of the show. */
+  isKept: z.stringbool().default(false),
+})
+export type AddBackstageParsed = z.output<typeof addBackstageSchema>
+/** False: this picture was deleted meanwhile, by whoever took it on another device or by somebody else. */
+export interface AddedBackstageDto {
+  isThere: boolean
+}
+/**
+ * POST …/:pictureId/keep, for people who manage the show. 204. 409 backstage/max-kept, and backstage/ended for "no" once the 30
+ * days are over: the picture would be gone at once.
+ * DELETE …/:pictureId, for everybody who sees it. 204, also for an id the server does not know: one that is still on its way
+ * never appears then. 409 backstage/max-deleted. POST …/:pictureId/restore, 204: for 15 minutes, only for whoever deleted it.
+ * GET /spaces/:id/backstage/zip, for people who manage the show: all of them in one file, a folder for each day.
+ */
+export const keepBackstageSchema = z.object({ isKept: z.boolean() })
+export type KeepBackstageInput = z.infer<typeof keepBackstageSchema>
 
 /* ------------------------------------------------------------------------- */
 /* Realtime: SSE invalidation events                                          */
@@ -1649,10 +2114,13 @@ export const CHANGE_ENTITIES = [
   "songs", // song created / edited / deleted (incl. parts)
   "lineup", // finalize / unfinalize / move / sections
   "gear", // who brings what to a show, answers, ticks, the bring-by time
-  "rehearsals", // created / edited / deleted
+  "rehearsals", // created / edited / deleted, and everything about other times for one that is set
+  "rehearsal-polls", // the choice of a time for a rehearsal that has none yet
   "availability", // a member's free time changed (ids = [memberId])
+  "backstage", // backstage pictures of a show: new, deleted, kept; at most one line of news in ten seconds
   "join-requests", // somebody asks to join, withdraws or gets an answer; only club admins get it
-  "pictures", // albums of a show added / renamed / removed
+  "pictures", // albums of a show added / renamed / removed, one picture hidden
+  "sorting", // progress of sorting pictures together; at most one every ten seconds for each show
 ] as const
 export type ChangeEntity = (typeof CHANGE_ENTITIES)[number]
 

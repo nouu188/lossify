@@ -109,12 +109,14 @@ export function usePainting(
       }
       if (what !== "paint") return
       stroke.isFlat = true
+      // From an hour at the left nothing is marked, but the next tap has to count there as well.
+      if (from.col < 0) return
       const under = document.elementFromPoint(
         move.clientX,
         strokeRow(stroke, event.clientY, move.clientY)
       )
       const over = grid.current?.contains(under) ? spotOf(under) : null
-      if (!over || over.row === 0) return
+      if (!over || over.row === 0 || over.col < 0) return
       if (over.row === to.row && over.col === to.col) return
       to = over
       stroke.painting = true

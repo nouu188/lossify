@@ -30,7 +30,7 @@ Never write a colour value in a component.
 
 ## Type
 
-- **Phudu** 800 through `font-poster` (capitals only): page titles `text-title`, section titles `text-section`, poster titles `text-poster`, big numbers. Never for people, song titles in lists, keys ("Am" would read "AM"), paragraphs, buttons or labels.
+- **Phudu** 800, the only weight there is a file for, through `font-poster` (capitals only): page titles `text-title`, section titles `text-section`, poster titles `text-poster`, big numbers. Never for people, song titles in lists, keys ("Am" would read "AM"), paragraphs, buttons or labels.
 - **Mona Sans** for everything else: body 16 px, secondary 14 px (`text-sm`), never below 12 px, except the initials in a small avatar (10 px), which only repeat the name next to it. Weights 400, 600 (`font-semibold`), sometimes 500.
 - No monospace, no `tabular-nums` (its zeros are slashed), no small capital labels above headings, no middle dots between facts: use a comma, a new line or a column.
 - Vietnamese capitals carry stacked marks: line height never below 1.06 for one line, 1.12 for several.
@@ -40,7 +40,7 @@ Never write a colour value in a component.
 - Covers and posters have cut corners (`rounded-cover`, 3 px). Buttons are pills. Inputs `rounded-lg`, floating surfaces `rounded-xl`.
 - Page gutter 16 px on phones, 32 px from `md`; max width `max-w-6xl`. `Page` and `TabbedPage` provide it: a tab adds no horizontal padding.
 - More space above a heading than under it. Sections are 40 to 56 px apart.
-- `pb-dock` at the end of a page keeps room for the phone navigation (`Page` and `TabbedPage` already have it). Each place in it is as wide as its word needs, so that five fit in both languages. Ask is the last one, a button between links, and from `md` up it is in the sidebar, under Search. Nothing floats over a page, with two exceptions: the Ask window from `md` up, and the picture dock below `lg`. Somebody opened them on purpose and can go on using the page beside them. They stand at the bottom right, because names and titles stand at the left. A page without the navigation (the planner, stage view) has no Ask.
+- `pb-dock` at the end of a page keeps room for the phone navigation (`Page` and `TabbedPage` already have it). Each place in it is as wide as its word needs, so that five fit in both languages. Ask is the last one, a button between links, and from `md` up it is in the sidebar, under Search. Nothing floats over a page, with two exceptions: the Ask window from `md` up, and the picture dock below `lg`. Somebody opened them on purpose and can go on using the page beside them. They stand at the bottom right, because names and titles stand at the left. A page without the navigation (the planner, stage view, the camera) has no Ask.
 - The way back stands at the top left (`BackLink`): a chevron and the name of the place it leads to, without "Back to".
 - A page with tabs opens at its header. Pressing a tab shows its content right under the strip, and so does a link to a filter, a person or a rehearsal. Pressing the open tab clears its view and goes to its top.
 
@@ -109,6 +109,21 @@ Icons are lucide, 16 to 20 px, `aria-hidden` when a label stands next to them.
 - A no is read by admins only. Members see that one more person is needed, and can take the thing with one tap.
 - On the day a row is a box to tick and nothing else to decide: read standing, with one hand, what nobody brings on top, then person by person.
 
+## Choosing a time together
+
+- A rehearsal without a time has no date block, on no page. It is named after its songs, and stands above the rehearsals that have a date. Its times are lines of text, so nobody takes one for an appointment.
+- One look for the question, in the show, on Home and under a rehearsal that gets a new time (`TimesQuestion`): each time with the same three answers. The one that was given has its sign, a darker edge and a light tint of the page's own colour: there can be eight on one page, and only the button that sets a time may be loud. One tap answers, the same tap again takes it back. Nothing folds or moves under the finger, and an answer shows before the server has it. The times keep the order in which the reader first saw them until they leave the page.
+- "Use my free time" says "can come" to every time that lies in it. To be free at other hours is no "no", so the rest is a second press, below the times. In the place of a button that was used stands what it did, as a line of the same height that takes the focus, so a second tap does nothing.
+- Below the question stands who sees the answers. Members read who can come by name, and only numbers for late and can't come. Whoever runs the rehearsal has the names one tap away, and under each time what would fall apart.
+- One press sets a time. There is no "are you sure", because Undo stands in the box that says what was set, for as long as the page is open, beside the message for the chat. Only a missing place is asked for first. The focus goes to that box, and the page stays there.
+- On Home the first question is open, the others are one line each. What somebody has answered stays where it is for that visit. There a time can only be set when nobody would be missing; everything else needs the page where it says who.
+- A rehearsal that has a time keeps it until a new one is set, and the block under it says so first. For whoever runs it "Keep this time" stands there at every moment. It asks first only when others have answered the new times, because those answers go.
+- What somebody suggests for a rehearsal that is set is for whoever runs it. Nobody else sees that there is a wish, and the reader's own has "Take it back".
+- When a rehearsal got longer and people have to answer again, the question says so and from which length to which.
+- In the tab, "Choosing a time" and "Planned" are headings of one size, and the name of each question is one step smaller. From two questions on, a button leads down to the rehearsals that have a date.
+- When a row goes, the focus goes to the heading of its list. A link to one that is gone says so above the list, and a link to one that does not need the reader shows all of them.
+- In the planner "Set the time now" and "Choose together" stand above the length. Then the same two ways to a time have boxes to tick instead of one choice, in the table every chosen time has its frame, and pressing one of its hours, or half hours, takes it off. Where two of them overlap, the one that begins later goes, so the press that chose a time takes the same one off. The week on show stays. All that is chosen stands in one list below, with what is wrong with each, and a time that others have answered goes only after a question.
+
 ## A rehearsal that is on
 
 - From 15 minutes before the start until the end it stands on top of Rehearsals for whoever runs the show, needed or not. It is read standing, at arm's length, with one hand: "Now", how many come, what falls apart without the others, the song that is planned for this minute.
@@ -118,9 +133,9 @@ Icons are lucide, 16 to 20 px, `aria-hidden` when a label stands next to them.
 - "Marked other times", "Hasn't marked that week" and "Hasn't marked free time" (`lib/free-time.ts`) are not "can't". Say what is known, never what it might mean.
 - Where a reminder about free time has names, "Mark it for them" stands beside it, for whoever sent their times in the chat instead. It opens the board of the page Me for these people, one after the other. The board says who marked what is on it, or that nothing is marked in this week. In an open row of the People tab the same button always stands under the summary, whether the person has marked anything or not. Two people of one name are told apart by what they play, or by their email address (`nameApart`). The person reads which times were added or removed, on Home and above their own board, and agrees or puts them back with one press.
 - The planner has two ways to a time, always in the same place: the best ones as a list, and every hour of a week as a table with the number of people who are free. Looking never chooses: another week, or the arrow keys, leave the chosen time alone. Below it stands who has marked nothing in that week, with the reminder and "Mark it for them" for exactly these people. The reminder names the week and leads to it, and speaks to everybody instead of naming them when all of them are missing.
-- In that table a number says who is free for the whole hour, the frame is the chosen time, the bar at the side a rehearsal that is planned already, a dot nobody. The tint is the one of the charts, on one scale for all weeks.
+- In that table a number says who is free for the whole hour, or for half of it where the hour is open, the frame is the chosen time, the bar at the side a rehearsal that is planned already, a dot nobody. The tint is the one of the charts, on one scale for all weeks.
 - Whoever comes for the hours lands on them, with the keyboard at the heading above. Day, time and how many are free stay in sight, on a phone in the bar at the bottom.
-- Free time is marked on a board of one week: days across, hours down. The rows with a name (All day, Morning, Evening) mark all their hours at once, are pale when only some are marked, and have a dot, so that one sees they can be pressed. A press on a date opens the exact times, for times such as 17:30 and for the same times on several days.
+- Free time is marked on a board of one week: days across, hours down. The rows with a name (All day, Morning, Evening) mark all their hours at once, are pale when only some are marked, and have a dot, so that one sees they can be pressed. An hour at the left opens its two halves for the whole week, as two ordinary rows, and closes them again. An hour in which somebody has had a half since last week is open from the start; a half that comes from elsewhere while the board is on show moves no row, it is drawn to scale. The hour is a button without a frame: the hint names it, and a small ⌄ stands in the row that is pointed at or was pressed last. The rows below make room in 180 ms. A press on a date opens the exact times, for quarters and for the same times on several days.
 - A finger that goes sideways marks one row, and one that goes up or down scrolls the page. A mouse marks a block. It is saved once, when it is let go. What one more tap takes back has no message, everything else has one with Undo, which takes back only that change. If it could not be saved, that message goes, and the one with "Try again" stands there alone.
 - On the board nothing moves under a finger: a line or a button that comes with the first tap stands below the cells, or has its place from the start. When the last tap settles what others had changed, a quiet line keeps the place of the note until it is off the screen.
 
@@ -140,6 +155,35 @@ Icons are lucide, 16 to 20 px, `aria-hidden` when a label stands next to them.
 - Full screen (`picture-frame.tsx`) is always dark, because a picture of a stage is. Arrows, swipe and double tap work as in the gallery of a phone, and each has a button as well.
 - The sheet music of a song opens in the same dock and goes along from song to song. There it is as wide as the dock and is read from its top.
 - A picture that did not load says so in its own place, with "Try again" and the way to Drive. The others are not touched by it.
+
+### Sorting them together
+
+- Two words on purpose: "Sort together" on an album asks everybody, "Sort pictures" is doing it. The section stands over all albums, and its buttons keep their places from the first picture to the last; only which one is solid changes. As long as nobody has begun, that is the message for the chat, for admins.
+- The sorting page is like stage view: a page of its own, always dark, without navigation. One picture, whole, and two buttons under the thumb. **The buttons decide, a swipe never does:** everywhere else it only turns the page. Nothing on it moves from one picture to the next: the line above the picture has its room, whatever it says, and after 40 pictures the buttons stand at the same place with other words. Once everything is seen there is only one.
+- Nobody can answer about a picture they have not seen. The buttons work a quarter of a second after it was painted, so the second tap of a double tap does nothing. They keep their look meanwhile. When a picture takes longer, its place says so, and after three seconds the buttons look off, as they do whenever something else has to happen first, like a connection. After fifteen it offers a new try, and the picture may still come by itself.
+- The way out leads to where people came from, also “Not now” and Escape, and Back never opens the page again. Escape first makes an enlarged picture whole. People who are not in the show never come to its tab.
+- Whoever answers "Skip" for the first time reads that the picture is still in Drive. Back shows the picture before with what was said about it, and either button goes on.
+- On the overview a list has twelve pictures, on a phone six: the albums stand under it.
+- Numbers on the page Pictures are live, its lists are not: a square never moves away under a finger. A button under the squares says how many more there are, and leads to the first new one.
+- Whoever stopped in the middle reads how many of their pictures are left, beside the button that goes on with them. Nobody else sees that.
+- A page without pictures says whose pictures it is about, what is the matter and one way on. It thanks only those who have sorted in this visit, and tells people from outside the show nothing about chosen pictures, for they cannot see them.
+- A closed album is named in the section in one sentence. How to open it stands with the album, once. "Try again" does the same in both places.
+- What waits says why: "You're offline" only when this device has no connection. Otherwise it is Lossify that cannot be reached.
+- In the lists a show admin moves a picture on the full screen, with the switch between it and the row below. It stays there until they turn the page. For members the bin is a flag that writes a message: nothing is stored about who asked.
+- Originals come 20 at a time, because a browser cannot say what arrived. The sheet says how many are left on this computer and asks people to count.
+
+### Backstage
+
+- What people take themselves has one row, "Hậu trường", and it looks the same in its two places: on Home directly under the poster while something is on, and in the tab Pictures always, after the sorting and before the albums. The pile and the words are one button and show what is new, else the album. "Take a picture" stands at the right, on a computer "Choose pictures" at the same place. In the album's own page the button stays where it was in the row.
+- The row says one thing at a time, the most urgent one (`row-line.ts`). Whoever may add none, and sees none, has no row. Once it is on Home it stays there until the page goes, also when the last new picture has been looked at.
+- **The camera** is the third page that is always dark, after stage view and full screen. The picture, the line and the keys stand at the same places before and after the shutter. Only the paper appears round the picture, and the solid button takes the place of the shutter.
+- A print is flat paper (`--paper`, `--on-paper`), the same in both themes: no shadow, no tilt except in the little pile, no tape, no handwriting.
+- Nothing that people see leaves the device without a press after they have seen it. The press names what happens, "Let everyone see it", and does nothing in the first moment after the shutter, so that a double tap sends nothing. Whoever goes away without a decision is asked once, in a toast that says which pictures it means, and finds them there when they open the camera again. While other pictures fill the screen, sorting or full screen, the toast is away: its button would seem to be about those.
+- The line under the picture always says who will see it, also beside the box "Keep" or a remark about files, and afterwards what became of it. Three lines are kept free for it, and a long name of a show is cut, so that nothing moves. When the network is away it says that the picture waits, and nobody has to do anything. On a full day it says how many went and that the others go tomorrow.
+- Several pictures lie under one note. "See 3 pictures" on the first of them opens all of them in full screen, and there each can be left out, with Undo.
+- One that could not be sent has "Try again" in full screen, at the place of "Keep".
+- In full screen a tap on a backstage picture is always the next one, and after the last one it closes. The bin is there for everybody: with a question before the picture of somebody else goes, and with Undo. "Keep" is for admins, over the bottom row, and in it on a low screen.
+- Over a dark page with keys at the bottom, a toast stands at the top.
 
 ## Tempo and metronome
 
@@ -180,8 +224,9 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 
 - When nothing of the reader is ahead, Home stays warm: the poster is their last show, with the songs they were on, and "What's next" has the one step that helps. A club admin starts the next show, everybody marks free time or chooses parts if that is still missing.
 - What is over is a memory. It asks for nothing: no answers, no practice, no readiness, no empty places. A show is over once its day has passed (`useShowOver`). Then its pages have no solid button, to-do or reminder, and planning a rehearsal first asks whether the show has another date. Show admins can still correct everything.
+- One exception: sorting its pictures. It starts after the show, so its button is solid while pictures are left.
 - On Shows the last three keep their covers while nothing is ahead. Older ones are rows.
-- For two weeks after a show, Home and the first row of the past shows lead to its pictures, if there are any.
+- While nothing is ahead, the poster of the last show on Home leads to its pictures, if there are any, and to sorting them while some are left. While something is ahead, the first row of the past shows does, for two weeks after that show.
 - An invitation to another club stands on top of Home, not only on Me. Below it stands what an admin has changed in the reader's free time. Both are there whatever Home is about.
 - "Later rehearsals" and "Also needed" say what follows. A heading is never only "Then".
 
@@ -229,17 +274,17 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 
 ## Behaviour that must hold
 
-- WCAG 2.2 AA: visible focus, 44 px touch targets (24 px minimum on desktop; the exception is below), names on icon buttons, focus returns to its trigger, live regions for results that appear elsewhere, headings in order, one `h1`.
+- WCAG 2.2 AA: visible focus, 44 px touch targets (24 px minimum on desktop; the two answers over a picture 56 px; the exception is below), names on icon buttons, focus returns to its trigger, live regions for results that appear elsewhere, headings in order, one `h1`.
 - The one exception to 44 px: a single hour in `HourGrid` is 39 × 32 px on a phone of 360 px. With 44 px the board would be 168 px longer, and a wrong tap costs one more tap. On the board for free time the rows with a name and the dates are 44 px high and are the large way to the same. Nothing else may take this as an example.
 - Works at 360 px without sideways scrolling, and with 200 % text. What depends on the size of the text asks its container (`@max-[18rem]`), not the screen: only the first grows with the text. Buttons wrap, drawings and small faces make way, the day of a rehearsal stands above it instead of beside it, and no word breaks.
 - What people type can be a link of 100 letters. It breaks instead of widening the page: `wrap-anywhere` on the text or on the box around it.
 - A menu gets its width from `w-*`, never from `min-w-*`, which would ignore the edge of the screen.
-- Undo instead of "are you sure" when the action can be undone. Confirm only what cannot. Removing somebody from a show shows first what that leaves empty, because the same sheet then goes on with who takes over. If it leaves nothing empty, it just happens. For 15 minutes the person stands on top of "Add people" as "Just removed" and comes back with their songs, because the message with Undo is gone after seconds. It is the same with pictures, on top of "Add pictures".
+- Undo instead of "are you sure" when the action can be undone. Confirm only what cannot, or what takes other people's work along, like an album they have sorted. Removing somebody from a show shows first what that leaves empty, because the same sheet then goes on with who takes over. If it leaves nothing empty, it just happens. For 15 minutes the person stands on top of "Add people" as "Just removed" and comes back with their songs, because the message with Undo is gone after seconds. It is the same with pictures, on top of "Add pictures".
 - An empty place takes one person with one tap, wherever it is filled. "Choose several" is there for two guitars. In the song form people are ticked, because nothing is saved before the form is.
 - A rehearsal that is still ahead is cancelled, one that is over is deleted. Both words mean the same step, but only the first is news for the people who are needed.
 - One solid button at a time: the most urgent thing to do. While an item of "Still to do" has it, "Add song" is an outline. What can wait stays folded on a phone, such as the running order in the planner.
 - A filter such as "No songs 2" says what is missing and offers the one thing that helps all of these people: a reminder for what they can do themselves, a button for what only a show admin can.
-- Going back returns to where people were: same search, same filter, same person open, same place on the page. After a rehearsal is saved, and from a later rehearsal on Home, the list opens at that rehearsal (`?answers=`).
+- Going back returns to where people were: same search, same filter, same person open, same place on the page. From stage view, the camera and the sorting page too, and from the last two the keyboard goes on from the button that opened them (`useFocusAgain`), and the page is there without a connection. After a rehearsal is saved, and from a later rehearsal on Home, the list opens at that rehearsal (`?answers=`).
 - Messages for other people (a post for the public: see "Inviting"): the button says "Share a reminder" on a phone and "Copy a reminder" elsewhere, never "Send" or "Notify". Afterwards "Copied. Paste it into a message to send it." or, after sharing, nothing. One person is greeted by their given name. Several are greeted as "everyone", and the names it is about follow in full, because given names repeat. A message never has a reason, somebody's own note or their readiness in it.
 - A toast's button stands next to the text while there is room for both, and moves under it otherwise. When somebody signs in or out, all of them go: the next person must not undo what the last one did.
 - Errors say what happened and what to do, next to the field or in a toast. "Try again" stands there only when the same can work in a moment, not after a refusal (`notify.failed`). Text someone typed is never lost (`useDraft`).

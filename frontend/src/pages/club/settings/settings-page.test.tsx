@@ -69,3 +69,25 @@ it("lets coordinators invite people with one switch", async () => {
   expect(saved.showAdminsInvite).toBe(true)
   await waitFor(() => expect(choice).toBeChecked())
 })
+
+it("lets only admins add backstage pictures with one switch", async () => {
+  let saved = { ...club, membersAddPictures: true }
+  openClub("admin", "/app/club/settings", {
+    "/workspaces/w": async (request) => {
+      if (request.method === "PATCH")
+        saved = { ...saved, ...((await request.json()) as object) }
+      return json(saved)
+    },
+    "/ai": () => json(ai),
+  })
+  const choice = await screen.findByRole("switch", {
+    name: "Everyone in a show can add pictures",
+  })
+  expect(choice).toBeChecked()
+  fireEvent.click(choice)
+  expect(
+    await screen.findByText("Only admins can add pictures now")
+  ).toBeVisible()
+  expect(saved.membersAddPictures).toBe(false)
+  await waitFor(() => expect(choice).not.toBeChecked())
+})

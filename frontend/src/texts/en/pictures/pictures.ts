@@ -28,7 +28,7 @@ export const pictures = {
     "The poster and photos of the costumes and the show will be here once a show admin adds them.",
   /** For members, above the albums. */
   hint: (who: Whom) =>
-    `To add or remove pictures, or if you can't see them, ask ${whom(who)}.`,
+    `To add or remove an album, or if you can't see the pictures, ask ${whom(who)}.`,
 
   album: {
     /** What is in it. A PDF shows its first page. */
@@ -62,6 +62,9 @@ export const pictures = {
     /** Instead of a name. `nth`: which one of that day it is, the oldest is 1. */
     addedOn: ({ day, nth }: { day: Day; nth: number }) =>
       `Added ${day.day} ${month(day)}${nth > 1 ? ` (${nth})` : ""}`,
+    /** The same for a folder, as long as Google has not said what it is called. */
+    folderAddedOn: ({ day, nth }: { day: Day; nth: number }) =>
+      `Folder added ${day.day} ${month(day)}${nth > 1 ? ` (${nth})` : ""}`,
     loading: "Loading the pictures…",
 
     fromDrive: "Add or remove pictures in the Drive folder.",
@@ -206,6 +209,8 @@ export const pictures = {
     people:
       "Anyone with the Drive link can see these pictures. Only add pictures if the people in them agree to your club sharing them.",
     failed: "Couldn't add the pictures. The link you pasted is still here.",
+    /** With a button that chooses them. */
+    phone: "Pictures from your phone go to Backstage.",
   },
 
   /** The box after adding, until something else is added or the page is left. */

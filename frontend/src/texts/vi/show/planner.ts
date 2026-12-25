@@ -83,6 +83,8 @@ export const planner: ShowTexts["planner"] = {
       rehearsals === 0
         ? "Chưa có trong buổi tập nào"
         : `Có trong ${count(rehearsals, "buổi tập")}`,
+    choosing: ({ isOnly }) =>
+      isOnly ? "Đang chọn giờ tập" : "đang chọn giờ một buổi nữa",
     bookedInOther: (rehearsals) =>
       rehearsals === 0
         ? "Chưa có trong buổi tập nào khác"
@@ -158,9 +160,9 @@ export const planner: ShowTexts["planner"] = {
     chosenWeek: "có giờ đang chọn",
     best: "Nhiều người rảnh nhất",
     none: "Không ai rảnh trọn buổi. Thử rút ngắn buổi tập hoặc tự chọn giờ.",
-    how: "Số trong ô là số người rảnh trọn giờ đó.",
+    how: "Số trong ô là số người rảnh trọn khoảng giờ đó. Bấm vào giờ bên trái để xem từng nửa tiếng.",
     howByKeyboard:
-      "Phím mũi tên để di chuyển, Page Up và Page Down để sang buổi khác trong ngày, phím cách để chọn giờ bắt đầu.",
+      "Phím mũi tên để di chuyển, Page Up và Page Down để sang buổi khác trong ngày, phím cách để chọn giờ bắt đầu. Phím Home để tới giờ ở đầu hàng, rồi phím cách để mở từng nửa tiếng.",
     planned: "Đã có buổi tập",
     cell: ({ day: d, from, to, free, isPlanned }) =>
       `${day(d)}, từ ${from} đến ${to}, ${count(free, "người")} rảnh${isPlanned ? ", đã có buổi tập" : ""}`,

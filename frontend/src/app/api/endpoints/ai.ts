@@ -48,6 +48,7 @@ export const aiApi = api.injectEndpoints({
               { type: "Space", id: proposal.spaceId },
               { type: "Songs", id: proposal.spaceId },
               { type: "Rehearsals", id: proposal.spaceId },
+              "RehearsalPolls",
               { type: "Gear", id: proposal.spaceId },
               // A rehearsal it books takes time from the people who are called.
               { type: "SpaceAvailability", id: proposal.spaceId },

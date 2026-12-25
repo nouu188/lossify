@@ -130,6 +130,15 @@ const SENTENCES: Record<ClubEventKind, [Partial<ClubEventDto>, string][]> = {
   "pictures-removed": [
     [{ subject: "Tình Ca" }, "Hà Thu removed pictures from Tình Ca"],
   ],
+  "sort-started": [
+    [
+      { subject: "Tình Ca" },
+      "Hà Thu asked for help sorting the pictures of Tình Ca",
+    ],
+  ],
+  "sort-removed": [
+    [{ subject: "Tình Ca" }, "Hà Thu removed the sorted pictures of Tình Ca"],
+  ],
   "club-started": [[{}, "Hà Thu started the club"]],
   "club-renamed": [
     [
@@ -151,6 +160,12 @@ const SENTENCES: Record<ClubEventKind, [Partial<ClubEventDto>, string][]> = {
   ],
   "show-admins-invite-off": [
     [{}, "Hà Thu stopped show admins from inviting people"],
+  ],
+  "members-pictures-on": [
+    [{}, "Hà Thu let everyone in a show add backstage pictures"],
+  ],
+  "members-pictures-off": [
+    [{}, "Hà Thu let only admins add backstage pictures"],
   ],
   "ai-on": [[{}, "Hà Thu turned on Lossify AI for the club"]],
   "ai-off": [[{}, "Hà Thu turned off Lossify AI for the club"]],

@@ -74,6 +74,10 @@ export const history: ClubTexts["history"] = {
     say`${who} gỡ quyền phụ trách của ${somebody(person)} ở ${aShow(show)}`,
   picturesAdded: ({ who, show }) => say`${who} thêm ảnh vào ${aShow(show)}`,
   picturesRemoved: ({ who, show }) => say`${who} bỏ ảnh khỏi ${aShow(show)}`,
+  sortStarted: ({ who, show }) =>
+    say`${who} nhờ mọi người lọc ảnh của ${aShow(show)}`,
+  sortRemoved: ({ who, show }) =>
+    say`${who} bỏ kết quả lọc ảnh của ${aShow(show)}`,
   clubStarted: ({ who }) => say`${who} tạo câu lạc bộ`,
   clubRenamed: ({ who, from, to }) =>
     say`${who} đổi tên câu lạc bộ từ ${from} thành ${to}`,
@@ -93,6 +97,10 @@ export const history: ClubTexts["history"] = {
     say`${who} cho người phụ trách mời người vào câu lạc bộ`,
   showAdminsInviteOff: ({ who }) =>
     say`${who} không cho người phụ trách mời người vào câu lạc bộ nữa`,
+  membersPicturesOn: ({ who }) =>
+    say`${who} cho mọi người trong chương trình thêm ảnh hậu trường`,
+  membersPicturesOff: ({ who }) =>
+    say`${who} chỉ để người phụ trách thêm ảnh hậu trường`,
   aiOn: ({ who }) => say`${who} bật Lossify AI cho câu lạc bộ`,
   aiOff: ({ who }) => say`${who} tắt Lossify AI của câu lạc bộ`,
 

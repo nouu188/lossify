@@ -17,7 +17,9 @@ import type {
 import { LIMITS } from '../../contracts/api';
 import type {
   AddPicturesParsed,
+  DriveRef,
   FolderViewDto,
+  HidePictureInput,
   PictureAlbumDto,
   PicturesChangedDto,
   RemovePictureInput,
@@ -32,6 +34,11 @@ import type { Db, Tx } from '../../database/prisma.service';
 import type { PictureAlbum } from '../../generated/prisma/client';
 import { RealtimeHub } from '../realtime/realtime.hub';
 import { DriveFoldersService } from './drive-folders.service';
+import { hide, shownIn, unhide } from './hidden-pictures';
+import { SortLooks } from './sort-looks';
+import { SortNews } from './sort-news';
+import { hasAnswers } from './sort-portions';
+import { settleLetters } from './sort-rows';
 import { takeBack } from './take-back';
 
 type Change = UndoData['pictures']['albums'][number];
@@ -48,13 +55,15 @@ export class PicturesService {
     private readonly hub: RealtimeHub,
     private readonly undo: UndoMemory,
     private readonly folders: DriveFoldersService,
+    private readonly looks: SortLooks,
+    private readonly news: SortNews,
   ) {}
 
   async list(userId: string, spaceId: string): Promise<ShowPicturesDto> {
     await this.access.space(userId, spaceId);
     const albums = await albumsOf(this.prisma, spaceId);
     return {
-      albums: albums.map(toAlbumDto),
+      albums: await shownOf(this.prisma, spaceId, albums),
       listsFolders: this.folders.isOn,
     };
   }
@@ -66,8 +75,8 @@ export class PicturesService {
     { links, names, albumId }: AddPicturesParsed,
   ): Promise<PicturesChangedDto> {
     const access = await this.access.spaceManager(ctx.viewer.userId, spaceId);
-    const albums = await this.prisma
-      .$transaction(async (tx) => {
+    const change = await this.prisma
+      .$transaction(async (tx): Promise<UndoData['pictures']> => {
         await lockSpace(tx, spaceId);
         const there = await albumsOf(tx, spaceId);
         const target = albumId ? there.find((a) => a.id === albumId) : null;
@@ -75,14 +84,17 @@ export class PicturesService {
           throw notFound(because('album/gone'));
 
         const now = Date.now();
-        let total = there.length;
         const changes: Change[] = [];
-        for (const [i, { folder, files }] of albumsIn(links).entries()) {
+        const pasted = albumsIn(links);
+        // Whoever pastes a picture that was hidden here wants to see it again.
+        const ids = pasted.flatMap(({ files }) => files.map((f) => f.driveId));
+        const shown = await unhide(tx, spaceId, ids);
+        const isShown = await shownIn(tx, spaceId);
+        for (const [i, { folder, files }] of pasted.entries()) {
           const old = folder
             ? there.find((a) => a.folderId === folder.driveId)
             : target;
           if (!old) {
-            assertAlbums(++total);
             const row = await tx.pictureAlbum.create({
               data: {
                 spaceId,
@@ -103,16 +115,22 @@ export class PicturesService {
             changes.push(await this.save(tx, old, after));
           } else if (files.some((file) => !isKnownDrive(file, old.files))) {
             const after = { ...old, files: withDriveFiles(old.files, files) };
-            assertPictures(after);
+            assertPictures(after, isShown);
             changes.push(await this.save(tx, old, after));
-          }
+          } else if (
+            files.some((f) => shown.some((one) => one.driveId === f.driveId))
+          )
+            changes.push({ id: old.id, before: old, after: old });
         }
         if (changes.length === 0) throw alreadyHere();
+        if (changes.some(({ before }) => !before))
+          await assertAlbums(tx, spaceId);
+        await settleLetters(tx, spaceId);
         await recordEvent(tx, await line(tx, ctx, access, 'pictures-added'));
-        return changes;
+        return { did: 'pictures-added', albums: changes, shown };
       })
       .catch(rethrowKnown);
-    return this.changed(ctx, access, { did: 'pictures-added', albums });
+    return this.changed(ctx, access, change);
   }
 
   async rename(
@@ -132,7 +150,9 @@ export class PicturesService {
       return [old, read(row)];
     });
     if (before !== after) this.publish(ctx, access);
-    return toAlbumDto(after);
+    const album = toAlbumDto(after);
+    const isShown = await shownIn(this.prisma, spaceId);
+    return { ...album, files: album.files.filter(isShown) };
   }
 
   async remove(
@@ -145,6 +165,7 @@ export class PicturesService {
       await lockSpace(tx, spaceId);
       const album = await findAlbum(tx, spaceId, albumId);
       await tx.pictureAlbum.delete({ where: { id: albumId } });
+      await settleLetters(tx, spaceId);
       await recordEvent(tx, await line(tx, ctx, access, 'pictures-removed'));
       return album;
     });
@@ -171,6 +192,7 @@ export class PicturesService {
       const after = files.length > 0 ? { ...album, files } : null;
       if (after) await this.save(tx, album, after);
       else await tx.pictureAlbum.delete({ where: { id: albumId } });
+      await settleLetters(tx, spaceId);
       await recordEvent(tx, await line(tx, ctx, access, 'pictures-removed'));
       return { id: albumId, before: album, after };
     });
@@ -178,6 +200,32 @@ export class PicturesService {
       did: 'pictures-removed',
       albums: [change],
     });
+  }
+
+  /** One picture off every album and list of the show, or back. What is in a folder stays in Google Drive. */
+  async hide(
+    ctx: RequestContext,
+    spaceId: string,
+    { driveId, isHidden }: HidePictureInput,
+  ): Promise<void> {
+    const access = await this.access.spaceManager(ctx.viewer.userId, spaceId);
+    const isChanged = await this.prisma.$transaction(async (tx) => {
+      await lockSpace(tx, spaceId);
+      const isNew = isHidden
+        ? await hide(tx, spaceId, [{ driveId, copyOf: null }])
+        : (await unhide(tx, spaceId, [driveId])).length > 0;
+      if (!isNew) return false;
+      await settleLetters(tx, spaceId);
+      const kind = isHidden ? 'pictures-removed' : 'pictures-added';
+      const event = await line(tx, ctx, access, kind);
+      // Bringing it back is an undo.
+      await recordEvent(tx, isHidden ? event : { ...event, isUndo: true });
+      return true;
+    });
+    if (!isChanged) return;
+    this.publish(ctx, access);
+    this.news.tell(access.space, ctx.clientId);
+    if (isHidden) this.looks.look(access.space, 'changed');
   }
 
   /** For whoever made the change, while they run the show. What came after it stays. */
@@ -191,33 +239,37 @@ export class PicturesService {
       'pictures',
       undoSubject(access),
       undoId,
-      ({ did, albums }) =>
+      ({ did, albums, shown = [] }) =>
         this.prisma
           .$transaction(async (tx) => {
             await lockSpace(tx, spaceId);
             const there = await albumsOf(tx, spaceId);
-            let total = there.length;
+            const isHidden = await hide(tx, spaceId, shown);
+            const isShown = await shownIn(tx, spaceId);
             let isDifferent = false;
+            let isCreated = false;
             for (const { id, before, after } of albums) {
               const now = there.find((album) => album.id === id) ?? null;
               const then = takeBack(before, after, now);
-              if (then) assertPictures(then);
+              if (then && then.files.length > (now?.files.length ?? 0))
+                assertPictures(then, isShown);
               if (!then && now) {
+                await assertUnsorted(tx, id);
                 await tx.pictureAlbum.delete({ where: { id } });
-                total--;
               } else if (then && !now) {
                 // The same id and day: links in the chat work again, and it stands at its old place.
                 await tx.pictureAlbum.create({
                   data: { ...then, files: asJson(then.files) },
                 });
-                total++;
+                isCreated = true;
               } else if (then && now && !isSame(then, now)) {
                 await this.save(tx, now, then);
               } else continue;
               isDifferent = true;
             }
-            if (!isDifferent) return false;
-            assertAlbums(total);
+            if (!isDifferent && !isHidden) return false;
+            if (isCreated) await assertAlbums(tx, spaceId);
+            await settleLetters(tx, spaceId);
             const kind =
               did === 'pictures-added' ? 'pictures-removed' : 'pictures-added';
             const event = await line(tx, ctx, access, kind);
@@ -226,7 +278,9 @@ export class PicturesService {
           })
           .catch(rethrowKnown),
     );
-    if (isBack) this.publish(ctx, access);
+    if (!isBack) return;
+    this.publish(ctx, access);
+    this.looks.look(access.space, 'changed');
   }
 
   /** What to show for an album that is a folder. Google is only ever asked about the folder of an album that is here. */
@@ -240,7 +294,10 @@ export class PicturesService {
       await findAlbum(this.prisma, spaceId, albumId),
     );
     if (!folder) throw notFound(because('album/gone'));
-    return this.folders.view(folder);
+    const view = await this.folders.view(folder);
+    if (view.show !== 'pictures') return view;
+    const isShown = await shownIn(this.prisma, spaceId);
+    return { ...view, files: view.files.filter(isShown) };
   }
 
   private async save(
@@ -256,23 +313,25 @@ export class PicturesService {
   }
 
   /** After the commit. */
-  private changed(
+  private async changed(
     ctx: RequestContext,
     access: SpaceAccess,
     change: UndoData['pictures'],
-  ): PicturesChangedDto {
+  ): Promise<PicturesChangedDto> {
     this.publish(ctx, access);
+    // What people sort may have changed with it.
+    this.looks.look(access.space, 'changed');
     const { undoId } = this.undo.keep(
       'pictures',
       undoSubject(access),
       access.member.id,
       change,
     );
+    const albums = change.albums
+      .flatMap(({ after }) => after ?? [])
+      .sort(byNewest);
     return {
-      albums: change.albums
-        .flatMap(({ after }) => after ?? [])
-        .sort(byNewest)
-        .map(toAlbumDto),
+      albums: await shownOf(this.prisma, access.space.id, albums),
       undoId,
     };
   }
@@ -311,6 +370,19 @@ async function albumsOf(db: Db, spaceId: string): Promise<StoredAlbum[]> {
 const byNewest = (a: StoredAlbum, b: StoredAlbum): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1);
 
+/** As the pages see them. An album is not there when every picture of it was taken off, one by one. */
+async function shownOf(
+  db: Db,
+  spaceId: string,
+  albums: StoredAlbum[],
+): Promise<PictureAlbumDto[]> {
+  const isShown = await shownIn(db, spaceId);
+  return albums
+    .map(toAlbumDto)
+    .map((album) => ({ ...album, files: album.files.filter(isShown) }))
+    .filter((album) => album.folder || album.files.length > 0);
+}
+
 /** Always by the show as well: an album of another one is not there. */
 async function findAlbum(
   db: Db,
@@ -326,14 +398,30 @@ const isSame = (a: StoredAlbum, b: StoredAlbum): boolean =>
   a.folderKey === b.folderKey &&
   JSON.stringify(a.files) === JSON.stringify(b.files);
 
-const assertPictures = ({ files }: StoredAlbum): void => {
+// What an admin has hidden takes no room: they could not see what to remove for it.
+const assertPictures = (
+  { files }: StoredAlbum,
+  isShown: (file: DriveRef) => boolean,
+): void => {
   const max = LIMITS.picturesPerAlbum;
-  assertRoom(files.length, max, because('picture/max', { max }));
+  const why = because('picture/max', { max });
+  assertRoom(files.filter(isShown).length, max, why);
 };
-const assertAlbums = (total: number): void => {
+async function assertAlbums(tx: Tx, spaceId: string): Promise<void> {
+  const albums = await shownOf(tx, spaceId, await albumsOf(tx, spaceId));
   const max = LIMITS.albumsPerShow;
-  assertRoom(total, max, because('album/max', { max }));
-};
+  assertRoom(albums.length, max, because('album/max', { max }));
+}
+
+/** An undo asks nothing, so it does not take away what others have done meanwhile. Removing the album asks, and can be undone. */
+async function assertUnsorted(tx: Tx, albumId: string): Promise<void> {
+  const portions = await tx.picturePortion.findMany({
+    where: { albumId },
+    select: { letters: true },
+  });
+  if (portions.some(({ letters }) => hasAnswers(letters)))
+    throw new AppError(409, 'unavailable', because('album/sorted'));
+}
 
 const alreadyHere = () =>
   new AppError(409, 'conflict/duplicate', because('picture/known'));

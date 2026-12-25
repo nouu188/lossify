@@ -11,12 +11,17 @@ import {
   buildGearMessage,
   buildGearReminder,
   buildInvite,
+  buildEditorMessage,
   buildInviteRequest,
   buildPersonReminder,
   buildPartsReminder,
+  buildBackstageMessage,
   buildPicturesMessage,
   buildRehearsalMessage,
+  buildRemovalRequest,
   buildSetlistText,
+  buildSortDone,
+  buildSortRequest,
   buildWelcome,
   type GearMessageShow,
 } from "@/lib/chat-messages"
@@ -764,4 +769,79 @@ describe("things to bring", () => {
       `Tình Ca Tình Ta is on Thu 14 Jan. Minh An and Hà Thu haven't said yet if they can bring their gear. Please answer here: ${LINK}`
     )
   })
+})
+
+describe("messages about sorting pictures", () => {
+  const showName = "Tình Ca"
+  const link = chatLinks.sorting("s")
+  const request = (pictures: number, seen: number, forClub = true) =>
+    buildSortRequest(vi.core, {
+      showName,
+      sort: { pictures, seen, forClub },
+      link,
+    }).split("\n")
+
+  it("leads straight to the pictures, also for people outside the show", () => {
+    expect(link).toMatch(/\/app\/shows\/s\/pictures\/sort$/)
+    expect(request(3000, 0)).toEqual([
+      "Cùng lọc ảnh: Tình Ca",
+      "3.000\u00a0ảnh, mỗi người xem khoảng 40\u00a0ảnh, 2\u00a0phút",
+      `Mọi người lọc giúp nhé: ${link}`,
+    ])
+    expect(request(3000, 0, false)[2]).toBe(
+      `Người trong chương trình lọc giúp nhé: ${link}`
+    )
+  })
+
+  it("says how many are left once somebody has begun", () => {
+    expect(request(3000, 1760)[1]).toBe("Còn 1.240\u00a0ảnh chưa ai xem")
+  })
+
+  it("sends the editor to the best ones, or to all of them while there are none", () => {
+    const editor = (best: number) =>
+      buildEditorMessage(vi.core, {
+        showName,
+        chosen: 612,
+        best,
+        link: chatLinks.chosen("s", best > 0 ? "best" : undefined),
+      })
+    expect(editor(148)).toMatch(
+      /148\u00a0ảnh đẹp nhất trong 612\u00a0ảnh đã chọn\n.*\?album=chosen&only=best$/
+    )
+    expect(editor(0)).toMatch(/\n612\u00a0ảnh đã chọn\n.*\?album=chosen$/)
+  })
+
+  it("thanks everybody without a name", () => {
+    expect(
+      buildSortDone(vi.core, {
+        showName,
+        chosen: 612,
+        link: chatLinks.chosen("s"),
+      })
+    ).toBe(
+      `Đã lọc xong ảnh: Tình Ca\n612\u00a0ảnh được chọn. Cảm ơn mọi người.\nXem ở đây nhé: ${chatLinks.chosen("s")}`
+    )
+  })
+
+  it("asks for one picture to be removed, with the way to exactly that one", () => {
+    expect(
+      buildRemovalRequest(vi.core, {
+        showName,
+        link: chatLinks.picture("s", "chosen", "picture-1"),
+      })
+    ).toMatch(/^Nhờ bỏ một ảnh: Tình Ca\n.*\?album=chosen#picture-1$/)
+  })
+})
+
+it("tells the chat about the pictures people took themselves", () => {
+  const link = chatLinks.backstage("s")
+  expect(link).toMatch(/^http.*\/app\/shows\/s\/pictures\?album=backstage$/)
+  const text = buildBackstageMessage(vi.core, {
+    showName: "Tình Ca",
+    pictures: 23,
+    link,
+  })
+  expect(text).toContain("23\u00a0ảnh")
+  expect(text).toContain("Tình Ca")
+  expect(text.endsWith(link)).toBe(true)
 })

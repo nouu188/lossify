@@ -810,6 +810,10 @@ describe('club admin (e2e)', () => {
       await mai.patch(path, { showAdminsInvite: true });
       await mai.patch(path, { showAdminsInvite: true });
       await mai.patch(path, { showAdminsInvite: false });
+      await mai.patch(path, { membersAddPictures: true });
+      await mai.patch(path, { membersAddPictures: false });
+      await mai.patch(path, { membersAddPictures: false });
+      await mai.patch(path, { membersAddPictures: true });
       await mai.post(`${path}/invite-link`);
       await mai.post(`${path}/invite-link`);
       await prisma.workspace.update({
@@ -832,6 +836,9 @@ describe('club admin (e2e)', () => {
         { line: 'Mai ai-off' },
         { line: 'Mai show-admins-invite-on' },
         { line: 'Mai show-admins-invite-off' },
+        // On from the start.
+        { line: 'Mai members-pictures-off' },
+        { line: 'Mai members-pictures-on' },
         { line: 'Mai invite-reset' },
         // Turned on twice within minutes: one line, at the later time.
         { line: 'Mai invite-on' },
@@ -949,6 +956,7 @@ describe('club admin (e2e)', () => {
       const steps = [
         () => mai.post(`${path}/invite-link`),
         () => mai.patch(path, { showAdminsInvite: false }),
+        () => mai.patch(path, { membersAddPictures: false }),
         () =>
           mai.patch(`${path}/members/${admin.member.id}`, { role: 'member' }),
         () =>
@@ -967,6 +975,7 @@ describe('club admin (e2e)', () => {
       expect(written.map((e) => e.kind)).toEqual([
         'invite-reset',
         'show-admins-invite-off',
+        'members-pictures-off',
         'admin-removed',
         'show-admin-removed',
         'member-removed',

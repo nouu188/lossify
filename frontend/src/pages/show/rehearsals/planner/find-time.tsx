@@ -1,13 +1,15 @@
-import { type ReactNode, type Ref, useId, useRef } from "react"
+import { type ReactNode, type Ref, useId, useRef, useState } from "react"
 
 import { CopyButton } from "@/components/shared/copy-button"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import type { Interval } from "@/contracts/logic"
 import { freeTimeSaid } from "@/lib/free-time"
 import { memberName } from "@/lib/names"
 import { FillFreeTimeButton } from "@/pages/availability/fill-free-time-button"
 import { BestTimes } from "@/pages/show/rehearsals/planner/best-times"
-import { EveryHour } from "@/pages/show/rehearsals/planner/every-hour"
+import { everyHour } from "@/pages/show/rehearsals/planner/late-parts"
 import type {
   PlannerData,
   useConsequences,
@@ -22,6 +24,8 @@ export function FindTime({
   songsPicked,
   durationMinutes,
   usualStart,
+  chosen,
+  several,
   byHour,
   onByHour,
   week,
@@ -37,6 +41,9 @@ export function FindTime({
   songsPicked: boolean
   durationMinutes: number
   usualStart: string
+  chosen: Interval[]
+  /** More than one can be chosen. */
+  several: boolean
   byHour: boolean
   onByHour: (byHour: boolean) => void
   /** Monday of the week with every hour. null: nobody has chosen one yet. */
@@ -44,13 +51,16 @@ export function FindTime({
   onWeek: (monday: string) => void
   /** null: nobody but the reader is missing. `monday`: about that week. */
   reminderFor: (ids: string[], monday?: string) => string | null
-  onPick: (start: number) => void
+  onPick: (start: number, hour?: Interval) => void
 }) {
   const t = useTexts("show")
   const { times, who } = t.planner
   const id = useId()
   const title = useRef<HTMLHeadingElement>(null)
-  const { calledIds, noFreeTimeIds, bestTimes, situation, span } = facts
+  const { calledIds, noFreeTimeIds, bestTimes, situation } = facts
+  // Only what somebody opens: among many people nearly every hour has a half of one of them in it. It stays while they
+  // look at the best times.
+  const [open, setOpen] = useState<number[]>([])
 
   /** `about`: the id of the sentence that says who is missing. */
   const ask = (ids: string[], monday: string | undefined, about: string) => {
@@ -102,7 +112,8 @@ export function FindTime({
           windows={bestTimes}
           durationMinutes={durationMinutes}
           usualStart={usualStart}
-          selectedStart={span?.start ?? null}
+          chosenStarts={chosen.map(({ start }) => start)}
+          several={several}
           nameOf={(memberId) => memberName(t, memberById, memberId)}
           saidAbout={(memberId, start) =>
             noFreeTimeIds.includes(memberId)
@@ -184,15 +195,19 @@ export function FindTime({
         ) : calledIds.length === 0 ? (
           <Hint>{songsPicked ? who.called(0) : times.songsFirst}</Hint>
         ) : byHour ? (
-          <EveryHour
+          <everyHour.Part
             situation={situation}
-            chosen={span ? [span] : []}
+            chosen={chosen}
+            several={several}
             durationMinutes={durationMinutes}
             usualStart={usualStart}
             week={week}
             onWeek={onWeek}
+            open={open}
+            onOpen={setOpen}
             onPick={onPick}
             ask={ask}
+            meanwhile={<Skeleton className="h-96" />}
           />
         ) : (
           best()

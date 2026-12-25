@@ -13,6 +13,7 @@ import {
   copiesFor,
   emptyWeeksAfter,
   freeOnDay,
+  halfHours,
   inPieces,
   slotsOn,
   usualTime,
@@ -47,6 +48,15 @@ describe("a day", () => {
     expect(slotsOn(slots, ["2026-12-09"], TZ)).toEqual(slots)
     expect(slotsOn(slots, ["2026-12-10"], TZ)).toEqual([])
   })
+})
+
+it("knows the hours with a time from or until half past, and no quarters", () => {
+  const slots = [
+    time("2026-12-10", "17:30", "22:00"),
+    time("2026-12-11", "18:15", "20:30"),
+    time("2026-12-12", "08:45", "09:00"),
+  ]
+  expect(halfHours(slots, TZ)).toEqual([17, 20])
 })
 
 describe("wayBack", () => {

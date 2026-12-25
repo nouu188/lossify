@@ -22,6 +22,8 @@ export const shows: CoreTexts["shows"] = {
   past: "Đã diễn",
   pictures: "Xem ảnh",
   picturesOf: ({ show }) => `Xem ảnh của “${show}”`,
+  sort: "Lọc ảnh",
+  sortOf: ({ show }) => `Lọc ảnh của “${show}”`,
   first: {
     title: "Chưa có chương trình nào",
     text: "Tạo chương trình đầu tiên, rồi thêm người tham gia.",

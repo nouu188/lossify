@@ -8,6 +8,11 @@ export default function globalSetup(): void {
   for (const suffix of ['', '-journal', '-wal', '-shm']) {
     rmSync(resolve(process.cwd(), file + suffix), { force: true });
   }
+  // Backstage pictures of the last run.
+  rmSync(resolve(process.cwd(), `${file}.pictures`), {
+    force: true,
+    recursive: true,
+  });
   execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
     cwd: process.cwd(),
     env: { ...process.env, DATABASE_URL: 'file:' + file },

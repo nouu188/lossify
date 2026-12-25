@@ -14,7 +14,10 @@ const OF_CLUB: Need["kind"][] = [
 
 /** Their own answer or free time. Home asks for these itself, above or beside this list. */
 const isOnlyMine = ({ kind, action }: Need) =>
-  (kind === "answers" || kind === "gear-answers" || kind === "free-time") &&
+  (kind === "answers" ||
+    kind === "choosing" ||
+    kind === "gear-answers" ||
+    kind === "free-time") &&
   "to" in action
 
 /** The lines Home has room for, in the order of Club, and how many more are due there. */

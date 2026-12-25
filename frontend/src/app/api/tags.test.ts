@@ -55,6 +55,8 @@ describe("tagsFor", () => {
       "Me",
       "Ai",
       "Gear",
+      "Backstage",
+      "Home",
     ])
     expect(pageTags(event("members"))).toEqual([
       "Members",
@@ -74,6 +76,7 @@ describe("tagsFor", () => {
       "Me",
       { type: "Space", id: SPACE },
       { type: "Gear", id: SPACE },
+      "Backstage",
     ])
     expect(pageTags(event("space-members", { spaceId: SPACE }))).toEqual([
       "SpaceList",
@@ -83,13 +86,16 @@ describe("tagsFor", () => {
       { type: "Space", id: SPACE },
       { type: "SpaceAvailability", id: SPACE },
       { type: "Rehearsals", id: SPACE },
+      { type: "RehearsalPolls", id: SPACE },
       { type: "Gear", id: SPACE },
+      { type: "Backstage", id: SPACE },
     ])
     expect(pageTags(event("songs", { spaceId: SPACE }))).toEqual([
       "SpaceList",
       "Home",
       { type: "Songs", id: SPACE },
       { type: "Rehearsals", id: SPACE },
+      { type: "RehearsalPolls", id: SPACE },
       { type: "Gear", id: SPACE },
       "SpaceAvailability",
     ])
@@ -97,6 +103,7 @@ describe("tagsFor", () => {
       "SpaceList",
       "Home",
       { type: "Space", id: SPACE },
+      { type: "RehearsalPolls", id: SPACE },
       { type: "Gear", id: SPACE },
     ])
     expect(pageTags(event("gear", { spaceId: SPACE }))).toEqual([
@@ -106,10 +113,28 @@ describe("tagsFor", () => {
     expect(pageTags(event("rehearsals", { spaceId: SPACE }))).toEqual([
       "Home",
       { type: "Rehearsals", id: SPACE },
+      "RehearsalPolls",
       "SpaceAvailability",
+    ])
+    expect(pageTags(event("rehearsal-polls", { spaceId: SPACE }))).toEqual([
+      "Home",
+      { type: "RehearsalPolls", id: SPACE },
     ])
     expect(pageTags(event("pictures", { spaceId: SPACE }))).toEqual([
       { type: "Pictures", id: SPACE },
+    ])
+  })
+
+  it("asks only for where the sorting stands while people sort pictures", () => {
+    expect(tagsFor(event("sorting", { spaceId: SPACE }), ME)).toEqual([
+      { type: "PictureSort", id: SPACE },
+    ])
+  })
+
+  it("asks for Home and the list of the show when there are backstage pictures, and for no number of the club", () => {
+    expect(tagsFor(event("backstage", { spaceId: SPACE }), ME)).toEqual([
+      "Home",
+      { type: "Backstage", id: SPACE },
     ])
   })
 

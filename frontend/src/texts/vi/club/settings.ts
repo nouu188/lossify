@@ -74,4 +74,12 @@ export const settings: ClubTexts["settings"] = {
       "Họ có thể vẫn giữ link mời. Đổi link mời nếu không muốn link cũ dùng được nữa.",
     seeLink: "Xem link mời",
   },
+
+  backstage: {
+    title: "Ảnh hậu trường",
+    label: "Cho mọi người trong chương trình thêm ảnh",
+    text: "Khi tắt, chỉ người phụ trách chương trình và quản trị viên câu lạc bộ thêm được. Ảnh đã có vẫn còn.",
+    on: "Mọi người trong chương trình thêm được ảnh rồi",
+    off: "Từ giờ chỉ người phụ trách và quản trị viên thêm được ảnh",
+  },
 }

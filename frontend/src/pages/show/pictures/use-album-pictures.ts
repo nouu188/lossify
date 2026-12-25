@@ -5,15 +5,21 @@ import type {
   PictureAlbumDto,
   ShowPicturesDto,
 } from "@/contracts/api"
+import type { SortChoice } from "@/contracts/constants"
 import type { DriveRef } from "@/contracts/links"
+import type { BackstagePicture } from "@/features/backstage/use-backstage"
 import { isApiError } from "@/lib/problem"
 import type { TextsOf } from "@/texts/packs"
 import type { Formatter } from "@/lib/format"
 
 export interface Picture extends DriveRef {
+  /** On our own server and not in Drive: `driveId` is its id there. */
+  backstage?: BackstagePicture
   /** Known only from a folder that the server can list. */
   name?: string
   type?: DriveFileType
+  /** Only in the lists of pictures that were sorted together. */
+  answer?: SortChoice
 }
 
 /** `google`: Google's own view stands in for the pictures. */
@@ -87,28 +93,36 @@ export const titleOfAlbum = (
   shelf: ShowPicturesDto | undefined
 ): string =>
   nameOfAlbum(album, folderName) ??
-  pictures.album.addedOn({
+  pictures.album[isNamedByGoogle(album, shelf) ? "folderAddedOn" : "addedOn"]({
     day: format.dayOf(album.createdAt),
     nth: nthOfDay(format, album, shelf),
   })
 
-/** Two albums of one day must not be called the same. The oldest has no number, so that none changes its name. */
+/** Google knows what a listed folder is called. Until it has answered, nobody here does. */
+const isNamedByGoogle = (
+  { folder }: PictureAlbumDto,
+  shelf: ShowPicturesDto | undefined
+) => folder !== null && shelf?.listsFolders === true
+
+/**
+ * Two albums of one day must not be called the same. The oldest has no number, so that none changes its name. Folders
+ * have their own words and are counted among themselves.
+ */
 function nthOfDay(
   format: Formatter,
   album: PictureAlbumDto,
   shelf: ShowPicturesDto | undefined
 ): number {
-  const { albums, listsFolders } = shelf ?? { albums: [], listsFolders: false }
+  const albums = shelf?.albums ?? []
   const older = albums.slice(albums.findIndex(({ id }) => id === album.id) + 1)
   const day = format.fullDate(album.createdAt)
   return (
     1 +
     older.filter(
-      ({ name, folder, createdAt }) =>
-        !name &&
-        // Google knows what a listed folder is called.
-        !(folder && listsFolders) &&
-        format.fullDate(createdAt) === day
+      (one) =>
+        !one.name &&
+        isNamedByGoogle(one, shelf) === isNamedByGoogle(album, shelf) &&
+        format.fullDate(one.createdAt) === day
     ).length
   )
 }

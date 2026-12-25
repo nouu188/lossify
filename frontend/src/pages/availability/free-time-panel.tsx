@@ -47,6 +47,7 @@ import {
   copiesFor,
   emptyWeeksAfter,
   freeOnDay,
+  halfHours,
   slotsOn,
   wayBack,
   weekBefore,
@@ -161,6 +162,22 @@ export function FreeTimePanel({
 
   /** What stood under a pale heading before a press filled it. If the next press clears it, "Undo" brings that back. */
   const filled = useRef(new Map<string, { range: Interval; was: Interval[] }>())
+  // Hours stand there as two halves when this person has had a half of them since last week, in all weeks alike and until
+  // the page is left. What the reader changes opens more of them. What comes from elsewhere does not: it would move the
+  // rows under a finger, and is drawn to scale. What somebody has opened or closed by hand stays that way.
+  const lastWeek = midnight(addDaysYmd(monday, -7)).getTime()
+  const halvesIn = (list: Interval[]) =>
+    halfHours(
+      list.filter(({ end }) => end > lastWeek),
+      tz
+    )
+  const [halves, setHalves] = useState<number[]>()
+  if (isReady && !halves) setHalves(halvesIn(slots))
+  const [turned, setTurned] = useState<Record<number, boolean>>({})
+  const isOpen = (hour: number) =>
+    turned[hour] ?? halves?.includes(hour) ?? false
+  const open = Array.from({ length: 24 }, (_, hour) => hour).filter(isOpen)
+
   const edit = (next: FreeTimeChange, onLost?: () => void) => {
     for (const [cell, { range }] of filled.current)
       if ([...next.add, ...next.remove].some((time) => overlaps(time, range)))
@@ -217,6 +234,9 @@ export function FreeTimePanel({
     const after = applyChange(slots, next)
     const { gone, come } = blocksToWrite(slots, after)
     if (gone.length + come.length === 0) return
+    const had = halvesIn(slots)
+    const more = halvesIn(after).filter((hour) => !had.includes(hour))
+    if (more.length > 0) setHalves((halves = []) => [...halves, ...more])
     const back = wayBack(before, after)
     const closeUndo =
       undo &&
@@ -244,12 +264,13 @@ export function FreeTimePanel({
     const ranges = cells.map(({ range }) => range)
     const next = on ? { add: ranges, remove: [] } : { add: [], remove: ranges }
     const marked = [...new Set(cells.map(({ ymd }) => ymd))]
-    if (cells.length > 1)
+    const [{ ymd, row, range, state }] = cells
+    // One hour that was free in parts: a stroke that came back to where it began.
+    if (cells.length > 1 || (row.kind === "hour" && state === "some"))
       return save(next, {
         on: marked,
         undo: t.done.days({ days: marked.map(dayOfYmd), name }),
       })
-    const [{ ymd, row, range, state }] = cells
     const cell = `${ymd} ${row.kind} ${row.from}`
     const what = { day: dayOfYmd(ymd), part: row.part as DayPart | "all", name }
     const was = filled.current.get(cell)?.was
@@ -285,7 +306,7 @@ export function FreeTimePanel({
   const [seen, setSeen] = useState<Interval[]>([])
   if (slots.some(({ start, end }) => !coversRange(seen, start, end)))
     setSeen(mergeIntervals([...seen, ...slots]))
-  const rows = rowsOf(seen, days, FREE_HOURS, tz)
+  const rows = rowsOf(seen, days, FREE_HOURS, tz, open)
 
   const show = (to: number) => {
     const next = weeks.find(({ n }) => n === to)!
@@ -433,6 +454,7 @@ export function FreeTimePanel({
               open: true,
             }))
           }
+          onHalves={(hour) => setTurned({ ...turned, [hour]: !isOpen(hour) })}
         />
         {/* With very large text the columns have no room for the times on the blocks. */}
         <p

@@ -12,6 +12,7 @@ import {
   isPlainUrl,
   linkHost,
   linksIn,
+  originalOf,
   parseDriveLink,
   parseRecording,
   parseTimestamp,
@@ -260,5 +261,7 @@ describe("Google Drive", () => {
     expect(driveFrame(ref(F))).toBe(`https://drive.google.com/embeddedfolderview?id=${F}#grid`)
     expect(driveFrame(ref(OLD, "0-k"))).toBe(`https://drive.google.com/embeddedfolderview?id=${OLD}&resourcekey=0-k#grid`)
     expect(drivePicture(F, 400)).toBe(`https://lh3.googleusercontent.com/d/${F}=w400`)
+    expect(originalOf(ref(F))).toBe(`https://drive.google.com/uc?export=download&id=${F}`)
+    expect(originalOf(ref(OLD, "0-k"))).toBe(`https://drive.google.com/uc?export=download&id=${OLD}&resourcekey=0-k`)
   })
 })

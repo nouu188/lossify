@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { RehearsalDto, SongDto } from '../../contracts/api';
+import type {
+  RehearsalDto,
+  RehearsalPollDto,
+  SongDto,
+} from '../../contracts/api';
 import {
   DAY,
   calledMemberIds,
@@ -16,6 +20,8 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { songsMatching } from '../music/song-filter';
 import { HomeService, readinessOf } from '../scheduling/home.service';
+import type { MySong } from '../scheduling/home.service';
+import { RehearsalPollsService } from '../scheduling/rehearsal-polls.service';
 import { RehearsalsService } from '../scheduling/rehearsals.service';
 import { AiLookupService, ToolError, dateFor } from './ai-lookup.service';
 import type { ShowData, ToolRun } from './ai-lookup.service';
@@ -43,6 +49,7 @@ export class AiReadToolsService {
     private readonly lookup: AiLookupService,
     private readonly home: HomeService,
     private readonly rehearsals: RehearsalsService,
+    private readonly polls: RehearsalPollsService,
   ) {}
 
   async getShow(run: ToolRun, input: ToolInput<'get_show'>) {
@@ -97,7 +104,7 @@ export class AiReadToolsService {
     const tz = run.workspace.timezone;
     return {
       person: run.names.label(run.member.id),
-      shows: mine.shows.map(({ space, songs, nextRehearsals }) => ({
+      shows: mine.shows.map(({ space, songs, nextRehearsals, polls }) => ({
         ...this.showRef(run, space),
         date: dateFor(tz, space.eventAt),
         mySongs: songs.map(({ song: s, number, myParts }) => ({
@@ -116,12 +123,14 @@ export class AiReadToolsService {
           when: dateFor(tz, r.startsAt, r.endsAt),
           place: run.names.hideNames(r.location),
           wholeCast: r.fullCast,
-          mySongsThere: songs
-            .filter(({ song }) => r.songIds.includes(song.id))
-            .map(({ song }) => run.names.escapeCodes(song.title)),
+          mySongsThere: this.titlesOf(run, songs, r.songIds),
           myAnswer:
             r.replies.find((x) => x.memberId === run.member.id)?.reply ??
             'none yet',
+        })),
+        choosingTime: polls.map((poll) => ({
+          mySongsThere: this.titlesOf(run, songs, poll.songIds),
+          ...this.timesToChoose(run, poll),
         })),
       })),
       markedFreeTimeInTheNextTwoWeeks: mine.hasUpcomingAvailability,
@@ -130,10 +139,9 @@ export class AiReadToolsService {
 
   async listRehearsals(run: ToolRun, input: ToolInput<'list_rehearsals'>) {
     const show = await this.lookup.show(run, input.show);
-    const all = await this.rehearsals.list(
-      run.ctx.viewer.userId,
-      show.access.space.id,
-    );
+    const { id: spaceId } = show.access.space;
+    const all = await this.rehearsals.list(run.ctx.viewer.userId, spaceId);
+    const choosing = input.past ? [] : await this.choosing(run, spaceId);
     const over = (r: RehearsalDto) => Date.parse(r.endsAt) <= Date.now();
     const wanted = input.past
       ? all.filter(over).slice(-MAX.rehearsals)
@@ -175,6 +183,10 @@ export class AiReadToolsService {
             : ownAnswer(r)),
         };
       }),
+      choosingTime: choosing.map((poll) => ({
+        songs: this.songRefs(run, show, poll.songIds),
+        ...this.timesToChoose(run, poll),
+      })),
       placesUsedBefore: [
         ...new Set(all.map((r) => run.names.hideNames(r.location)).reverse()),
       ].slice(0, 5),
@@ -276,7 +288,10 @@ export class AiReadToolsService {
     const upcoming = (
       await this.rehearsals.list(run.ctx.viewer.userId, space.id)
     ).filter((r) => Date.parse(r.endsAt) > Date.now());
-    const planned = new Set(upcoming.flatMap((r) => r.songIds));
+    const choosing = await this.choosing(run, space.id);
+    const planned = new Set(
+      [...upcoming, ...choosing].flatMap((r) => r.songIds),
+    );
 
     return {
       ...this.showHead(run, show),
@@ -334,6 +349,43 @@ export class AiReadToolsService {
         length: length(s.durationSec),
         hasRecording: s.recordingUrl !== null,
       })),
+    };
+  }
+
+  private titlesOf(run: ToolRun, mine: MySong[], songIds: string[]) {
+    return mine
+      .filter(({ song }) => songIds.includes(song.id))
+      .map(({ song }) => run.names.escapeCodes(song.title));
+  }
+
+  /** Rehearsals of a show without a time yet. One whose times have all passed is planned no more. */
+  private async choosing(run: ToolRun, spaceId: string) {
+    const polls = await this.polls.list(run.ctx.viewer.userId, spaceId);
+    return polls.filter((poll) => poll.times.length > 0);
+  }
+
+  /** Never who has answered what, not even how many: only whether the person asking has. */
+  private timesToChoose(run: ToolRun, poll: RehearsalPollDto) {
+    const me = run.member.id;
+    const { timezone } = run.workspace;
+    const answered = poll.times.filter((time) =>
+      time.answers.some((answer) => answer.memberId === me),
+    ).length;
+    const isAsked =
+      poll.calledMemberIds.includes(me) && !run.names.isExcluded(me);
+    return {
+      wholeCast: poll.fullCast,
+      place: run.names.hideNames(poll.location) || undefined,
+      times: poll.times.map((t) => dateFor(timezone, t.startsAt, t.endsAt)),
+      answerBy: poll.answerBy,
+      ...(isAsked && {
+        iAnswered:
+          answered === poll.times.length
+            ? 'all times'
+            : answered > 0
+              ? 'some times'
+              : 'none yet',
+      }),
     };
   }
 

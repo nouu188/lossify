@@ -70,7 +70,7 @@ export const me = {
     whatStays:
       "After you leave, the club's history keeps your name for up to a year. If you're not in any club, your account is deleted 30 days after you left the last one or last signed in, whichever is later. Your name is then removed from the history too. Other people's chats with Lossify AI can mention you for 30 days after their last message, and a reported answer for 180 days.",
     pictures:
-      "The pictures in your shows are on Google Drive. When you look at them, your browser loads them from Google. Lossify only keeps the links.",
+      "Albums in your shows are on Google Drive. Your browser loads them from Google, Lossify only keeps the links. Backstage pictures are on Lossify's server. Only the people in the show and club admins can see them, and they're deleted 30 days after the show, except the ones that are kept.",
   },
 
   leave: {
@@ -78,7 +78,7 @@ export const me = {
     button: ({ club }: { club: string | null }) =>
       `Leave ${club ?? "the club"}`,
     title: ({ club }: { club: string }) => `Leave ${club}?`,
-    why: "You'll leave every show in this club, and your parts, answers and free time will be deleted. You can join again with the club's invite link while it works.",
+    why: "You'll leave every show in this club, and your parts, answers and free time will be deleted. The backstage pictures you took are deleted too, except the ones that are kept. You can join again with the club's invite link while it works.",
     confirm: "Leave the club",
     done: ({ club }: { club: string }) => `You left ${club}`,
     failed: "Couldn't leave the club. Try again.",

@@ -25,6 +25,7 @@ export const FIELD_NAMES = {
   key: "a key",
   "key-change": "a key change",
   "album-name": "an album name",
+  "sort-hint": "a hint",
 } as const
 export type FieldName = keyof typeof FIELD_NAMES
 
@@ -151,6 +152,25 @@ export const PROBLEM_WORDS = {
   "link/site-silent":
     "Couldn't reach the site this link goes to. Try again, or type the title yourself.",
 
+  // Backstage pictures
+  "backstage/not-a-picture":
+    "This isn't a picture Lossify can use. Try another one.",
+  "backstage/only-admins":
+    "In this club, only show admins add backstage pictures.",
+  "backstage/over": "Pictures can be added until two weeks after the show.",
+  "backstage/max-day": ({ max }: Max) =>
+    `You can add up to ${max} pictures a day. You can add more tomorrow.`,
+  "backstage/max": ({ max }: Max) =>
+    `A show can have up to ${max} backstage pictures. Delete some first.`,
+  "backstage/max-kept": ({ max }: Max) =>
+    `You can keep up to ${max} pictures of a show. Turn off “Kept” for another one first.`,
+  "backstage/max-deleted": ({ max }: Max) =>
+    `You can delete up to ${max} pictures of others a day. Ask a show admin for more.`,
+  "backstage/ended":
+    "The other pictures are gone by now. If you don't need this one any more, delete it.",
+  "backstage/no-room":
+    "There's no room for more pictures right now. Ask the person who runs this server.",
+
   // Pictures of a show
   "picture/known": "These pictures are already here.",
   "picture/gone": "This picture is already gone.",
@@ -159,6 +179,13 @@ export const PROBLEM_WORDS = {
   "album/max": ({ max }: Max) =>
     `A show can have up to ${max} albums. Remove an old one first.`,
   "album/gone": "This album is gone.",
+  "album/sorted": "People have already sorted pictures of this album. To take it off, choose “Remove this album”.",
+  "picture/many-hidden": ({ max }: Max) =>
+    `You can remove up to ${max} single pictures from a show. Beyond that, remove them from the Drive folder.`,
+  "sort/exists": "The pictures of this show are already being sorted.",
+  "sort/gone": "Nobody is sorting pictures here any more.",
+  "sort/needs-key":
+    "Lossify can't look into Google Drive folders yet. Ask whoever runs the server.",
 
   // Rehearsals and free time
   "rehearsal/exists": "This rehearsal is already planned.",
@@ -170,6 +197,31 @@ export const PROBLEM_WORDS = {
   "rehearsal/not-called": "This person isn't needed at this rehearsal.",
   "rehearsal/max": ({ max }: Max) =>
     `A show can have up to ${max} rehearsals. Delete some old ones first.`,
+  "poll/set-already": "The time has just been set. Answer for the rehearsal.",
+  "poll/over": "This rehearsal isn't choosing a time any more.",
+  "poll/time-gone":
+    "This time has just changed or been taken off. Look at the list again.",
+  "poll/last-time": "This is the only time left. Add another one first.",
+  "poll/max-times": ({ max }: Max) =>
+    `A rehearsal can have up to ${max} times to choose from.`,
+  "poll/full": "This rehearsal has enough suggested times already.",
+  "poll/not-your-time":
+    "Only show admins and the person who suggested this time can take it off.",
+  "poll/others-answered":
+    "Others have answered this time. If you can't come, change your answer.",
+  "poll/someone-missing":
+    "You can set this time once everyone has answered and nobody is missing.",
+  "poll/ask-admin": "Only show admins can set this time.",
+  "poll/own-word": ({ name }: Named) =>
+    `${name} has already answered this time.`,
+  "poll/answer-first": "Say first that you'll be late or can't come.",
+  "poll/decided":
+    "The time has been decided. Talk to a show admin if it doesn't suit you.",
+  "poll/present-time": "The rehearsal is at this time already.",
+  "poll/after-show": "This is after the show.",
+  "poll/past-midnight": "A rehearsal has to end on the same day, by 24:00.",
+  "poll/max": ({ max }: Max) =>
+    `A show can have up to ${max} rehearsals without a time. Set or cancel one first.`,
   "free-time/max": ({ max }: Max) =>
     `One person can have up to ${max} free times. Remove some, or mark fewer and longer ones.`,
   "free-time/only-admins":
@@ -276,6 +328,8 @@ export const PROBLEM_WORDS = {
   "rehearsal/no-day": "Choose a date",
   "rehearsal/no-start": "Choose a start time",
   "rehearsal/no-end": "Choose an end time",
+  "poll/none": "Choose at least one time",
+  "poll/twice": "A time is listed twice",
   "rehearsal/too-long": ({ max }: Max) =>
     `A rehearsal can be up to ${max} hours`,
   "free-time/too-long": ({ max }: Max) =>

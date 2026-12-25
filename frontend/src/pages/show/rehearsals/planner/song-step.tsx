@@ -15,6 +15,7 @@ export function SongStep({
   spaceId,
   lineupSongs,
   timesBooked,
+  beingChosen,
   castSize,
   removedCount,
   editing,
@@ -26,6 +27,8 @@ export function SongStep({
   lineupSongs: SongDto[]
   /** Song id → rehearsals it is in, apart from this one. */
   timesBooked: Map<string, number>
+  /** Songs of other rehearsals that have no time yet. */
+  beingChosen: ReadonlySet<string>
   castSize: number
   /** Picked songs that have left the lineup since. */
   removedCount: number
@@ -44,7 +47,12 @@ export function SongStep({
   const detail = (song: SongDto) => {
     if (peopleOnSong(song.parts).length === 0) return words.nobodyOnIt
     const count = timesBooked.get(song.id) ?? 0
-    return editing ? words.bookedInOther(count) : words.bookedIn(count)
+    const isChoosing = beingChosen.has(song.id)
+    if (count === 0 && isChoosing) return words.choosing({ isOnly: true })
+    const booked = editing ? words.bookedInOther(count) : words.bookedIn(count)
+    return isChoosing
+      ? `${booked}, ${words.choosing({ isOnly: false })}`
+      : booked
   }
 
   return (

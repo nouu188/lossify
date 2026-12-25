@@ -61,7 +61,9 @@ describe("who sees what", () => {
   it("gives members no buttons but whom to ask", async () => {
     openShow({ canManage: false })
     expect(
-      await screen.findByText(/can't see them, ask Tam Lê or Chu Lê Đức Anh\./)
+      await screen.findByText(
+        /can't see the pictures, ask Tam Lê or Chu Lê Đức Anh\./
+      )
     ).toBeVisible()
     expect(
       screen.queryByRole("button", { name: /Add|More|Options/ })
@@ -235,6 +237,29 @@ describe("an album", () => {
     expect(
       screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)
     ).toEqual(["Added 20 Dec (2)", "Poster", "Added 20 Dec", "Added 10 Dec"])
+  })
+
+  it("has its own words for a folder whose name Google has not said yet", async () => {
+    const createdAt = "2026-12-20T07:00:00.000Z"
+    openShow({
+      listsFolders: true,
+      albums: [
+        aFolder(3, { createdAt }),
+        aFolder(2, { createdAt }),
+        anAlbum({ id: "b", name: "", createdAt }),
+        aFolder(1, { createdAt }),
+      ],
+      folders: { f3: inFolder("Evening", [1]), f2: 503, f1: 503 },
+    })
+    await heading("Evening")
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)
+    ).toEqual([
+      "Evening",
+      "Folder added 20 Dec (2)",
+      "Added 20 Dec",
+      "Folder added 20 Dec",
+    ])
   })
 
   it("says that it is gone when a link leads to one that is not there", async () => {

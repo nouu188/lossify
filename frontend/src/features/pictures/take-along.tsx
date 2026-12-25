@@ -18,6 +18,7 @@ export function TakeAlong({
   name,
   isHere,
   isSheet = false,
+  onOriginal,
 }: {
   picture: Picture
   /** What the file is called. */
@@ -26,8 +27,10 @@ export function TakeAlong({
   isHere: boolean
   /** Sheet music may have more pages. */
   isSheet?: boolean
+  /** On a computer this takes the file as the camera made it. */
+  onOriginal?: () => void
 }) {
-  const { pictures: t, music } = useTexts("pictures")
+  const { pictures: t, music, sort } = useTexts("pictures")
   const { driveId, type } = picture
   const isStill = isSheet || type === "video" || type === "pdf"
   const [ready, setReady] = useState<{ id: string; file: File } | null>(null)
@@ -35,7 +38,7 @@ export function TakeAlong({
 
   // Before the tap: a phone shares only what is there at the moment of the tap.
   useEffect(() => {
-    if (isStill || !isHere) return
+    if (isStill || !isHere || onOriginal) return
     let isWanted = true
     pictureFile(driveId, name).then(
       (file) => isWanted && setReady({ id: driveId, file }),
@@ -44,7 +47,7 @@ export function TakeAlong({
     return () => {
       isWanted = false
     }
-  }, [driveId, name, isHere, isStill])
+  }, [driveId, name, isHere, isStill, onOriginal])
 
   if (isStill) {
     const label = isSheet
@@ -62,6 +65,13 @@ export function TakeAlong({
       </IconButton>
     )
   }
+
+  if (onOriginal)
+    return (
+      <IconButton label={sort.full.original} onClick={onOriginal}>
+        <Download />
+      </IconButton>
+    )
 
   const shares = canShareFiles()
   const take = async () => {

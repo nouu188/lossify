@@ -16,10 +16,12 @@ import { SESSION_MAX_MS } from './sessions.service';
 const UNUSED_ACCOUNT_DAYS = 30;
 /** How long a club keeps the address of somebody who never answered its invitation. */
 const UNANSWERED_INVITATION_DAYS = 90;
+/** How long the choice of a time for a rehearsal is kept after the last of the times has begun and none was set. */
+const PASSED_POLL_DAYS = 7;
 
 /**
  * Deletes what nobody uses any more: expired sessions, clubs, accounts and invitations, requests to join, old club history,
- * and the notes on answers to rehearsals that are long over.
+ * times to choose from that have all passed, and the notes on answers to rehearsals that are long over.
  */
 @Injectable()
 export class AccountCleanupService
@@ -79,6 +81,17 @@ export class AccountCleanupService
           rehearsal: { endsAt: { lt: daysAgo(REPLY_NOTE_DAYS) } },
         },
         data: { note: '' },
+      });
+      await tx.rehearsalPoll.deleteMany({
+        where: {
+          OR: [
+            { rehearsal: { endsAt: { lt: new Date(now) } } },
+            {
+              rehearsalId: null,
+              times: { none: { startsAt: { gte: daysAgo(PASSED_POLL_DAYS) } } },
+            },
+          ],
+        },
       });
       return clubs;
     });

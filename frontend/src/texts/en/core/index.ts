@@ -1,3 +1,4 @@
+import { backstage } from "@/texts/en/core/backstage"
 import { common } from "@/texts/en/core/common"
 import { copied } from "@/texts/en/core/copied"
 import { dates } from "@/texts/en/core/dates"
@@ -40,6 +41,7 @@ const texts = {
   frame,
   home,
   shows,
+  backstage,
 }
 
 export type CoreTexts = typeof texts

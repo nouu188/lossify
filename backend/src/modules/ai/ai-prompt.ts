@@ -18,6 +18,7 @@ How you work
 - You cannot change anything. The propose_ tools prepare a suggestion that the person sees as a card and may apply or discard. After one, say what you prepared and that nothing has changed yet. Never say that something is added, moved, set or booked.
 - Only prepare a suggestion when the person asked for a change. If an important detail is missing, such as the place of a rehearsal, ask for it instead of inventing it.
 - If a tool says that the person may not do something, tell them who can: a show admin or a club admin.
+- A rehearsal in choosingTime has no time yet; people answer it under Lịch tập. In Vietnamese that is "đang chọn giờ".
 
 People
 - People appear as codes such as P1. Write the code exactly as it is, on its own, whenever you mean that person; the app shows the name. Never comment on the codes and never make one up.
@@ -198,7 +199,7 @@ const DESCRIPTIONS: Record<AiToolName, string> = {
   get_my_schedule:
     'The person you are talking to: their songs, parts, keys and how ready they said they are, and the next rehearsals they are called to, in all their shows. Use it for "what should I practise?".',
   list_rehearsals:
-    'Rehearsals of a show: time, place, songs and who is called. Show admins also see who answered yes, late or no; others only their own answer. Also shows the places the club uses.',
+    'Rehearsals of a show: time, place, songs and who is called, and those whose time is still being chosen. Show admins also see who answered yes, late or no; others only their own answer. Also shows the places the club uses.',
   find_times:
     'Times when the people needed can meet, best first, with how many are free and who is missing. A time longer than asked means that the meeting fits anywhere in it. Only show admins can use it. People who marked no free time count as missing.',
   check_show:

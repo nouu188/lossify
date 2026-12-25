@@ -47,6 +47,7 @@ export function LeaveShowDialog({
         }),
         impact.data.gear.length > 0 &&
           t.gear.leavingYou({ things: impact.data.gear }),
+        impact.data.pictures > 0 && words.pictures(impact.data.pictures),
       ]
         .filter(Boolean)
         .join(" ")

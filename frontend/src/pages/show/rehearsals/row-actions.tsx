@@ -1,4 +1,5 @@
 import {
+  CalendarSearch,
   CalendarX2,
   Copy,
   MoreHorizontal,
@@ -20,9 +21,8 @@ import type { RehearsalDto } from "@/contracts/api"
 import { useFormat } from "@/hooks/use-format"
 import { useCameFrom } from "@/hooks/use-way-back"
 import { canShare } from "@/lib/clipboard"
-import { recentMove } from "@/lib/rehearsal-move"
 import { sendLabel } from "@/lib/send-message"
-import { messageName } from "@/pages/show/rehearsals/rehearsal-model"
+import { newsName } from "@/pages/show/rehearsals/rehearsal-model"
 import type { RowContext } from "@/pages/show/rehearsals/row-context"
 import { removalOf } from "@/pages/show/rehearsals/use-rehearsal-actions"
 import { useTexts } from "@/texts"
@@ -41,6 +41,7 @@ export function RowActions({
   const format = useFormat()
   const cameFrom = useCameFrom()
   const isOver = Date.parse(r.endsAt) <= now
+  const isAhead = Date.parse(r.startsAt) > now
   const editPath = `/app/shows/${r.spaceId}/rehearsals/${r.id}/edit`
   const day = format.dayOf(r.startsAt)
   return (
@@ -74,6 +75,19 @@ export function RowActions({
           <MoreHorizontal aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
+          {isAhead && (
+            <DropdownMenuItem
+              render={
+                <Link
+                  to={`/app/shows/${r.spaceId}/rehearsals/${r.id}/again`}
+                  state={cameFrom}
+                />
+              }
+            >
+              <CalendarSearch aria-hidden="true" />
+              {t.polls.again.choose}
+            </DropdownMenuItem>
+          )}
           {isOver ? (
             <DropdownMenuItem render={<Link to={editPath} state={cameFrom} />}>
               <Pencil aria-hidden="true" />
@@ -86,7 +100,7 @@ export function RowActions({
               ) : (
                 <Copy aria-hidden="true" />
               )}
-              {sendLabel(messageName(t, r, recentMove(r, now)))}
+              {sendLabel(newsName(t, r, now))}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

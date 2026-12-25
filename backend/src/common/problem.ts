@@ -25,6 +25,8 @@ export const TITLES: Record<ProblemCode, string> = {
   'member/not-in-space': 'Person is not in this show',
   'space/duplicate-name': 'Show name already used',
   'rehearsal/duplicate': 'Rehearsal already exists',
+  'poll/closed': 'No time is being chosen any more',
+  'poll/time-gone': 'This time is not on the list any more',
   'slot/in-past': 'That time has passed',
   'limit/reached': 'That is as many as fit',
   'workspace/last-admin': 'A club needs at least one admin',

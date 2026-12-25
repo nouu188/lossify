@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronUp,
   ExternalLink,
+  Flag,
   Maximize2,
   Trash2,
   X,
@@ -15,6 +16,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react"
 import {
   useLocation,
@@ -23,10 +25,20 @@ import {
   type UIMatch,
 } from "react-router-dom"
 
+import { useAppDispatch } from "@/app/hooks"
 import { useSession } from "@/app/session/use-session"
 import { InkScope } from "@/components/shared/ink-scope"
 import { LiveRegion } from "@/components/states/live-region"
+import type { BackstageDto } from "@/contracts/api"
 import { drivePicture } from "@/contracts/links"
+import {
+  BackstageChoice,
+  RemoveBackstage,
+  TakeBackstage,
+} from "@/features/backstage/picture-actions"
+import { sayGone } from "@/features/backstage/use-remove"
+import { canKeepIn, useWordsOf } from "@/features/backstage/use-backstage"
+import { useSharpAddress } from "@/features/backstage/use-sharp-address"
 import {
   focusOpener,
   openerOfDock,
@@ -51,11 +63,20 @@ import { usePageVoice } from "@/features/pictures/use-page-voice"
 import { useSharp } from "@/features/pictures/use-sharp"
 import { useSwipe } from "@/features/pictures/use-swipe"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { chatLinks } from "@/lib/chat-links"
+import { buildRemovalRequest } from "@/lib/chat-messages"
+import { downloadOriginals } from "@/lib/originals"
+import { sendMessage } from "@/lib/send-message"
 import type { Direction } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
+import { loadLists } from "@/pages/show/pictures/shown-pictures"
+import { MovePicture } from "@/pages/show/pictures/sort/move-picture"
 import type { Picture } from "@/pages/show/pictures/use-album-pictures"
 import { useTakeOff } from "@/pages/show/pictures/use-take-off"
 import { useTexts } from "@/texts"
+
+/** `?album=` for the pictures that were sorted together. */
+const SORTED = "chosen"
 
 /** `--duration-base`: how long it takes to go. */
 const LEAVE_MS = 180
@@ -85,7 +106,7 @@ export function PictureDock(place: Place) {
   return <Dock docked={shown} isLeaving={docked === null} {...place} />
 }
 
-const framed = ({ driveId, type }: Picture): FramedPicture => ({
+const framedInDrive = ({ driveId, type }: Picture): FramedPicture => ({
   id: driveId,
   small: drivePicture(driveId, SMALL_PX),
   sharp: drivePicture(driveId, SHARP_PX),
@@ -100,10 +121,22 @@ function Dock({
 }: { docked: Docked; isLeaving: boolean } & Place) {
   const { change, close, end, setDrawn, isColumn } = usePictureDock()
   const { over, put, leave } = useOverEntry()
-  const { space, album, pictures, isSheet, name, title, isGone } =
-    useDockedPictures(docked)
+  const {
+    space,
+    album,
+    sort,
+    only,
+    backstage,
+    pictures,
+    isSheet,
+    name,
+    title,
+    isGone,
+  } = useDockedPictures(docked)
+  const t = useTexts("pictures")
   const { workspaceId } = useSession()
-  const { takeOffPicture } = useTakeOff(docked.spaceId)
+  const { spaceId } = docked
+  const { takeOffPicture, hidePicture } = useTakeOff(spaceId)
   /** On a phone on its side there is room for the bar only. */
   const isLow = useMediaQuery("(width < 64rem) and (height < 30rem)")
 
@@ -146,9 +179,12 @@ function Dock({
   }, [isOtherSong])
 
   const isStray = found === -1 && picture !== undefined
-  const settle = useEffectEvent(() =>
+  const settle = useEffectEvent(() => {
+    const { from, driveId } = docked
+    // Out of the kept ones it is not gone.
+    if (isFull && driveId && "backstage" in from && !from.only) sayGone(driveId)
     change({ driveId: picture?.driveId ?? null })
-  )
+  })
   useEffect(() => {
     if (isStray) settle()
   }, [isStray])
@@ -171,6 +207,17 @@ function Dock({
   })
   useEffect(() => arrive(), [key])
 
+  // A picture that was moved to another list stays where it is until they go back to the page.
+  const dispatch = useAppDispatch()
+  const hasMoved = useRef(false)
+  const follow = useEffectEvent(() => {
+    if (hasMoved.current) dispatch(loadLists(spaceId))
+    hasMoved.current = false
+  })
+  useEffect(() => {
+    if (!isFull) follow()
+  }, [isFull])
+
   const isDrawn = !isHidden && !isLeaving && !isOver && picture !== undefined
   useLayoutEffect(() => {
     setDrawn(isDrawn)
@@ -178,6 +225,25 @@ function Dock({
   }, [isDrawn, setDrawn])
 
   if (!picture || (!isDrawn && !isLeaving)) return null
+
+  const { driveId, answer } = picture
+  /** Pictures that lie in Google Drive. Backstage pictures have their own bin. */
+  const isInShow = !isSheet && !picture.backstage
+  const source = album?.id ?? SORTED
+  const remove = () => {
+    // Out of its album only where nothing else shows it.
+    if (album && !album.folder && sort !== undefined)
+      if (!sort?.albumIds.includes(album.id))
+        return takeOffPicture(album, driveId, { title })
+    return hidePicture(driveId, { from: source, title })
+  }
+  const askToRemove = () =>
+    sendMessage(
+      buildRemovalRequest(t, {
+        showName: space?.name ?? "",
+        link: chatLinks.picture(spaceId, source, driveId),
+      })
+    )
   return (
     <InkScope ink={space?.cover.ink} className="contents">
       <Shown
@@ -187,6 +253,8 @@ function Dock({
         name={name}
         title={title}
         showName={space?.name ?? ""}
+        backstage={backstage}
+        canManage={space?.canManage ?? false}
         isSheet={isSheet}
         isLeaving={isLeaving}
         isFocus={isFocus}
@@ -198,9 +266,24 @@ function Dock({
         onLeaveFull={leave}
         onClose={close}
         onRemove={
-          space?.canManage && album?.folder === null
-            ? () => void takeOffPicture(album, picture.driveId, { title })
+          isInShow && space?.canManage ? () => void remove() : undefined
+        }
+        onAskToRemove={
+          isInShow && space && !space.canManage
+            ? () => void askToRemove()
             : undefined
+        }
+        isSorted={only !== null}
+        move={
+          space?.canManage &&
+          answer && (
+            <MovePicture
+              spaceId={spaceId}
+              driveId={driveId}
+              answer={answer}
+              onMoved={() => (hasMoved.current = true)}
+            />
+          )
         }
       />
     </InkScope>
@@ -214,6 +297,8 @@ function Shown({
   name,
   title,
   showName,
+  backstage,
+  canManage,
   isSheet,
   isLeaving,
   isFocus,
@@ -225,6 +310,9 @@ function Shown({
   onLeaveFull,
   onClose,
   onRemove,
+  onAskToRemove,
+  isSorted,
+  move,
 }: {
   docked: Docked
   pictures: Picture[]
@@ -232,6 +320,9 @@ function Shown({
   name: string | null
   title: string
   showName: string
+  /** The pictures are backstage pictures. */
+  backstage: BackstageDto | undefined
+  canManage: boolean
   isSheet: boolean
   isLeaving: boolean
   isFocus: boolean
@@ -244,12 +335,29 @@ function Shown({
   onLeaveFull: () => void
   onClose: () => void
   onRemove?: () => void
+  /** For those who cannot do it themselves. */
+  onAskToRemove?: () => void
+  /** From one of the lists of pictures that were sorted together. */
+  isSorted: boolean
+  /** To another one of them. */
+  move?: ReactNode
 }) {
-  const { pictures: t, music, common } = useTexts("pictures")
+  const { pictures: t, music, sort, common } = useTexts("pictures")
+  const isWide = useMediaQuery("(width >= 48rem)")
   const { change, isColumn } = usePictureDock()
   const { folded, opened } = docked
   const picture = pictures[at]
-  const { driveId } = picture
+  const { driveId, backstage: own } = picture
+  const sharpOf = useSharpAddress(own)
+  const wordsOf = useWordsOf()
+  const framed = (one: Picture): FramedPicture =>
+    one.backstage
+      ? {
+          id: one.driveId,
+          small: one.backstage.small,
+          sharp: sharpOf(one.backstage),
+        }
+      : framedInDrive(one)
   const frame = framed(picture)
   const sharp = useSharp(driveId)
   const button = useRef<HTMLButtonElement>(null)
@@ -261,7 +369,9 @@ function Shown({
 
   const isMany = pictures.length > 1
   const counted = { at: at + 1, all: pictures.length }
-  const file = picture.name && withoutEnding(picture.name)
+  const file = own
+    ? wordsOf(own).spoken
+    : picture.name && withoutEnding(picture.name)
   /** Of one there is nothing to count. */
   const single = isSheet ? music.sheet : t.dock.single
   const spoken = [isMany ? t.tile.place(counted) : single, file, name].filter(
@@ -292,7 +402,7 @@ function Shown({
   }, [driveId, isBar, isBehind, opened])
 
   // Read from its top. The next one is on its way before somebody asks.
-  const next = pictures[at + 1]?.driveId
+  const next = pictures[at + 1] && framed(pictures[at + 1]).sharp
   useEffect(() => {
     place.current?.scrollTo(0, 0)
   }, [driveId])
@@ -304,7 +414,7 @@ function Shown({
     const ahead = new Image()
     ahead.crossOrigin = "anonymous"
     ahead.referrerPolicy = "no-referrer"
-    ahead.src = drivePicture(next, SHARP_PX)
+    ahead.src = next
   }, [next, sharp.isHere])
 
   const turn = (direction: Direction) => {
@@ -327,14 +437,22 @@ function Shown({
   }
   const swipe = useSwipe(turn)
 
-  const takeAlong = (isHere: boolean) => (
-    <TakeAlong
-      picture={picture}
-      name={pictureName(showName, at + 1)}
-      isHere={isHere}
-      isSheet={isSheet}
-    />
-  )
+  const takeAlong = (isHere: boolean) =>
+    own ? (
+      <TakeBackstage picture={own} />
+    ) : (
+      <TakeAlong
+        picture={picture}
+        name={pictureName(isSorted ? title : showName, at + 1)}
+        isHere={isHere}
+        isSheet={isSheet}
+        onOriginal={
+          isSorted && isWide
+            ? () => void downloadOriginals(docked.spaceId, [picture])
+            : undefined
+        }
+      />
+    )
   const firstPage = isSheet
     ? t.dock.onlyFirstOfSheet
     : frame.mark === "pdf"
@@ -415,7 +533,7 @@ function Shown({
             </button>
             {sharp.isLost && (
               <LostPicture
-                link={pageOf(picture)}
+                link={own ? undefined : pageOf(picture)}
                 onRetry={sharp.retry}
                 className="relative col-start-1 row-start-1 place-content-center justify-self-center lg:min-h-60"
               />
@@ -458,7 +576,7 @@ function Shown({
               </span>
               {(file || name) && (
                 <span className="truncate text-xs text-muted-foreground @max-[16rem]/bar:hidden">
-                  {[file, name].filter(Boolean).join(", ")}
+                  {own ? file : [file, name].filter(Boolean).join(", ")}
                 </span>
               )}
             </span>
@@ -502,24 +620,37 @@ function Shown({
         <PictureFull
           items={pictures.map((one) => ({
             ...framed(one),
-            title: one.name ? withoutEnding(one.name) : title,
-            detail: one.name ? title : null,
-            link: pageOf(one),
+            ...(one.backstage
+              ? wordsOf(one.backstage)
+              : {
+                  title: one.name ? withoutEnding(one.name) : title,
+                  detail: one.name ? title : null,
+                  link: pageOf(one),
+                }),
           }))}
           at={at}
           onAt={onAt}
           onClose={onLeaveFull}
-          tap="zoom"
+          tap={own ? "next" : "zoom"}
           finalFocus={() => (isBar ? words : button).current}
           actions={
             <>
+              {own && <RemoveBackstage picture={own} canManage={canManage} />}
               {onRemove && (
                 <IconButton label={t.dock.remove} onClick={onRemove}>
                   <Trash2 />
                 </IconButton>
               )}
+              {onAskToRemove && (
+                <IconButton
+                  label={sort.full.askToRemove}
+                  onClick={onAskToRemove}
+                >
+                  <Flag />
+                </IconButton>
+              )}
               {takeAlong(true)}
-              {!isSheet && !frame.mark && (
+              {!isSheet && !own && !frame.mark && (
                 <IconButton
                   label={t.album.open}
                   nativeButton={false}
@@ -536,7 +667,14 @@ function Shown({
               )}
             </>
           }
-          end={note}
+          choice={
+            own &&
+            (own.is === "refused" ||
+              (canManage && backstage && canKeepIn(backstage))) && (
+              <BackstageChoice picture={own} />
+            )
+          }
+          end={move || note}
         />
       )}
     </>

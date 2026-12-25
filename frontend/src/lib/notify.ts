@@ -1,4 +1,4 @@
-import { toast } from "@/components/ui/toast"
+import { toast } from "@/lib/toasts"
 import { isRefusal, mayWorkLater, problemMessage } from "@/lib/problem"
 import { textsNow } from "@/texts"
 
@@ -72,6 +72,30 @@ export const notify = {
     })
     undoToastId = id
     return () => toast.close(id)
+  },
+  /**
+   * One line about something that is still going on: it can change while it stands. `action`: the one thing to do about
+   * it. Answers with the way to change the line, or with null to take it away; it does nothing once the toast is gone.
+   */
+  line(
+    title: string,
+    action?: { label: string; run: () => void },
+    onClose?: () => void
+  ): (title: string | null) => void {
+    if (undoToastId) toast.close(undoToastId)
+    const id: string = toast.add({
+      title,
+      type: "info",
+      timeout: 10000,
+      onClose,
+      actionProps: action && closingAction(action.label, action.run, () => id),
+    })
+    undoToastId = id
+    return (next) => {
+      if (undoToastId !== id) return
+      if (next === null) toast.close(id)
+      else toast.update(id, { title: next })
+    }
   },
   /** Somebody else uses this device now. "Undo" would still be about the person before. */
   clear() {

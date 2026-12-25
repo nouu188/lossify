@@ -11,6 +11,8 @@ export function WarningsList({
   className?: string
 }) {
   if (items.length === 0) return null
+  // Two can read the same, one for each rehearsal that is in the way. Once is enough.
+  const texts = [...new Set(items)]
   return (
     <ul
       className={cn(
@@ -18,12 +20,8 @@ export function WarningsList({
         className
       )}
     >
-      {items.map((text, index) => (
-        // Two warnings can read the same (one per overlapping rehearsal), so the index is part of the key.
-        <li
-          key={`${index}-${text}`}
-          className="flex gap-2 text-pretty wrap-anywhere"
-        >
+      {texts.map((text) => (
+        <li key={text} className="flex gap-2 text-pretty wrap-anywhere">
           <TriangleAlert
             className="mt-[calc((1lh-1rem)/2)] size-4 shrink-0"
             aria-hidden="true"

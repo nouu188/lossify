@@ -42,9 +42,11 @@ export default function AddPicturesSheet({
   into,
   isIntoGone,
   isOver,
+  isToSort,
   open,
   onOpenChange,
   finalFocus,
+  onChoosePhone,
   onAdded,
 }: {
   spaceId: string
@@ -56,10 +58,14 @@ export default function AddPicturesSheet({
   isIntoGone: boolean
   /** The show is over: then it is most often about the photos of it. */
   isOver: boolean
+  /** They come from the sheet for sorting, on a server that cannot look into folders. The steps are repeated here. */
+  isToSort: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Where the focus goes on closing, see ResponsiveDialog. */
   finalFocus: () => HTMLElement | null | false
+  /** Pictures from this device go to "Backstage". Missing: nobody adds any there now. */
+  onChoosePhone?: () => void
   onAdded: (changed: PicturesChangedDto) => void
 }) {
   const t = useTexts("pictures")
@@ -166,7 +172,7 @@ export default function AddPicturesSheet({
             id={`${ids}-hint`}
             className="text-sm text-pretty text-muted-foreground"
           >
-            {words.linkHint}
+            {isToSort ? t.sort.sheet.noKeyHere : words.linkHint}
           </p>
           <div
             id={`${ids}-found`}
@@ -215,6 +221,21 @@ export default function AddPicturesSheet({
         <p className="text-sm text-pretty text-muted-foreground">
           {words.people}
         </p>
+        {!into && !isToSort && onChoosePhone && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-4">
+            <p className="min-w-0 flex-1 basis-48 text-sm text-pretty">
+              {words.phone}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onChoosePhone}
+            >
+              {t.backstage.choose}
+            </Button>
+          </div>
+        )}
       </div>
     </ResponsiveDialog>
   )

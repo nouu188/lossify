@@ -209,3 +209,7 @@ export const driveFrame = (link: DriveRef): string =>
 /** The picture of a file, `width` pixels wide at most. Also the first page of a PDF, and a picture from a video. */
 export const drivePicture = (driveId: string, width: number): string =>
   `https://lh3.googleusercontent.com/d/${driveId}=w${width}`
+
+/** The file itself, as a download from Google. For a frame that nobody sees (frontend/src/lib/originals.ts), never for a link. */
+export const originalOf = (link: DriveRef): string =>
+  withKey(`https://drive.google.com/uc?export=download&id=${link.driveId}`, link)

@@ -19,6 +19,10 @@ import { FillFreeTime } from "@/pages/availability/fill-free-time"
 import { FillFreeTimeButton } from "@/pages/availability/fill-free-time-button"
 import { openFreeTime } from "@/pages/availability/free-time.fixture"
 
+// The app loads the sheet when it is first opened. Here it comes before the first test, which would otherwise wait for
+// it as well: on a busy computer that takes longer than the second that `findByRole` waits.
+import "@/pages/availability/fill-free-time-dialog"
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] })
   vi.stubGlobal("matchMedia", () => ({

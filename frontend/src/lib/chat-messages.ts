@@ -1,10 +1,10 @@
-import type { GearAnswer, Meter } from "@/contracts/api"
+import type { GearAnswer, Meter, PictureSortDto } from "@/contracts/api"
 import { tempoText } from "@/contracts/logic"
 import { withNoteBehind } from "@/lib/gear"
 import { givenName } from "@/lib/names"
 import type { Texts } from "@/texts"
 import type { Day, When } from "@/texts/day"
-import type { CopiedGearTime } from "@/texts/en/core/copied"
+import type { Closing, CopiedGearTime } from "@/texts/en/core/copied"
 
 /**
  * Texts people paste into the club's group chat. The words are in src/texts/<language>/core/copied.ts; here is decided
@@ -26,11 +26,14 @@ export interface RehearsalMessageInput {
   link: string
   /** What it was, when it was moved. */
   previous?: { when: When; location: string }
+  /** Its time was chosen together, and this is the first one. */
+  isJustSet?: boolean
+  /** Who has not answered. Left out: nobody is known to have. */
+  waiting?: Closing["waiting"]
 }
 
-const valuesOf = (input: RehearsalMessageInput) => ({
+const aboutOf = (input: Omit<RehearsalMessageInput, "when">) => ({
   show: input.showName,
-  when: input.when,
   place: input.location,
   note: input.note ?? "",
   called: input.wholeCast
@@ -41,6 +44,10 @@ const valuesOf = (input: RehearsalMessageInput) => ({
         given: input.called.length === 1 ? givenName(input.called[0]) : null,
       },
   link: input.link,
+})
+const valuesOf = (input: RehearsalMessageInput) => ({
+  ...aboutOf(input),
+  when: input.when,
 })
 
 const isSame = (a: When, b: When) =>
@@ -54,10 +61,14 @@ export function buildRehearsalMessage(
   t: Texts,
   input: RehearsalMessageInput
 ): string {
-  const { when, location, previous } = input
-  if (!previous) return t.copied.rehearsal(valuesOf(input))
+  const { when, location, previous, isJustSet, waiting } = input
+  if (!previous)
+    return isJustSet
+      ? t.copied.poll.timeSet({ ...valuesOf(input), waiting })
+      : t.copied.rehearsal(valuesOf(input))
   return t.copied.rehearsalMoved({
     ...valuesOf(input),
+    waiting,
     before: { when: previous.when, place: previous.location },
     newTime: !isSame(when, previous.when),
     newPlace: location !== previous.location,
@@ -68,6 +79,49 @@ export const buildCancellation = (
   t: Texts,
   input: RehearsalMessageInput
 ): string => t.copied.rehearsalCancelled(valuesOf(input))
+
+/** While the time of a rehearsal is being chosen. */
+export interface PollMessageInput extends Omit<RehearsalMessageInput, "when"> {
+  /** `pollName` and `pollNameSent`. */
+  name: string
+  times: When[]
+  /** null: no day was named. */
+  answerBy: Day | null
+  /** `CopiedPoll.longer` */
+  longer?: number
+}
+
+/** Asks everybody which times suit them. `now`: when it is, if it has a time already. */
+export function buildPollMessage(
+  t: Texts,
+  { name, times, answerBy, longer, ...input }: PollMessageInput,
+  now?: When
+): string {
+  const { chooseTime, chooseAgain } = t.copied.poll
+  const about = { ...aboutOf(input), name, times, answerBy, longer }
+  return now ? chooseAgain({ ...about, now }) : chooseTime(about)
+}
+
+export const buildPollCancellation = (
+  t: Texts,
+  { name, ...input }: Omit<PollMessageInput, "times" | "answerBy">
+): string => t.copied.poll.cancelled({ ...aboutOf(input), name })
+
+/** For people who are needed and have answered no time. `name`: `pollNameSent`. */
+export function buildPollReminder(
+  t: Texts,
+  {
+    names,
+    showName: show,
+    name,
+    link,
+  }: { names: string[]; showName: string; name: string | null; link: string }
+): string {
+  const { remindOne, remindSeveral } = t.copied.poll
+  return names.length === 1
+    ? remindOne({ given: givenName(names[0]), show, name, link })
+    : remindSeveral({ names, show, name, link })
+}
 
 /** For people who are called but have not said whether they come. */
 export function buildAnswerReminder(
@@ -340,6 +394,54 @@ export function buildGearReminder(
       })
     : t.copied.gear.several({ names, show, day, link })
 }
+/** To the whole group: sort the pictures of a show together. Once somebody has begun it says how many are left. */
+export const buildSortRequest = (
+  t: Texts,
+  {
+    showName,
+    sort: { pictures, seen, forClub },
+    link,
+  }: {
+    showName: string
+    sort: Pick<PictureSortDto, "pictures" | "seen" | "forClub">
+    link: string
+  }
+): string =>
+  t.copied.sortHelp({
+    show: showName,
+    pictures: pictures || null,
+    left: seen > 0 ? pictures - seen : null,
+    forClub,
+    link,
+  })
+
+/** To the whole group, once all of them are sorted. */
+export const buildSortDone = (
+  t: Texts,
+  input: { showName: string; chosen: number; link: string }
+): string => t.copied.sortDone({ show: input.showName, ...input })
+
+/** To whoever edits the pictures. */
+export const buildEditorMessage = (
+  t: Texts,
+  input: { showName: string; chosen: number; best: number; link: string }
+): string => t.copied.sortEditor({ show: input.showName, ...input })
+
+/** From somebody who may not remove a picture themselves. */
+export const buildRemovalRequest = (
+  t: Texts,
+  input: { showName: string; link: string }
+): string => t.copied.sortRemoval({ show: input.showName, ...input })
+
+export const buildBackstageMessage = (
+  t: Texts,
+  input: { showName: string; pictures: number; link: string }
+): string =>
+  t.copied.backstage({
+    show: input.showName,
+    pictures: input.pictures,
+    link: input.link,
+  })
 
 /** To the whole group, without names. */
 export const buildFreeTimeReminder = (t: Texts, link: string): string =>

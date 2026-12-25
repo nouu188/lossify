@@ -15,7 +15,8 @@ export type SecurityEvent =
   | 'show-role-changed'
   | 'show-member-removed'
   | 'show-deleted'
-  | 'invite-changed';
+  | 'invite-changed'
+  | 'picture-deleted';
 
 export interface SecurityFacts {
   userId?: string;

@@ -25,7 +25,7 @@ const none: Replies = []
 const said = (reply: Replies[number]["reply"], note = ""): Replies => [
   { memberId: "me", reply, note, setBy: null },
 ]
-const ui = (replies: Replies) => (
+const ui = (replies: Replies, more: Partial<RehearsalDto> = {}) => (
   <Provider store={store}>
     <RehearsalReply
       rehearsal={{
@@ -34,7 +34,12 @@ const ui = (replies: Replies) => (
         startsAt: "2027-01-05T12:00:00.000Z",
         endsAt: "2027-01-05T14:00:00.000Z",
         location: "Room 3",
+        previous: null,
+        changedAt: null,
+        again: null,
+        canSuggestTime: false,
         replies,
+        ...more,
       }}
     />
     <Toaster />
@@ -264,5 +269,34 @@ describe("RehearsalReply", () => {
     works = true
     fireEvent.click(retry)
     expect(await screen.findByText("You're coming")).toBeVisible()
+  })
+  it("offers another time to whoever is late or can't come, where the server allows it", () => {
+    const { rerender } = render(ui(said("no"), { canSuggestTime: true }))
+    expect(button("Suggest another time")).toBeVisible()
+    rerender(ui(said("yes"), { canSuggestTime: true }))
+    expect(
+      screen.queryByRole("button", { name: "Suggest another time" })
+    ).toBeNull()
+    rerender(ui(said("no")))
+    expect(
+      screen.queryByRole("button", { name: "Suggest another time" })
+    ).toBeNull()
+  })
+
+  it("asks how late, once, when a time was set that they come late to", () => {
+    const justSet = { changedAt: new Date().toISOString() }
+    const page = render(ui(said("late"), justSet))
+    expect(field()).toBeVisible()
+    expect(document.body).toHaveFocus()
+    click("Done")
+    expect(screen.queryByRole("textbox")).toBeNull()
+    page.unmount()
+    render(ui(said("late"), justSet))
+    expect(screen.queryByRole("textbox")).toBeNull()
+  })
+
+  it("asks nobody how late who said it long ago", () => {
+    render(ui(said("late")))
+    expect(screen.queryByRole("textbox")).toBeNull()
   })
 })

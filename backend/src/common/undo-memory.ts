@@ -6,8 +6,12 @@ import type { Interval } from '../contracts/logic';
 import { because } from '../contracts/problems';
 import type {
   GearBringer,
+  HiddenPicture,
   PictureAlbum,
+  PollAnswer,
+  PollTime,
   Rehearsal,
+  RehearsalPoll,
   RehearsalReply,
   SongTake,
   Space,
@@ -15,9 +19,11 @@ import type {
 } from '../generated/prisma/client';
 import { AppError, notFound, staleVersion } from './app-error';
 import type { GearRow } from './gear-list';
+import type { RehearsalRow } from './mappers';
 
 /** As long as an undo can be useful: the person who made the change is still in front of the screen. */
 export const UNDO_MS = 15 * MINUTE;
+const CAN_CHANGE = new Set<string>(['limit/reached', 'rehearsal/duplicate']);
 /** Of one person and one kind. Many answers at a rehearsal take away neither a removal nor anything of somebody else. */
 const PER_PERSON = 100;
 
@@ -54,6 +60,8 @@ export interface UndoData {
     removedAt: Date;
     /** What they were down to bring. */
     gear: GearBringer[];
+    /** Which times would suit them, for rehearsals whose time is being chosen. With how far that was. */
+    pollAnswers: (PollAnswer & { time: { poll: { state: string } } })[];
   };
   /** The answer that a show admin replaced, for the rehearsal as it was then. */
   'replaced-reply': {
@@ -83,9 +91,22 @@ export interface UndoData {
       before: StoredAlbum | null;
       after: StoredAlbum | null;
     }[];
+    /** Hidden pictures that adding them brought back. */
+    shown?: Pick<HiddenPicture, 'driveId' | 'copyOf'>[];
   };
   gear:
     { rows: GearRowChange[] } | { time: Record<'before' | 'after', GearTime> };
+  /** What was there before a time that was chosen together was set. */
+  'set-time': {
+    poll: RehearsalPoll & { times: (PollTime & { answers: PollAnswer[] })[] };
+    /** The rehearsal at its old time, with its answers. null = it had no time. */
+    before: RehearsalRow | null;
+    timeId: string;
+    /** The rehearsal as the setting left it: anything newer was said or changed since. */
+    after: Pick<RehearsalRow, 'version' | 'replies'>;
+    /** Whoever set it could because they run the show. */
+    asAdmin: boolean;
+  };
 }
 
 /** What the undo belongs to. All of it has to be the same when it is used. */
@@ -93,7 +114,7 @@ export interface UndoSubject {
   workspaceId: string;
   /** Not for free time: it belongs to no show. */
   spaceId?: string;
-  /** Not for a deleted song: it is nobody's. For pictures and things to bring: the admin who changed them. */
+  /** Not for a deleted song: it is nobody's. For pictures, things to bring and a time that was set: whoever did it. */
   memberId?: string;
   rehearsalId?: string;
   songId?: string;
@@ -176,9 +197,9 @@ export class UndoMemory implements OnModuleDestroy {
       clearTimeout(kept.timer);
       return result;
     } catch (error) {
-      // An answer like "no longer possible" is final. A limit is not: it says how to make room. After that, and after
-      // anything else, the person can try again.
-      if (error instanceof AppError && error.code !== 'limit/reached')
+      // An answer like "no longer possible" is final. A limit is not: it says how to make room. Nor is a rehearsal that is in
+      // the way. After those, and after anything else, the person can try again.
+      if (error instanceof AppError && !CAN_CHANGE.has(error.code))
         clearTimeout(kept.timer);
       else this.kept.set(undoId, kept);
       throw error;
@@ -199,6 +220,19 @@ export class UndoMemory implements OnModuleDestroy {
         kept.outdated = true;
   }
 
+  /**
+   * Somebody deleted the reason they once gave for not coming to this rehearsal. The rest of what a set time replaced is the word
+   * of others too and stays.
+   */
+  removeNote(rehearsalId: string, memberId: string): void {
+    for (const { kind, subject, data } of this.kept.values()) {
+      if (kind !== 'set-time' || subject.rehearsalId !== rehearsalId) continue;
+      const { before } = data as UndoData['set-time'];
+      for (const reply of before?.replies ?? [])
+        if (reply.memberId === memberId) reply.note = '';
+    }
+  }
+
   /** Things have other names in this club now, and an undo would bring back a row under the old one. 409 says so. */
   outdateGear(workspaceId: string): void {
     for (const kept of this.kept.values())
@@ -206,11 +240,15 @@ export class UndoMemory implements OnModuleDestroy {
         kept.outdated = true;
   }
 
-  /** The person left the club or the show by themselves, or the show or the club is gone. */
-  forget(gone: Partial<UndoSubject>): void {
+  /**
+   * The person left the club or the show, or the show or the club is gone. `except`: a kind that stays although it has words of
+   * theirs, for when somebody removed them: it leaves out whoever is not in the show when it is used.
+   */
+  forget(gone: Partial<UndoSubject>, except?: keyof UndoData): void {
     const { memberId, ...place } = gone;
-    for (const [id, { subject, about }] of this.kept) {
+    for (const [id, { kind, subject, about }] of this.kept) {
       const isAbout =
+        kind !== except &&
         memberId !== undefined &&
         about.includes(memberId) &&
         isSame({ ...subject, ...place }, subject);

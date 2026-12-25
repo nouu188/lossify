@@ -8,7 +8,9 @@ import { RequireAuth } from "@/app/session/require-auth"
 import { RequireClubAdmin } from "@/app/session/require-club-admin"
 import { SongRedirect } from "@/app/song-redirect"
 import { AppLayout, type ShellHandle } from "@/layouts/app-layout"
+import { OverPages } from "@/layouts/over-pages"
 import { PublicLayout } from "@/layouts/public-layout"
+import { SignedIn } from "@/layouts/signed-in"
 import NotFoundPage from "@/pages/public/not-found-page"
 import RouteErrorPage from "@/pages/public/route-error-page"
 import { pageTexts } from "@/texts"
@@ -67,7 +69,11 @@ export const router = createBrowserRouter([
   },
   {
     path: "app",
-    element: <RequireAuth />,
+    element: (
+      <RequireAuth>
+        <SignedIn />
+      </RequireAuth>
+    ),
     HydrateFallback: RouteFallback,
     errorElement: <RouteErrorPage />,
     children: [
@@ -75,6 +81,20 @@ export const router = createBrowserRouter([
       {
         path: "shows/:spaceId/stage",
         lazy: lazyPage(memberPages.stage, "show"),
+      },
+      {
+        element: <OverPages />,
+        children: [
+          // One picture after the other, also for people of the club who are not in the show.
+          {
+            path: "shows/:spaceId/pictures/sort",
+            lazy: lazyPage(memberPages.sort, "pictures"),
+          },
+          {
+            path: "shows/:spaceId/pictures/camera",
+            lazy: lazyPage(memberPages.camera, "pictures"),
+          },
+        ],
       },
       {
         element: <AppLayout />,
@@ -120,6 +140,16 @@ export const router = createBrowserRouter([
           },
           {
             path: "shows/:spaceId/rehearsals/:rehearsalId/edit",
+            handle: PLANNER,
+            lazy: lazyPage(editor, "show"),
+          },
+          {
+            path: "shows/:spaceId/rehearsals/:rehearsalId/again",
+            handle: PLANNER,
+            lazy: lazyPage(editor, "show"),
+          },
+          {
+            path: "shows/:spaceId/rehearsals/choosing/:pollId/edit",
             handle: PLANNER,
             lazy: lazyPage(editor, "show"),
           },

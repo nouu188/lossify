@@ -5,6 +5,7 @@ import type { RequestContext, Viewer } from '../../common/request-context';
 import { Body$, IdParam } from '../../common/zod.pipe';
 import {
   addPicturesSchema,
+  hidePictureSchema,
   removePictureSchema,
   renameAlbumSchema,
   undoSchema,
@@ -12,6 +13,7 @@ import {
 import type {
   AddPicturesParsed,
   FolderViewDto,
+  HidePictureInput,
   PictureAlbumDto,
   PicturesChangedDto,
   RemovePictureInput,
@@ -54,6 +56,16 @@ export class PicturesController {
     @Body$(undoSchema) body: UndoInput,
   ): Promise<void> {
     return this.pictures.undoChange(ctx, spaceId, body);
+  }
+
+  @Post('hide')
+  @HttpCode(204)
+  hide(
+    @IdParam('spaceId') spaceId: string,
+    @Ctx() ctx: RequestContext,
+    @Body$(hidePictureSchema) body: HidePictureInput,
+  ): Promise<void> {
+    return this.pictures.hide(ctx, spaceId, body);
   }
 
   @Patch(':albumId')

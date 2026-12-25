@@ -24,6 +24,7 @@ import {
   DAY,
   HOUR,
   addDaysYmd,
+  answerDay,
   calledMemberIds,
   gearKey,
   lineupNumbers,
@@ -727,6 +728,26 @@ export interface ShowSpec {
   /** Out of 100 people on a song: how many said nothing, are learning, nearly there. The rest is ready. */
   practised?: [unsaid: number, learning: number, nearly: number];
   gear?: { by: Date; things: ThingSpec[] };
+  polls?: PollSpec[];
+}
+
+/** A rehearsal whose time is being chosen, or with `of` another time that somebody suggests for one that is set. */
+interface PollSpec {
+  /** When the rehearsal that is set begins. The other facts are its own then. */
+  of?: Date;
+  minutes?: number;
+  location?: string;
+  songTitles?: string[];
+  /** When the times were put up. */
+  askedAt?: Date;
+  times: {
+    startsAt: Date;
+    /** Person keys, all of people who are needed. */
+    suggestedBy?: string;
+    said: Partial<Record<RehearsalReply, string[]>>;
+    /** Whoever told somebody who runs the show, and who wrote it down. */
+    writtenDown?: { of: string; by: string };
+  }[];
 }
 
 /** What somebody decided about one thing. The other instruments of the setlist are on the list without it. */
@@ -962,6 +983,7 @@ async function seedShow(
   }
 
   if (spec.gear) await seedGear(space.id, spec, spec.gear);
+  await seedPolls(space.id, spec.polls ?? []);
 
   const lineupCount = sections.reduce((n, s) => n + s.songIds.length, 0);
   if (Object.keys(lineupNumbers(sections)).length !== lineupCount) {
@@ -997,6 +1019,53 @@ async function seedGear(
         },
       },
     });
+}
+
+async function seedPolls(spaceId: string, polls: PollSpec[]): Promise<void> {
+  const memberId = (key: string) => memberIdByEmail.get(emailOf(key))!;
+  for (const { of, songTitles = [], askedAt = NOW, times, ...facts } of polls) {
+    const set = of
+      ? await prisma.rehearsal.findFirstOrThrow({
+          where: { spaceId, startsAt: of },
+        })
+      : null;
+    const songs = await prisma.spaceSong.findMany({
+      where: { spaceId, title: { in: songTitles } },
+    });
+    const starts = times.map((time) => time.startsAt.getTime());
+    await prisma.rehearsalPoll.create({
+      data: {
+        ...facts,
+        ...(set && { id: set.id, rehearsalId: set.id }),
+        spaceId,
+        state: set ? 'asked' : 'open',
+        songIds: songTitles.map(
+          (title) => songs.find((song) => song.title === title)!.id,
+        ),
+        answerBy: set ? '' : answerDay(starts, askedAt.getTime(), TZ),
+        times: {
+          create: times.map(
+            ({ startsAt, suggestedBy, said, writtenDown: noted }) => ({
+              startsAt,
+              suggestedById: suggestedBy ? memberId(suggestedBy) : null,
+              answers: {
+                create: Object.entries(said).flatMap(([reply, keys]) =>
+                  keys.map((key) => ({
+                    memberId: memberId(key),
+                    reply,
+                    ...(noted?.of === key && {
+                      setById: memberId(noted.by),
+                      setByName: byKey.get(noted.by)?.name,
+                    }),
+                  })),
+                ),
+              },
+            }),
+          ),
+        },
+      },
+    });
+  }
 }
 
 /** Share of people who are usually free then, Monday first: evenings in the week, afternoons on Saturday and Sunday. */
@@ -1283,6 +1352,49 @@ async function main(): Promise<void> {
           },
         ],
       },
+      polls: [
+        // Two of the ten people have said nothing. The third time came later, so more of them still have to answer it.
+        {
+          minutes: 120,
+          location: demo.studio,
+          songTitles: ['Phố Không Em', 'Giữa Hòa Bình', 'Giữ Lấy Làm Gì'],
+          times: [
+            {
+              startsAt: at(6, '19:00'),
+              said: {
+                yes: ['president', 'coordinator', 'minh-an', 'm01', 'm03'],
+                late: ['m11', 'm14'],
+                no: ['m15'],
+              },
+              writtenDown: { of: 'm11', by: 'coordinator' },
+            },
+            {
+              startsAt: at(7, '14:00'),
+              said: {
+                yes: ['president', 'm01', 'm11', 'm15'],
+                late: ['m03'],
+                no: ['coordinator', 'minh-an', 'm14'],
+              },
+              writtenDown: { of: 'm11', by: 'coordinator' },
+            },
+            {
+              startsAt: at(8, '19:00'),
+              suggestedBy: 'm15',
+              said: { yes: ['m15', 'coordinator'], no: ['m14'] },
+            },
+          ],
+        },
+        {
+          of: at(9, '14:00'),
+          times: [
+            {
+              startsAt: at(10, '14:00'),
+              suggestedBy: 'm07',
+              said: { yes: ['m07'] },
+            },
+          ],
+        },
+      ],
     },
     workspace.id,
     show1Keys,
@@ -1321,6 +1433,26 @@ async function main(): Promise<void> {
           endsAt: at(2, '21:00'),
           location: demo.clubRoom,
           songTitles: ['Tháng Tư Là Lời Nói Dối Của Em'],
+        },
+      ],
+      // Once Minh An has said yes to the second time, nobody is missing and everybody needed can set it.
+      polls: [
+        {
+          minutes: 90,
+          location: demo.clubRoom,
+          songTitles: ['Tháng Tư Là Lời Nói Dối Của Em', 'Lạ Lùng'],
+          askedAt: at(-1, '20:00'),
+          times: [
+            {
+              // Minh An has a rehearsal of the other show then.
+              startsAt: at(4, '19:00'),
+              said: { yes: ['president', 'm15'], no: ['m11', 'm14'] },
+            },
+            {
+              startsAt: at(5, '19:30'),
+              said: { yes: ['president', 'm14', 'm15'], late: ['m11'] },
+            },
+          ],
         },
       ],
     },

@@ -62,3 +62,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 *.db-shm
 /src/generated/
 /backups/
+# Backstage pictures, beside each database
+*.pictures/

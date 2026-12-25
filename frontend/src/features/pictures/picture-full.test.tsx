@@ -85,11 +85,23 @@ describe("full screen on its own", () => {
   })
 
   it("closes behind the last one where a turn means the next one", () => {
+    vi.useFakeTimers()
     const onClose = open("next", 2)
     fireEvent.keyDown(title(), { key: "ArrowRight" })
     expect(title()).toHaveAccessibleName("Picture c")
     expect(onClose).toHaveBeenCalledOnce()
     cleanup()
+    // Whoever taps from one to the next taps once too often: that tap is not for the page below.
+    const pressed = vi.fn()
+    document.body.addEventListener("click", pressed)
+    fireEvent.click(document.body)
+    expect(pressed).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(350)
+    fireEvent.click(document.body)
+    expect(pressed).toHaveBeenCalledOnce()
+    document.body.removeEventListener("click", pressed)
+    vi.useRealTimers()
+
     const stays = open("zoom", 2)
     fireEvent.keyDown(title(), { key: "ArrowRight" })
     expect(stays).not.toHaveBeenCalled()

@@ -51,6 +51,7 @@ function open(situation = SITUATION, chosen: Interval[] = []) {
   function Planner() {
     const [week, setWeek] = useState<string | null>(null)
     const [times, setTimes] = useState(chosen)
+    const [open, setOpen] = useState<number[]>([])
     return (
       <EveryHour
         situation={situation}
@@ -59,6 +60,8 @@ function open(situation = SITUATION, chosen: Interval[] = []) {
         usualStart="19:00"
         week={week}
         onWeek={setWeek}
+        open={open}
+        onOpen={setOpen}
         onPick={(start) => {
           picked(start)
           setTimes([{ start, end: start + 2 * HOUR }])
@@ -118,6 +121,29 @@ describe("every hour of a week", () => {
     ])
     fireEvent.click(hour(/^Most people free/))
     expect(picked().at(-1)).toBe("2027-01-02 16:00")
+  })
+
+  it("counts the halves of an hour that somebody opens, and begins a rehearsal at half past", () => {
+    const later = time("2026-12-30", 17.5, 22)
+    const { picked } = open({
+      ...SITUATION,
+      slotsByMember: new Map([...SITUATION.slotsByMember, ["chi", [later]]]),
+    })
+    // Not by itself: with many people nearly every hour would be open.
+    expect(hour("Wed 30 Dec, 17:00–18:00, 0 free")).toBeVisible()
+    fireEvent.click(hour("17–18, half hours"))
+    expect(hour("Wed 30 Dec, 17:00–17:30, 0 free")).toBeVisible()
+    fireEvent.click(hour("Wed 30 Dec, 17:30–18:00, 1 free"))
+    expect(picked()).toEqual(["2026-12-30 17:30"])
+    expect(pressed()).toEqual([
+      "Wed 30 Dec, 17:30–18:00, 1 free",
+      "Wed 30 Dec, 18:00–19:00, 1 free",
+      "Wed 30 Dec, 19:00–20:00, 1 free",
+    ])
+    showWeek(/^Next week/)
+    expect(hour("Wed 6 Jan, 17:30–18:00, 0 free")).toBeVisible()
+    fireEvent.click(hour("17–17:30, half hours"))
+    expect(hour("Wed 6 Jan, 17:00–18:00, 0 free")).toBeVisible()
   })
 
   it("keeps the choice when another week is on show, and says in which week it lies", () => {

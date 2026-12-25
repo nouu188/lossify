@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 
 import { useDeleteRehearsalMutation } from "@/app/api/endpoints/rehearsals"
+import { useSession } from "@/app/session/use-session"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
-import { toast } from "@/components/ui/toast"
+import { toast } from "@/lib/toasts"
 import type {
   RehearsalDto,
   SongDto,
@@ -11,7 +12,6 @@ import type {
 } from "@/contracts/api"
 import { useFormat } from "@/hooks/use-format"
 import { canShare } from "@/lib/clipboard"
-import { chatLinks } from "@/lib/chat-links"
 import { notify } from "@/lib/notify"
 import { isBecause, isRefusal } from "@/lib/problem"
 import { sendLabel, sendMessage } from "@/lib/send-message"
@@ -39,22 +39,29 @@ export function useRehearsalActions({
   songById,
   memberById,
   onDeleted,
+  landing,
 }: {
   space: SpaceDto
   songById: Map<string, SongDto>
   memberById: Map<string, SpaceMemberDto>
-  onDeleted: () => void
+  onDeleted?: () => void
+  /** In a list: where the keyboard goes on when the row and its menu are gone. */
+  landing?: () => HTMLElement | null
 }) {
   const t = useTexts("show")
   const format = useFormat()
   const [deleteRehearsal, { isLoading: deleting }] =
     useDeleteRehearsalMutation()
   const [asking, setAsking] = useState<RehearsalDto | null>(null)
+  /** The button that opened the dialog goes with the rehearsal. */
+  const isGone = useRef(false)
 
+  const { memberId: meId } = useSession()
   const about: MessageContext = {
+    meId,
+    isManager: space.canManage,
     format,
     showName: space.name,
-    link: chatLinks.rehearsals(space.id),
     songById,
     memberById,
   }
@@ -76,6 +83,7 @@ export function useRehearsalActions({
         return
       }
     }
+    isGone.current = true
     setAsking(null)
     const title = words.done(format.dayOf(r.startsAt))
     if (!isExpected(r)) notify.success(title)
@@ -94,10 +102,13 @@ export function useRehearsalActions({
         },
       })
     }
-    onDeleted()
+    onDeleted?.()
+    // One that is over goes without a dialog. With one the focus comes here when that has closed.
+    landing?.()?.focus({ preventScroll: true })
   }
 
   const requestDelete = (r: RehearsalDto) => {
+    isGone.current = false
     if (isExpected(r)) setAsking(r)
     else void remove(r)
   }
@@ -105,6 +116,7 @@ export function useRehearsalActions({
   const dialog: ReactNode = asking && (
     <ConfirmDialog
       open
+      finalFocus={() => (isGone.current && landing?.()) || null}
       onOpenChange={(open) => !open && setAsking(null)}
       title={t.rehearsals.cancelQuestion(format.dayOf(asking.startsAt))}
       description={t.rehearsals.cancelText({

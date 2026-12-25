@@ -12,15 +12,22 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { RehearsalDto, RehearsalWarning } from "@/contracts/api"
-import { lineupSongIds, rehearsalWarnings } from "@/contracts/logic"
+import {
+  lineupSongIds,
+  rehearsalWarnings,
+  type Interval,
+} from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
 import { useOpenRow } from "@/hooks/use-open-row"
 import { useShowOver } from "@/hooks/use-show-over"
 import { useViewParams } from "@/hooks/use-view-params"
 import { useCameFrom } from "@/hooks/use-way-back"
+import { useOwnFreeTime } from "@/hooks/use-own-free-time"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { chatLinks } from "@/lib/chat-links"
 import { buildAnswersReminder } from "@/lib/chat-messages"
+import { landOn } from "@/lib/land-on"
 import { recentMove } from "@/lib/rehearsal-move"
 import { isOn } from "@/lib/rehearsal-now"
 import { sendMessage } from "@/lib/send-message"
@@ -29,6 +36,13 @@ import { toRemind } from "@/pages/show/rehearsals/answers"
 import { toBooking } from "@/pages/show/rehearsals/bookings"
 import { groupByDay, splitUpcoming } from "@/pages/show/rehearsals/group-by-day"
 import { MonthOverview } from "@/pages/show/rehearsals/month-overview"
+import { PollRow } from "@/pages/show/rehearsals/polls/poll-row"
+import TimeSetPanel from "@/pages/show/rehearsals/polls/time-set-panel"
+import { usePollActions } from "@/pages/show/rehearsals/polls/use-poll-actions"
+import {
+  useSetTime,
+  type TimeSet,
+} from "@/pages/show/rehearsals/polls/use-set-time"
 import { namesOf } from "@/pages/show/rehearsals/rehearsal-model"
 import { RehearsalRow } from "@/pages/show/rehearsals/rehearsal-row"
 import type { RowContext } from "@/pages/show/rehearsals/row-context"
@@ -55,22 +69,27 @@ export default function RehearsalsPage() {
   const isOver = useShowOver(space)
   const t = useTexts("show")
   const { empty } = t.rehearsals
+  // One button fills in answers from it. The page appears with that button, or goes without it.
+  const asksForTimes = [...data.polls, ...data.rehearsals.map((r) => r.again)]
+  const ownFreeTime = useOwnFreeTime(asksForTimes.some(Boolean))
+  const { waits, gaveUp } = useShortWait(data.hasData && ownFreeTime.isLoading)
   if (!space) return null
   const canPlan = canManage && !isOver
 
   return (
     <QueryState
-      isLoading={data.isLoading}
+      isLoading={data.isLoading || waits}
       isError={data.isError}
-      hasData={data.hasData}
+      hasData={data.hasData && !waits}
       what={t.rehearsals.what}
       onRetry={data.refetch}
       skeleton={<ListSkeleton />}
     >
-      {data.rehearsals.length > 0 ? (
+      {data.rehearsals.length > 0 || data.polls.length > 0 ? (
         <Schedule
           space={space}
           data={data}
+          freeTimeOfMine={gaveUp ? null : ownFreeTime.slots}
           canManage={canManage}
           isOver={isOver}
         />
@@ -96,11 +115,13 @@ export default function RehearsalsPage() {
 function Schedule({
   space,
   data,
+  freeTimeOfMine,
   canManage,
   isOver,
 }: {
   space: NonNullable<ReturnType<typeof useSpaceRoute>["space"]>
   data: ReturnType<typeof useScheduleData>
+  freeTimeOfMine: Interval[] | null
   canManage: boolean
   /** The show has been played. */
   isOver: boolean
@@ -111,43 +132,77 @@ function Schedule({
   const { timeZone } = format
   const now = useNow()
   const { view, setView } = useViewParams()
-  const usual: Scope = canManage ? "all" : "mine"
+  // Somebody can be led to one that does not need them, and has to find it there.
+  const linked = [...data.rehearsals, ...data.polls].find(
+    ({ id }) => id === view.answers
+  )
+  const usual: Scope =
+    canManage || (linked && !linked.calledMemberIds.includes(memberId ?? ""))
+      ? "all"
+      : "mine"
   const choice = view.only === "mine" || view.only === "all" ? view.only : usual
   const { songById, memberById } = data
+  const list = useRef<HTMLHeadingElement>(null)
+  const planned = useRef<HTMLHeadingElement>(null)
   const freeTime = useFreeTime(space, now)
   const others = useOtherShows(space.id, freeTime.busyByMember, canManage)
   const actions = useRehearsalActions({
     space,
     songById,
     memberById,
-    // The row and its menu are gone: keep the keyboard on the page.
-    onDeleted: () =>
-      document.getElementById("main")?.focus({ preventScroll: true }),
+    landing: () => list.current,
   })
 
-  const isMine = (r: RehearsalDto) =>
-    memberId !== null && r.calledMemberIds.includes(memberId)
+  const pollActions = usePollActions({
+    space,
+    songById,
+    memberById,
+    landing: () => list.current,
+  })
+  const [timeSet, setTimeSet] = useState<TimeSet | null>(null)
+  const {
+    setTime,
+    settingId,
+    dialog: placeDialog,
+  } = useSetTime((set) => {
+    setTimeSet(set)
+    // A link led here for the question, and that is done.
+    setView({ answers: null })
+  })
+
+  const isMine = ({ calledMemberIds }: { calledMemberIds: string[] }) =>
+    memberId !== null && calledMemberIds.includes(memberId)
   const { upcoming, past } = splitUpcoming(data.rehearsals, now)
   // Whoever runs the show sees the one that is on, also when nobody called them.
   const running = canManage ? upcoming.filter((r) => isOn(r, now)) : []
   const ahead = upcoming.filter((r) => !running.includes(r))
   const mine = ahead.filter(isMine)
+  const { polls } = data
+  const myPolls = polls.filter(isMine)
   // The filter earns its place only when it would hide something and leave something.
-  const canFilter = mine.length > 0 && mine.length < ahead.length
-  const visible = canFilter && choice === "mine" ? mine : ahead
+  const mineCount = mine.length + myPolls.length
+  const canFilter = mineCount > 0 && mineCount < ahead.length + polls.length
+  const onlyMine = canFilter && choice === "mine"
+  const visible = onlyMine ? mine : ahead
+  const visiblePolls = onlyMine ? myPolls : polls
   // Only show admins see the answers. For everybody else a link to them leads to the rehearsal.
   const answers = useOpenRow(
     "answers",
-    data.isFetching ? undefined : data.rehearsals.map((r) => r.id)
+    data.isFetching
+      ? undefined
+      : [...data.rehearsals, ...polls].map(({ id }) => id)
   )
   const [showPast, setShowPast] = useState(false)
   // Then the past ones are all there is, and nobody has to unfold them.
-  const isHistory = isOver && upcoming.length === 0
+  const isHistory =
+    isOver && upcoming.length === 0 && polls.length === 0 && past.length > 0
+  // Nobody is asked about a time that may still change.
   const toChase = canManage
-    ? ahead.filter((r) => toRemind(r, memberId).length > 0)
+    ? ahead.filter(
+        (r) => r.again?.state !== "open" && toRemind(r, memberId).length > 0
+      )
     : []
   const chasesAll = toChase.length === ahead.length
-  const list = useRef<HTMLHeadingElement>(null)
   const bookings = [...data.rehearsals.map(toBooking), ...others.bookings]
 
   const warningsFor = (r: RehearsalDto): RehearsalWarning[] => {
@@ -182,6 +237,16 @@ function Schedule({
     showNames: others.showNames,
     slotsByMember: freeTime.slotsByMember,
     answers,
+    polls: {
+      freeTime: freeTimeOfMine,
+      freeTimeUntil: freeTime.knownUntil,
+      bookings,
+      showAt: Date.parse(space.eventAt),
+      onSet: setTime,
+      settingId,
+      setHereId: timeSet?.rehearsal.id,
+      actions: pollActions,
+    },
     manage: canManage
       ? {
           onSend: (r) => {
@@ -305,6 +370,61 @@ function Schedule({
             )}
           </header>
 
+          {answers.isMissing && (
+            <p className="mb-6 font-medium">{t.polls.isGone}</p>
+          )}
+          {timeSet && (
+            <div className="mb-8">
+              <TimeSetPanel
+                key={timeSet.rehearsal.id}
+                set={timeSet}
+                showName={space.name}
+                onUndone={() => {
+                  setTimeSet(null)
+                  landOn(list.current)
+                }}
+              />
+            </div>
+          )}
+          {visiblePolls.length > 0 && (
+            <section
+              aria-labelledby="choosing"
+              className="@container/day mb-8 border-b pb-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-4">
+                <h3 id="choosing" className="text-xl font-semibold">
+                  {t.shared.poll.title}
+                </h3>
+                {visiblePolls.length > 1 && visible.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mr-2 max-sm:-ml-2 max-sm:px-2"
+                    onClick={() => {
+                      planned.current?.scrollIntoView({ block: "start" })
+                      planned.current?.focus({ preventScroll: true })
+                    }}
+                  >
+                    {t.polls.toPlanned}
+                  </Button>
+                )}
+              </div>
+              <ul className="divide-y">
+                {visiblePolls.map((poll) => (
+                  <PollRow key={poll.id} poll={poll} ctx={ctx} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {visiblePolls.length > 0 && visible.length > 0 && (
+            <h3
+              ref={planned}
+              tabIndex={-1}
+              className="mb-4 scroll-mt-20 text-xl font-semibold outline-none"
+            >
+              {t.polls.planned}
+            </h3>
+          )}
           <ol className="@container/day divide-y">
             {groupByDay(visible, timeZone).map((group) => (
               <li
@@ -366,6 +486,8 @@ function Schedule({
         )}
       </div>
       {actions.dialog}
+      {pollActions.dialog}
+      {placeDialog}
     </>
   )
 }

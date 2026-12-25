@@ -3,6 +3,7 @@ import { ideas } from "@/texts/en/show/ideas"
 import { lineup } from "@/texts/en/show/lineup"
 import { people } from "@/texts/en/show/people"
 import { planner } from "@/texts/en/show/planner"
+import { polls } from "@/texts/en/show/polls"
 import { practice } from "@/texts/en/show/practice"
 import { rehearsals } from "@/texts/en/show/rehearsals"
 import { setlist } from "@/texts/en/show/setlist"
@@ -22,6 +23,7 @@ const texts = {
   lineup,
   rehearsals,
   planner,
+  polls,
   practice,
   gear,
 }

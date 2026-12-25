@@ -59,13 +59,13 @@ export const me: CoreTexts["me"] = {
     whatStays:
       "Sau khi bạn rời câu lạc bộ, tên bạn vẫn có trong lịch sử của câu lạc bộ tối đa một năm. Nếu bạn không còn ở câu lạc bộ nào, tài khoản sẽ bị xóa sau 30 ngày, tính từ lúc bạn rời câu lạc bộ cuối cùng hoặc từ lần đăng nhập cuối, lấy mốc muộn hơn. Khi đó tên bạn trong lịch sử cũng bị xóa. Đoạn chat của người khác với Lossify AI có thể còn tên bạn trong 30 ngày sau tin nhắn cuối, câu trả lời bị báo cáo thì trong 180 ngày.",
     pictures:
-      "Ảnh trong chương trình nằm trên Google Drive. Khi bạn xem, trình duyệt tải ảnh thẳng từ Google. Lossify chỉ lưu link.",
+      "Album ảnh trong chương trình nằm trên Google Drive. Khi bạn xem, trình duyệt tải ảnh thẳng từ Google, Lossify chỉ lưu link. Ảnh hậu trường nằm trên máy chủ của Lossify, chỉ người trong chương trình và quản trị viên câu lạc bộ xem được, và tự xóa 30 ngày sau buổi diễn, trừ ảnh được giữ lại.",
   },
 
   leave: {
     button: ({ club }) => `Rời ${club ?? "câu lạc bộ"}`,
     title: ({ club }) => `Rời ${club}?`,
-    why: "Bạn sẽ rời mọi chương trình của câu lạc bộ này. Phân công, câu trả lời và giờ rảnh cũng bị xóa. Muốn vào lại thì cần link mời còn dùng được.",
+    why: "Bạn sẽ rời mọi chương trình của câu lạc bộ này. Phân công, câu trả lời và giờ rảnh cũng bị xóa. Ảnh hậu trường bạn đã chụp cũng bị xóa, trừ ảnh được giữ lại. Muốn vào lại thì cần link mời còn dùng được.",
     confirm: "Rời câu lạc bộ",
     done: ({ club }) => `Bạn đã rời ${club}`,
     failed: "Chưa rời được câu lạc bộ. Thử lại.",

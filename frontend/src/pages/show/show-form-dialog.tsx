@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
 import { z } from "zod"
 
+import { useGetBackstageQuery } from "@/app/api/endpoints/backstage"
 import {
   useCreateSpaceMutation,
   useListSpacesQuery,
@@ -44,11 +45,12 @@ import {
   type SpaceDto,
   type SpaceSummaryDto,
 } from "@/contracts/api"
-import { LIMITS } from "@/contracts/constants"
+import { BACKSTAGE, LIMITS } from "@/contracts/constants"
 import { why } from "@/contracts/problems"
 import {
   addDaysYmd,
   coverForShow,
+  DAY,
   isOverForAdmins,
   todayYmd,
   zonedParts,
@@ -220,6 +222,16 @@ function ShowForm({
       : []
   /** It would give them back, so somebody else decides about it. */
   const askClubAdmin = wasOver && !isOver && !conflict
+  /** A slip in the year takes the backstage pictures away from everybody. */
+  const picturesEnd = now - BACKSTAGE.daysAfter * DAY
+  const endsPictures =
+    eventAt !== null &&
+    (newDate || newTime) === true &&
+    eventAt.getTime() <= picturesEnd &&
+    Date.parse(space?.eventAt ?? "") > picturesEnd
+  const losesPictures = useGetBackstageQuery(space?.id ?? "", {
+    skip: !endsPictures,
+  }).data?.pictures.some(({ isKept }) => !isKept)
 
   const submit = async (values: FormValues, expectedVersion: number) => {
     setFailure(null)
@@ -377,9 +389,14 @@ function ShowForm({
             {askClubAdmin
               ? words.askClubAdmin
               : isPast
-                ? wasOver === false && isOver
-                  ? words.pastForGood
-                  : words.past
+                ? [
+                    wasOver === false && isOver
+                      ? words.pastForGood
+                      : words.past,
+                    endsPictures && losesPictures && words.losesPictures,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
                 : format.countdown(eventAt.toISOString(), now)}
           </p>
         )}

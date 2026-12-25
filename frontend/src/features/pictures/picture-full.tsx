@@ -1,9 +1,10 @@
 import { Dialog as Parts } from "@base-ui/react/dialog"
 import { ChevronLeft, ChevronRight, Minimize2, ZoomIn } from "lucide-react"
-import { useRef, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 
 import { LiveRegion } from "@/components/states/live-region"
 import { Dialog } from "@/components/ui/dialog"
+import { withoutQuestion } from "@/features/backstage/picked-files"
 import { IconButton } from "@/features/pictures/icon-button"
 import { LostPicture } from "@/features/pictures/lost-picture"
 import {
@@ -14,7 +15,9 @@ import {
 import { usePageVoice } from "@/features/pictures/use-page-voice"
 import { useSharp } from "@/features/pictures/use-sharp"
 import { useZoom } from "@/features/pictures/use-zoom"
+import { ignoreTaps } from "@/lib/ignore-taps"
 import type { Direction } from "@/lib/swipe"
+import { useMediaQuery } from "@/hooks/use-media-query"
 import { useTexts } from "@/texts"
 
 export interface FullPicture extends FramedPicture {
@@ -23,10 +26,9 @@ export interface FullPicture extends FramedPicture {
   detail: string | null
   /** Where it leads in Google Drive. Missing: it does not come from there. */
   link?: string
+  /** What a voice says of it behind its number. */
+  spoken?: string
 }
-
-/** How far a key moves an enlarged picture. */
-const KEY_PX = 120
 
 /**
  * One picture on the whole screen, over whatever page or dock is there. It knows only its list: who opens it says what
@@ -40,7 +42,9 @@ export function PictureFull({
   tap,
   actions,
   start,
+  choice,
   end,
+  placeOf,
   finalFocus,
 }: {
   items: readonly FullPicture[]
@@ -53,8 +57,12 @@ export function PictureFull({
   actions?: ReactNode
   /** At the lower left. */
   start?: ReactNode
+  /** A switch for this picture: over the row at the bottom, and in it on a low screen. */
+  choice?: ReactNode
   /** Over the row at the bottom. */
   end?: ReactNode
+  /** Between the arrows. Missing: "Picture 2 of 5". */
+  placeOf?: (place: { at: number; all: number }) => ReactNode
   finalFocus?: () => HTMLElement | null
 }) {
   const { pictures: t } = useTexts("pictures")
@@ -63,22 +71,25 @@ export function PictureFull({
   const sharp = useSharp(item.id)
   const zoom = useZoom(sharp.round)
   const place = { at: at + 1, all: items.length }
-  const said = usePageVoice(t.tile.place(place))
+  const said = usePageVoice(
+    [t.tile.place(place), item.spoken].filter(Boolean).join(". ")
+  )
+  const isLow = useMediaQuery("(height < 30rem)")
   const canZoom = item.mark !== "video" && !sharp.isLost
+  useEffect(withoutQuestion, [])
 
   const turn = (direction: Direction) => {
     if (items[at + direction]) onAt(at + direction)
-    else if (tap === "next" && direction === 1) onClose()
+    else if (tap === "next" && direction === 1) {
+      // Somebody who taps from one to the next taps once too often.
+      ignoreTaps()
+      onClose()
+    }
   }
   const onKeyDown = (event: KeyboardEvent) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
     if (zoom.size) {
-      const down = { ArrowUp: -1, ArrowDown: 1 }[event.key]
-      if (!direction && !down) return
-      zoom.box.current?.scrollBy({
-        left: (direction ?? 0) * KEY_PX,
-        top: (down ?? 0) * KEY_PX,
-      })
+      if (!zoom.move(event)) return
     } else if (direction) turn(direction as Direction)
     else return
     event.preventDefault()
@@ -98,17 +109,17 @@ export function PictureFull({
           initialFocus={popup}
           finalFocus={() => finalFocus?.() ?? true}
           onKeyDown={onKeyDown}
-          className="dark fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none"
+          className="dark @container fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none"
         >
           <PictureFrame
             top={
               <>
-                <div className="grid min-w-0 flex-1 leading-tight">
-                  <Parts.Title className="truncate text-sm font-semibold">
+                <div className="grid min-w-0 flex-1 py-1.5 leading-tight">
+                  <Parts.Title className="line-clamp-3 text-sm font-semibold wrap-anywhere">
                     {item.title}
                   </Parts.Title>
                   {item.detail && (
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="line-clamp-3 text-xs wrap-anywhere text-muted-foreground">
                       {item.detail}
                     </p>
                   )}
@@ -119,11 +130,22 @@ export function PictureFull({
                 </IconButton>
               </>
             }
-            end={end}
+            end={
+              ((choice && !isLow) || end) && (
+                <>
+                  {end}
+                  {!isLow && choice}
+                </>
+              )
+            }
             bottom={
               <>
-                <div className="min-w-0 justify-self-start">{start}</div>
-                <div className="flex items-center gap-1 text-sm font-semibold">
+                {/* With large letters the arrows have a line of their own, under everything else. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 justify-self-start">
+                  {start}
+                  {isLow && choice}
+                </div>
+                <div className="col-start-2 flex items-center gap-1 text-sm font-semibold @max-xs:order-last @max-xs:col-span-full @max-xs:col-start-1 @max-xs:justify-self-center">
                   {items.length > 1 && (
                     <>
                       <IconButton
@@ -133,8 +155,8 @@ export function PictureFull({
                       >
                         <ChevronLeft />
                       </IconButton>
-                      <p className="min-w-24 text-center whitespace-nowrap">
-                        {t.dock.place(place)}
+                      <p className="min-w-24 text-center whitespace-nowrap @max-xs:min-w-16">
+                        {(placeOf ?? t.dock.place)(place)}
                       </p>
                       <IconButton
                         label={t.dock.next}

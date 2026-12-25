@@ -56,9 +56,9 @@ The rest is on you:
 - [ ] `DATABASE_URL` on a disk that stays. `yarn db:deploy` before each start
 - [ ] `yarn club:create "<club name>" <admin email>`. That person signs in with Google, is asked to join the club, and is its admin from then on. There is no invite link yet; they make one under Club, People
 - [ ] Decide who may start clubs. By default everybody who can sign in and is in no club yet can (200 clubs, 20 new ones a day). For a server that belongs to one club: `CLUB_SIGN_UP=closed`
-- [ ] Nightly `yarn db:backup`, copied to another machine. Do not copy the `.db` file by hand while the server runs: recent changes are in the file next to it (`.db-wal`). To restore: stop the server, delete the old `.db-wal` and `.db-shm`, then put the backup in place
+- [ ] Nightly `yarn db:backup`, copied to another machine. Do not copy the `.db` file by hand while the server runs: recent changes are in the file next to it (`.db-wal`). To restore: stop the server, delete the old `.db-wal` and `.db-shm`, then put the backup in place. Backstage pictures are not in it, see "Backstage pictures" below
 - [ ] Only for Lossify AI: `ANTHROPIC_API_KEY`, a spend limit in the Claude Console, and a decision about sending member data abroad (`src/modules/ai/README.md`)
-- [ ] Only for folders in Lossify's own gallery: `GOOGLE_DRIVE_API_KEY` ("Pictures from Google Drive" below)
+- [ ] Only for folders in Lossify's own gallery and for sorting them together: `GOOGLE_DRIVE_API_KEY` ("Pictures from Google Drive" below)
 - [ ] Never `yarn db:seed` or `yarn db:reset`. The seed refuses production and any database with a Google account in it; `db:reset` drops every table before anyone can refuse
 - [ ] Once a month: `node ../scripts/check-advisories.mjs`, then update what it names
 
@@ -72,19 +72,36 @@ All keys with their defaults are in `.env.example`. Worth knowing:
 - `REQUESTS_PER_MINUTE`, `WRITES_PER_MINUTE`, `ANONYMOUS_WRITES_PER_MINUTE`, `GOOGLE_SIGN_INS_PER_MINUTE`: limits for one person, or one address without a session. The defaults fit a club of 200 behind one campus address.
 - `PRIVACY_CONTACT`: stands on `/privacy`, readable for everybody who opens the page. Better an address made for it than a private one.
 - `CLUB_SIGN_UP`: `open` (default) or `closed`, then only `yarn club:create` starts clubs. `CLUBS_MAX` and `CLUBS_PER_DAY` (in 24 hours) count every club on the server and stop floods; one person can try five times an hour. When they are reached, look with `yarn club:list` and make room with `yarn club:delete`. A club with one person in it, no show and no sign-in for 60 days goes by itself, unless you allowed it the AI (`club:create` does).
+- `PICTURES_MAX_MB`: room for backstage pictures of all clubs together (5,000). `0`: nobody can add any more, the ones that are there stay until they end. A gigabyte of the disk always stays free, whatever is set here.
 - `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_DAILY_MESSAGES`, `AI_MONTHLY_TOKENS`: Lossify AI. Without a key the assistant only shows quick answers that need no AI.
 
 ### Pictures from Google Drive
 
-Show admins paste links from Google Drive. This works without any setup: single files show in Lossify's gallery, a folder shows in Google's own view. With a key, folders show in Lossify's gallery as well. The key costs nothing.
+Show admins paste links from Google Drive. This works without any setup: single files show in Lossify's gallery, a folder shows in Google's own view. With a key, folders show in Lossify's gallery as well, and people can sort them together. The key costs nothing.
 
-1. Open <https://console.cloud.google.com> and choose the project that has your sign-in client.
-2. "APIs & Services", "Library": search for "Google Drive API" and turn it on.
-3. "APIs & Services", "Credentials", "Create credentials", "API key". Copy the key.
-4. Open the key. Under "API restrictions" choose "Restrict key" and only "Google Drive API". If your server has a fixed address, add it under "Application restrictions", "IP addresses".
-5. Put it into the settings file as `GOOGLE_DRIVE_API_KEY=` and restart the server.
+| | With `GOOGLE_DRIVE_API_KEY` | Without |
+|---|---|---|
+| Sorting a folder with thousands of pictures, with subfolders and shortcuts | Yes, up to 10,000 pictures. New files join by themselves | No. The page says whom to ask and how to paste the links |
+| Sorting an album of pasted links (500 each, several albums) | Yes | Yes |
+| Order by time, copies, RAW and JPG as one, videos left out, file names for the editor | For folders | No. Shown as pasted |
+| Best ones, lists, originals, taking a picture off | Yes | Yes |
 
-To check: open a show with a folder. When it still shows Google's own view, the log of the server says what Google answered, once an hour at most. 400 and 401 mean that something is wrong with the key. 403 can mean that too, or that Google was asked too often: then it works again by itself.
+The folder has to be open to "Anyone with the link"; viewer is enough. In Google Drive on a computer, Ctrl + Alt + L copies the links of the selected files, on a Mac ⌘ ⌥ L. Not tried by us.
+
+What the person who runs the server does once:
+
+| | Tiếng Việt | English |
+|---|---|---|
+| 1 | Mở <https://console.cloud.google.com> bằng tài khoản Google của câu lạc bộ, tạo một dự án mới (New project). | Open <https://console.cloud.google.com> with the club's Google account and create a new project. |
+| 2 | Tìm “Google Drive API” rồi chọn “Enable”. | Search for “Google Drive API” and choose “Enable”. |
+| 3 | Mở “APIs & Services”, “Credentials”, chọn “Create credentials”, “API key”. | Open “APIs & Services”, “Credentials”, choose “Create credentials”, “API key”. |
+| 4 | Trong khóa vừa tạo, ở “API restrictions” chọn “Restrict key” và chỉ chọn “Google Drive API”. | In the new key, under “API restrictions”, choose “Restrict key” and only “Google Drive API”. |
+| 5 | Trên máy chủ, dán khóa vào dòng `GOOGLE_DRIVE_API_KEY=` trong `backend/.env` rồi khởi động lại. Không gửi khóa vào chat và không đưa lên Git. | On the server, paste the key into the line `GOOGLE_DRIVE_API_KEY=` in `backend/.env` and restart. Never put it in a chat or in Git. |
+| 6 | Mở tab Ảnh của một chương trình có thư mục ảnh. Thấy số ảnh, ảnh hiện ngay trong Lossify và nút “Cùng lọc ảnh” là được. | Open the Pictures tab of a show that has a picture folder. If you see how many pictures it has, the pictures right in Lossify and the button “Sort together”, it works. |
+
+The project of the sign-in client works too. If the server has a fixed address, add it in the key under "Application restrictions", "IP addresses".
+
+When a folder still shows Google's own view, the log of the server says what Google answered, once an hour at most. 400 and 401 mean that something is wrong with the key. 403 can mean that too, or that Google was asked too often: then it works again by itself.
 
 The key reads only what anybody with the link can open. It never leaves the server, except to Google. The names of the buttons are from memory. Nobody has tried this with a real key yet: the tests use made-up answers in the format that Google describes.
 
@@ -106,6 +123,18 @@ For a club that posts as a Facebook page, from Meta's documents and guides of 20
 - Meta Business Suite can send the link by Messenger to people who comment ("Comment to message"): one message to each, within 7 days, on pages only, not in groups.
 - Never make commenting the condition for getting the link (Meta's rules on spam). The link belongs in the post.
 - A page without a subscription may be limited to 8 posts, reels or comments with links a month.
+
+### Backstage pictures
+
+People take pictures in the app for the show they are in. They need nothing to be set up. The files lie beside the database, in `<database file>.pictures`; the server makes the folder, and only its own account can read it. We expect about 60 pictures of 300 kB for a show, and they end 30 days after it, so a club should need far less than the 1 GB it can have.
+
+- **Moving the server:** stop it, copy the folder together with the database, and start the new one only after both are there. Without the folder the pictures are lost, everything else works.
+- **Backup:** `yarn db:backup` does not copy them and says so. A picture that somebody deleted has to be gone, and in a backup it would not be. If a club wants to keep pictures, an admin downloads all of a show in one file, with a folder for each day.
+- **After going back to a backup:** pictures that came later are gone, and ones that were deleted since come back as empty tiles. Anybody in the show can delete those.
+- **Deleting a club with `yarn club:delete`:** the running server erases the files within about twenty minutes, otherwise it does so at the next start.
+- **People in the pictures:** Lossify does not know how old anybody is. Say at the first rehearsal that pictures are taken, who sees them (everybody in the show and club admins) and that everybody can delete the ones they are in. With members under 18 ask their parents first, or turn it off under Club, Settings: then only admins add pictures. This is our advice, not a lawyer's.
+
+The camera works only over `https://` or on this machine. Nobody has tried it on a real phone yet. Before you tell people about it, take ten minutes with one Android phone and one iPhone, with Lossify opened from the home screen and from the browser: take a picture, take it back, send one in aeroplane mode, close the app, go online and open it again, sign out.
 
 ### Try the assistant without a key
 

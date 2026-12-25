@@ -15,17 +15,21 @@ import { NeedButton } from "@/pages/club/overview/need-button"
 import { needsOnHome } from "@/pages/home/home-needs"
 import { useTexts } from "@/texts"
 
-const keyOf = (need: Need) => `${need.kind}-${need.show?.id ?? "shows"}`
+const keyOf = ({ kind, show, about = "" }: Need) =>
+  `${kind}-${show?.id ?? "shows"}-${about}`
 
 /** For people who run shows: what those need next, most urgent first. Nothing at all when nothing is due. */
 export function NeedsYou({
   overview,
   onPoster,
+  settledAbove = [],
   className,
 }: {
   overview: ClubOverviewDto
   /** The show whose rehearsal is going on right above this. */
   onPoster?: string
+  /** Rehearsals whose time the reader can set further up. */
+  settledAbove?: string[]
   className?: string
 }) {
   const t = useTexts()
@@ -38,7 +42,11 @@ export function NeedsYou({
       now,
       format,
       meId: memberId,
-    }).filter((need) => need.kind !== "now" || need.show?.id !== onPoster)
+    }).filter(
+      ({ kind, show, about = "" }) =>
+        (kind !== "now" || show?.id !== onPoster) &&
+        (kind !== "settle" || !settledAbove.includes(about))
+    )
   )
   // Somebody answers while the reader looks: the line goes, and the page closes the gap.
   const box = useRef<HTMLDivElement>(null)
@@ -79,7 +87,7 @@ export function NeedsYou({
 }
 
 /** These say something that changes what to do; the others are clear from their title. */
-const WITH_WHY: Need["kind"][] = ["now", "clash"]
+const WITH_WHY: Need["kind"][] = ["now", "clash", "settle"]
 
 function NeedLine({
   need,

@@ -1,4 +1,7 @@
 import { memberPages } from "@/app/member-pages"
+import { sheetCode } from "@/components/shared/sheet-code"
+import { loadFull } from "@/features/backstage/load-full"
+import { toasterCode } from "@/lib/toasts"
 import { whenIdle } from "@/lib/when-idle"
 import { pageTexts } from "@/texts"
 
@@ -6,7 +9,14 @@ import { pageTexts } from "@/texts"
 async function keepRelease() {
   await Promise.all([
     ...Object.values(memberPages).map((load) => load()),
-    pageTexts("show", "ai"),
+    sheetCode.get(),
+    toasterCode.get(),
+    // Asked for by the frame of every page as soon as a picture waits, so above all without signal.
+    import("@/features/backstage/waiting-sender"),
+    // What waits can be looked at, and what is about to go.
+    loadFull(),
+    import("@/pages/show/pictures/camera/print-full"),
+    pageTexts("show", "ai", "pictures"),
   ])
   // Browsers load only the letters a page shows. Without signal, song titles need all of them.
   // Not every device has the fallback fonts (index.css): one that fails must not stop the rest.

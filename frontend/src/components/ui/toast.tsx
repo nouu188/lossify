@@ -11,11 +11,10 @@ import {
   XIcon,
 } from "lucide-react"
 
+import { toast, toasterIsHere } from "@/lib/toasts"
 import { cn } from "@/lib/utils"
 import { useTexts } from "@/texts"
 import { Button } from "@/components/ui/button"
-
-const toast = ToastPrimitive.createToastManager()
 
 function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
   return <ToastPrimitive.Provider {...props} />
@@ -31,8 +30,8 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
       data-slot="toast-viewport"
       className={cn(
         "pointer-events-none fixed inset-x-[min(1rem,4vw)] bottom-[calc(5rem+var(--dock-lift)+env(safe-area-inset-bottom))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-auto sm:left-4 sm:mx-0 sm:w-full md:bottom-4",
-        // Over the row of buttons under a picture on the full screen.
-        "md:in-[body:has([data-slot=picture-full])]:bottom-18",
+        // Under a picture on the whole screen stand its buttons, so there the toast comes under the row at the top.
+        "over-picture:top-[calc(3.75rem+env(safe-area-inset-top))] over-picture:bottom-auto over-picture:md:bottom-auto",
         // A sheet has its main button at the bottom and its close button near the top: the toast fits above both.
         "under-sheet:top-[max(0.375rem,env(safe-area-inset-top))] under-sheet:bottom-auto",
         className
@@ -54,6 +53,7 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
         "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
         "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
+        "over-picture:top-0 over-picture:bottom-auto over-picture:data-starting-style:[transform:translateY(-50%)] over-picture:data-starting-style:opacity-0 over-picture:[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(-50%)] over-picture:[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:opacity-0",
         "under-sheet:top-0 under-sheet:bottom-auto under-sheet:data-starting-style:[transform:translateY(-150%)] under-sheet:[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(-150%)]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
@@ -120,6 +120,8 @@ function ToastAction({
   return (
     <ToastPrimitive.Action
       data-slot="toast-action"
+      // The button goes with the message: pressed with a finger or a mouse it leaves the focus where it was.
+      onMouseDown={(event) => event.preventDefault()}
       render={render}
       className={cn("shrink-0", className)}
       {...props}
@@ -224,6 +226,8 @@ function Toaster({
   ...props
 }: ToastPrimitive.Provider.Props) {
   const t = useTexts()
+  // After the effects of what is in it: the list is listened to by then.
+  React.useEffect(toasterIsHere, [])
   return (
     <ToastProvider toastManager={toastManager} {...props}>
       {children}

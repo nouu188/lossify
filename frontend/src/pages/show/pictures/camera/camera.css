@@ -1,0 +1,98 @@
+/*
+  The camera page. The picture, the line and the keys stand at the same places before and after the shutter: only the
+  paper appears round the picture. --rest: what stands above and below the picture. --line: the three lines that a sentence takes on a narrow phone. --r: its width by its
+  height.
+*/
+.cam {
+  --line: 4.75rem;
+  --rest: calc(13rem + var(--line));
+  display: grid;
+  container-type: inline-size;
+  min-height: 100%;
+  /* Not `auto`: their least height would then be enough for the rows, and large letters would lie over each other. */
+  grid-template:
+    "top" min-content
+    "print" 1fr
+    "line" min-content
+    "keys" min-content / minmax(0, 1fr);
+}
+/* On the day of the show an admin has a box under the sentence. Of files that are not there it says one more. */
+.cam-says-more {
+  --line: 7.75rem;
+}
+.cam-top {
+  grid-area: top;
+}
+.cam-print {
+  grid-area: print;
+  place-self: center;
+  width: max(
+    min(100vw - 2rem, (100svh - var(--rest)) * var(--r) + 1rem, 36rem),
+    min(100vw - 2rem, 13rem, 35svh * var(--r))
+  );
+}
+.cam-image {
+  aspect-ratio: var(--r);
+}
+.cam-image > :is(video, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cam-line {
+  grid-area: line;
+  min-height: var(--line);
+}
+.cam-keys {
+  grid-area: keys;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(0, 1fr);
+}
+/* With large letters the solid button takes the place of the shutter alone, and the others stand below it. */
+@container (width < 20rem) {
+  .cam-keys:has(> [data-slot="button"]) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cam-keys > [data-slot="button"] {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+/* On its side: the words at the left, the keys at the right under the thumb. */
+@media (orientation: landscape) and (height < 34rem) {
+  .cam {
+    --rest: 5rem;
+    grid-template:
+      "top print keys" min-content
+      "line print keys" minmax(min-content, 1fr) / minmax(0, 1fr) auto minmax(
+        0,
+        1fr
+      );
+    column-gap: 0.5rem;
+  }
+  .cam-top {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding-top: 0.5rem;
+  }
+  .cam-print {
+    width: min(100vw - 19rem, (100svh - var(--rest)) * var(--r) + 1rem);
+  }
+  .cam-line {
+    justify-items: start;
+    align-content: end;
+    padding: 0 0 1rem 1rem;
+    text-align: left;
+  }
+  .cam-keys {
+    height: 100%;
+    grid-template: 1fr auto 1fr / minmax(0, 1fr);
+    padding: 0.75rem 0.5rem;
+  }
+  .cam-keys > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
