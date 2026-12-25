@@ -109,6 +109,15 @@ describe("RequireAuth", () => {
     10_000
   )
 
+  it("says that it is the server when the host in front does not get in", async () => {
+    stubApi(() => new Response(null, { status: 403 }))
+    open("/app/shows")
+    expect(
+      await screen.findByText(/^The Lossify server has a fault\./)
+    ).toBeVisible()
+    expect(screen.queryByText(/Check your connection/)).toBeNull()
+  })
+
   it("opens the page by itself once there is a connection", async () => {
     let hasSignal = false
     stubApi(() => {

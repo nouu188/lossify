@@ -78,7 +78,8 @@ export function withPolicy(html: string): string {
 
 /**
  * For a host that only keeps the files (Vercel): what an own server adds to the page when it sends it, and warnings about
- * what is not set yet. Elsewhere it does nothing. After `firstScreen`, whose script the policy has to name.
+ * what is not set yet. Elsewhere it does nothing. After `firstScreen`, whose script the policy has to name. Vercel sets VERCEL
+ * only if a switch in its settings is on, so vercel.json sets it as well: without this the page would have no protection.
  */
 export function online(env: NodeJS.ProcessEnv = process.env): Plugin {
   const host = env.VERCEL_PROJECT_PRODUCTION_URL
@@ -100,6 +101,10 @@ export function online(env: NodeJS.ProcessEnv = process.env): Plugin {
       else if (!AT_RENDER.test(server))
         this.error(
           `vercel.json sends /api to "${server}". It has to be https://<service>.onrender.com/api/$1: copy the address of the service at Render. See deploy/ONLINE.md.`
+        )
+      if (!origin)
+        this.warn(
+          'The page does not know its own address, so links in a chat have no picture. Turn on "Automatically expose System Environment Variables" in the settings of the project at Vercel.'
         )
       if (!env.VITE_DATA_REGION)
         this.warn(

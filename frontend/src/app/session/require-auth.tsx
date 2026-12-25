@@ -7,9 +7,8 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSamePerson } from "@/app/session/use-same-person"
 import { FirstWait } from "@/components/states/first-wait"
 import { PageState } from "@/components/states/page-state"
-import { isBecause, problemMessage } from "@/lib/problem"
+import { notTheirConnection } from "@/lib/problem"
 import { savedLineup } from "@/lib/stage-memory"
-import { useTexts } from "@/texts"
 
 function ToLogin() {
   const { pathname, search } = useLocation()
@@ -43,7 +42,6 @@ export function RequireAuth({
   const location = useLocation()
   const { data: me, error, isLoading, isError, refetch } = useGetMeQuery()
   const ended = useAppSelector((state) => state.appState.session === "ended")
-  const t = useTexts()
   useSamePerson(me?.user.id)
 
   if (ended) return <SessionEnded />
@@ -68,11 +66,7 @@ export function RequireAuth({
       <div className="flex min-h-svh items-center justify-center p-6">
         <PageState
           kind="unavailable"
-          description={
-            isBecause(error, "database-away", "database-full", "server-waking")
-              ? problemMessage(error, t.shared.state.unavailableWhy)
-              : undefined
-          }
+          description={notTheirConnection(error)}
           onRetry={() => void refetch()}
         />
       </div>

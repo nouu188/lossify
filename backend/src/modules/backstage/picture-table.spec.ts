@@ -70,7 +70,7 @@ describe('PictureTable', () => {
     expect(ids()).toEqual([alive]);
   }, 30_000);
 
-  it('clears away nothing that has a row online, whatever this server knows', async () => {
+  it('removes nothing that has a row online, whatever this server knows', async () => {
     const [alive, gone] = [randomUUID(), randomUUID()];
     const small = { picture: Buffer.from('a'), small: Buffer.from('b') };
     for (const id of [alive, gone]) await table.write(id, small);
@@ -83,6 +83,9 @@ describe('PictureTable', () => {
         ('p2', '${gone}', 's', 1, 1, 0, '2026-01-01T00:00:00.000+00:00');
     `);
     await table.sweep(new Set(), Date.now() + 11 * MINUTE);
+    expect(ids()).toEqual([alive]);
+    // It was told that the row is not saved, and it is.
+    await table.remove(alive);
     expect(ids()).toEqual([alive]);
   });
 

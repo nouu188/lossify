@@ -53,7 +53,7 @@ export class PictureTable extends PictureStore {
   }
 
   async remove(id: string): Promise<void> {
-    await this.delete([id], '');
+    await this.delete([id]);
   }
 
   async sweep(alive: Set<string>, now = Date.now()): Promise<number> {
@@ -65,11 +65,7 @@ export class PictureTable extends PictureStore {
     ]);
     const gone = rows.filter(([id]) => !alive.has(id as string));
     for (let i = 0; i < gone.length; i += AT_ONCE)
-      await this.delete(
-        gone.slice(i, i + AT_ONCE).map(([id]) => id as string),
-        // The rows online have the last word: this server's copy of them may be old by now.
-        'AND id NOT IN (SELECT fileId FROM "BackstagePicture" WHERE bytes > 0)',
-      );
+      await this.delete(gone.slice(i, i + AT_ONCE).map(([id]) => id as string));
     return gone.reduce((sum, [, files]) => sum + Number(files), 0);
   }
 
@@ -89,10 +85,14 @@ export class PictureTable extends PictureStore {
     ]);
   }
 
-  private async delete(ids: string[], unless: string): Promise<void> {
+  /**
+   * Never one that people see: the rows online have the last word. What this server knows of them may be old by now, or it was
+   * told that a row is not saved and it is.
+   */
+  private async delete(ids: string[]): Promise<void> {
     await this.online.put([
       {
-        sql: `DELETE FROM "${PICTURES}" WHERE id IN (${ids.map(() => '?').join()}) ${unless}`,
+        sql: `DELETE FROM "${PICTURES}" WHERE id IN (${ids.map(() => '?').join()}) AND id NOT IN (SELECT fileId FROM "BackstagePicture" WHERE bytes > 0)`,
         args: ids,
       },
     ]);

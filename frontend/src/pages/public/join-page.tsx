@@ -21,7 +21,7 @@ import { discardDraft } from "@/hooks/use-draft"
 import { chatLinks } from "@/lib/chat-links"
 import { inAppHere } from "@/lib/in-app-browser"
 import { notify } from "@/lib/notify"
-import { isApiError, problemMessage } from "@/lib/problem"
+import { isApiError, notTheirConnection, problemMessage } from "@/lib/problem"
 import { AccountLine } from "@/pages/public/account-line"
 import { AskPage } from "@/pages/public/ask-page"
 import { useOwnEmptyClub } from "@/pages/public/own-empty-club"
@@ -75,14 +75,18 @@ export default function JoinPage() {
     title
   )
 
-  const gone = isApiError(preview.error) && preview.error.status === 404
+  // Only our server knows which links there are.
+  const gone =
+    isApiError(preview.error) &&
+    preview.error.status === 404 &&
+    preview.error.problem !== null
   if (gone) return <DeadLink title={t.dead.title} next={t.dead.why(null)} />
   if ((preview.isError && !info) || (me.isError && !signedOut && !me.data))
     return (
       <PublicPage
         tab={t.tab}
         title={texts.shared.state.unavailable}
-        lead={t.notLoaded}
+        lead={notTheirConnection(preview.error ?? me.error) ?? t.notLoaded}
       >
         <PendingButton
           variant="outline"

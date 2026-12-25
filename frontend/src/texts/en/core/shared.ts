@@ -417,6 +417,9 @@ export const shared = {
     backToShows: "Back to shows",
     unavailable: "Couldn't reach Lossify",
     unavailableWhy: "Check your connection and try again in a few minutes.",
+    /** Something answers in place of the server. */
+    serverFault:
+      "The Lossify server has a fault. It isn't your connection. Try again in a few minutes. If it happens again, tell the person who runs the server.",
     notFound: "This page doesn't exist",
     notFoundWhy: "Check the address, or go to Home.",
     /** `what`: "the setlist" */

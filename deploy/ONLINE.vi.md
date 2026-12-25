@@ -44,7 +44,20 @@ Miễn phí nên có vài giới hạn:
 | `ORIGIN_SECRET` | 64 chữ và số | bước 4 | Render, Vercel | **có** |
 | Địa chỉ máy chủ | `https://<service>.onrender.com` | bước 4 | `frontend/vercel.json` | không |
 
-Mọi thứ được thử trước trên nhánh `next`, ở địa chỉ thử. Trang chính không thay đổi gì cho đến bước 7.
+Mọi thứ được thử trước trên nhánh `next`, ở địa chỉ thử. Trang chính không thay đổi gì cho đến bước 7. Nếu địa chỉ chính chưa có người dùng thì có cách ngắn hơn:
+
+## Làm thẳng trên địa chỉ chính
+
+Bỏ địa chỉ thử thì phần lớn bước 7 cũng không cần nữa. Bản mới phải có sẵn trên nhánh `main`: danh sách tệp ở đó có `render.yaml`. Cho đến khi xong bước 5, trang chính chỉ báo là Lossify đang khởi động. Làm lần lượt từng bước, với những thay đổi sau:
+
+| Bước | Làm khác đi |
+| --- | --- |
+| 1 | Bỏ mục 3 |
+| 3 | “Authorized JavaScript origins”: chỉ thêm địa chỉ chính |
+| 4 | Chọn nhánh `main`, và `APP_ORIGIN` là địa chỉ chính |
+| 5 | Cả hai giá trị chỉ dành cho **Production**. Sửa `frontend/vercel.json` trên nhánh `main`. Bỏ mục 4 |
+| 6 | Dùng `git switch main`, và địa chỉ chính thay cho địa chỉ thử |
+| 7 | Chỉ làm mục 8 |
 
 ## Bước 1. Vercel: xem hai địa chỉ
 
@@ -146,8 +159,16 @@ Nhập giá trị trước rồi mới sửa trên GitHub: giá trị chỉ có 
 
    `VITE_DATA_REGION` không bí mật. Nhờ nó, trang `/privacy` cho mọi người biết dữ liệu của họ nằm ở nước nào. Nếu máy chủ không đặt ở Singapore, thêm cả `VITE_SERVER_REGION` với tên khu vực theo cách gọi của Render (`oregon`, `ohio`, `virginia` hoặc `frankfurt`).
 
+   Cũng ở trang đó, bật **Automatically expose System Environment Variables**. Nếu tắt, link gửi trong tin nhắn không có ảnh.
+
    Vì sao chỉ nhánh `next`: nếu không, bản xem trước của nhánh khác cũng vào được dữ liệu của câu lạc bộ.
-2. Cho trang biết máy chủ ở đâu. Trên github.com, mở kho mã, chọn nhánh **`next`**, mở `frontend/vercel.json`. Bấm biểu tượng cây bút. Tìm dòng duy nhất có `not-set.invalid`:
+2. Cho trang biết máy chủ ở đâu. Trước hết, kiểm tra địa chỉ có đúng là máy chủ của bạn không:
+
+   ```bash
+   node deploy/check-online.mjs --server https://<service>.onrender.com
+   ```
+
+   Nếu có dòng `WRONG` thì dừng lại. Nếu không, trên github.com, mở kho mã, chọn nhánh **`next`**, mở `frontend/vercel.json`. Bấm biểu tượng cây bút. Tìm dòng duy nhất có `not-set.invalid`:
 
    ```
    "dest": "https://not-set.invalid/api/$1",
@@ -239,7 +260,8 @@ Các công ty có thể đổi gói miễn phí. Nếu một ngày nào đó h�
 | “Yêu cầu này đã bị chặn” khi lưu hoặc đăng nhập | `APP_ORIGIN` không phải địa chỉ mọi người đang dùng | Render, “Environment” |
 | Google báo `origin_mismatch` | Google chưa có địa chỉ này | Bước 3, mục 5 |
 | Một bản build ở Vercel báo đỏ | Trang vẫn như cũ | Mở deployment đó, đọc những dòng cuối của log |
-| Một lần deploy ở Render báo đỏ | Máy chủ của bản trước vẫn chạy | Như trên |
+| Một lần deploy ở Render báo đỏ | Máy chủ của bản trước vẫn chạy | Như trên. Nếu bản mới đã kịp đổi cơ sở dữ liệu, máy chủ cũ tự khởi động lại sau khoảng một phút. Nếu sau năm phút trang vẫn báo đang khởi động: chọn “Manual Deploy”, rồi “Restart service” |
+| “Tài khoản này chưa tham gia câu lạc bộ nào”, trong khi bạn là quản trị viên đầu tiên | `FIRST_ADMIN_EMAIL` không phải email bạn vừa đăng nhập | Sửa ở Render rồi deploy. Cách này dùng được đến khi có người tham gia câu lạc bộ |
 | Email về thanh toán hoặc hóa đơn | Có thể là email giả, loại này rất nhiều | Không mở link trong email. Tự gõ địa chỉ của công ty rồi xem “Billing” |
 
 Nếu mã bí mật lọt ra ngoài:

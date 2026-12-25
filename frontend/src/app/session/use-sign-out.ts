@@ -15,8 +15,8 @@ export function useSignOut(next = "/login") {
     try {
       await logout(options).unwrap()
       navigate(next, { replace: true })
-    } catch {
-      notify.error(textsNow().shared.state.signOutFailed, {
+    } catch (error) {
+      notify.failed(error, textsNow().shared.state.signOutFailed, {
         retry: () => void signOut(options),
       })
     }

@@ -3,6 +3,15 @@ import { envSchema, isDevLoginAllowed } from './env';
 const production = {
   NODE_ENV: 'production',
   APP_ORIGIN: 'https://club.example',
+  DATABASE_URL: 'file:/var/lib/lossify/lossify.db',
+};
+/** As in render.yaml. */
+const online = {
+  ...production,
+  HOST: '0.0.0.0',
+  DATABASE_URL: 'libsql://club.example.turso.io',
+  DATABASE_TOKEN: 'a-token',
+  ORIGIN_SECRET: 'x'.repeat(64),
 };
 const devLogin = { DEV_LOGIN_ENABLED: 'true', DEV_LOGIN_CODE: 'lossify-dev' };
 
@@ -65,6 +74,41 @@ it('names whom to ask about personal data only when somebody was named', () => {
     expect(contact(nobody)).toBeNull();
 });
 
+describe('what everybody can read', () => {
+  // Only in the shape of real ones.
+  const SECRETS = [
+    'GOCSPX-abcdefghijklmnop',
+    'eyJhbGciOiJFZERTQSJ9.eyJhIjoicncifQ.abc',
+    'AIzaSyAbcdefghijklmnop',
+    '0123456789abcdef'.repeat(4),
+  ];
+
+  it('is a client ID of Google, and nothing pasted into the wrong field', () => {
+    const id = '1234-ab_c.apps.googleusercontent.com';
+    const env = envSchema.parse({ GOOGLE_CLIENT_ID: ` ${id}\n` });
+    expect(env.GOOGLE_CLIENT_ID).toBe(id);
+    for (const empty of [undefined, '', ' '])
+      expect(refused({ GOOGLE_CLIENT_ID: empty })).toEqual([]);
+    for (const wrong of [...SECRETS, 'club', `https://${id}`, `${id}/`]) {
+      expect(refused({ GOOGLE_CLIENT_ID: wrong })).toEqual([
+        'GOOGLE_CLIENT_ID',
+      ]);
+      const said = envSchema.safeParse({ GOOGLE_CLIENT_ID: wrong }).error;
+      expect(said?.message).not.toContain(wrong);
+    }
+  });
+
+  it('is a person to ask, and not a key', () => {
+    for (const person of ['Nguyễn Minh Khoa', 'club-sk-2026@club.example'])
+      expect(refused({ PRIVACY_CONTACT: person })).toEqual([]);
+    for (const PRIVACY_CONTACT of SECRETS) {
+      expect(refused({ PRIVACY_CONTACT })).toEqual(['PRIVACY_CONTACT']);
+      const said = envSchema.safeParse({ PRIVACY_CONTACT }).error;
+      expect(said?.message).not.toContain(PRIVACY_CONTACT);
+    }
+  });
+});
+
 describe('a database online', () => {
   it('has an address without a secret in it, and a way there that nobody can read', () => {
     for (const DATABASE_URL of [
@@ -92,6 +136,33 @@ describe('a database online', () => {
     const env = envSchema.parse({ DATABASE_TOKEN: ' a-token\n' });
     expect(env.DATABASE_TOKEN).toBe('a-token');
     expect(envSchema.parse({ DATABASE_TOKEN: '' }).DATABASE_TOKEN).toBeNull();
+    const pasted = { DATABASE_URL: ' libsql://club.example.turso.io\n' };
+    expect(envSchema.parse(pasted).DATABASE_URL).toBe(
+      'libsql://club.example.turso.io',
+    );
+  });
+
+  it('starts with everything that is needed, and names all that is missing at once', () => {
+    expect(refused(online)).toEqual([]);
+    for (const nothing of [undefined, '', ' '])
+      expect(
+        refused({
+          ...online,
+          APP_ORIGIN: nothing,
+          DATABASE_URL: nothing,
+          GOOGLE_CLIENT_ID: 'a-secret',
+        }),
+      ).toEqual(['GOOGLE_CLIENT_ID', 'DATABASE_URL', 'APP_ORIGIN']);
+    for (const key of ['DATABASE_TOKEN', 'ORIGIN_SECRET'])
+      expect(refused({ ...online, [key]: '' })).toEqual([key]);
+  });
+
+  it('may do without a secret where nobody gets past the one in front, or there is none', () => {
+    const open = { ...online, ORIGIN_SECRET: '' };
+    expect(refused({ ...open, HOST: '127.0.0.1' })).toEqual([]);
+    expect(refused({ ...open, WEB_DIR: '../frontend/dist' })).toEqual([]);
+    // A server of your own, as before: a firewall lets only the proxy in.
+    expect(refused({ ...production, HOST: '0.0.0.0' })).toEqual([]);
   });
 
   it('changes nothing for a server of your own unless told so', () => {
@@ -118,12 +189,12 @@ describe('a database online', () => {
 
   it('takes no key that costs money behind that secret, unless somebody says that it may', () => {
     const ANTHROPIC_API_KEY = 'a-key';
-    const online = { ORIGIN_SECRET: 'x'.repeat(32) };
+    const behind = { ORIGIN_SECRET: 'x'.repeat(32) };
     expect(refused({ ANTHROPIC_API_KEY })).toEqual([]);
-    expect(refused({ ...online, ANTHROPIC_API_KEY })).toEqual([
+    expect(refused({ ...behind, ANTHROPIC_API_KEY })).toEqual([
       'ANTHROPIC_API_KEY',
     ]);
-    const mayCost = { ...online, ANTHROPIC_API_KEY, AI_MAY_COST_MONEY: 'true' };
+    const mayCost = { ...behind, ANTHROPIC_API_KEY, AI_MAY_COST_MONEY: 'true' };
     expect(refused(mayCost)).toEqual([]);
   });
 
@@ -225,7 +296,10 @@ describe('production', () => {
   });
 
   it('refuses a missing address, plain http and a cookie that is not Secure', () => {
-    expect(refused({ NODE_ENV: 'production' })).toEqual(['APP_ORIGIN']);
+    expect(refused({ NODE_ENV: 'production' })).toEqual([
+      'DATABASE_URL',
+      'APP_ORIGIN',
+    ]);
     expect(
       refused({ ...production, APP_ORIGIN: 'http://club.example' }),
     ).toEqual(['APP_ORIGIN']);
@@ -239,7 +313,7 @@ describe('production', () => {
 
   it('can be tried on this machine over plain http', () => {
     const env = envSchema.parse({
-      NODE_ENV: 'production',
+      ...production,
       APP_ORIGIN: 'http://localhost:3000',
       COOKIE_SECURE: 'false',
     });

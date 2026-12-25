@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const DAY = 86_400_000;
 const LOCAL_ORIGIN = 'http://localhost:5173';
+const LOCAL_DATABASE = 'file:./dev.db';
 
 /** An address of this machine that nobody else can reach. */
 const isLoopback = (host: string): boolean =>
@@ -31,10 +32,15 @@ const orNull = z
   .trim()
   .optional()
   .transform((v) => (v ? v : null));
+/** An empty field in the form of a host is one that nobody has filled in. */
+const emptyIsMissing = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
 /** Goes into a header as it is. */
 const secret = orNull.refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
   error: 'must have no space and no line break in it',
 });
+/** How keys and tokens begin, those of Turso, Google and Anthropic, and what `openssl rand -hex` makes. */
+const A_SECRET = /(^|\s)(eyJ|GOCSPX-|AIza|sk-)|[\da-f]{32}/;
 const onOff = z
   .enum(['true', 'false'])
   .default('false')
@@ -71,7 +77,7 @@ export const envSchema = z
     /** Whose X-Forwarded-For is believed, comma-separated. */
     TRUSTED_PROXY: commaList.prefault('loopback'),
     /** file:… for a database on this machine, libsql://… or https://… for one online (src/database/online). */
-    DATABASE_URL: z.string().default('file:./dev.db'),
+    DATABASE_URL: z.string().trim().optional(),
     /** Only for one online. It opens everything in it, so it never stands in the address, a log or an error. */
     DATABASE_TOKEN: secret,
     /**
@@ -81,7 +87,7 @@ export const envSchema = z
     ORIGIN_SECRET: secret.refine((v) => v === null || v.length >= 32, {
       error: 'needs 32 characters or more',
     }),
-    APP_ORIGIN: origin.optional(),
+    APP_ORIGIN: z.preprocess(emptyIsMissing, origin.optional()),
     /** Room for backstage pictures, all clubs together, in MB. They lie beside the database. 0: nobody can add any. */
     PICTURES_MAX_MB: z.coerce.number().int().nonnegative().default(5_000),
     /**
@@ -95,7 +101,7 @@ export const envSchema = z
     COMPRESS: onOff,
     /**
      * For a server without a command line: the first club and the address of its admin, who then signs in with Google. Used only
-     * while there is no club at all.
+     * until somebody is in a club.
      */
     FIRST_CLUB_NAME: orNull,
     FIRST_ADMIN_EMAIL: orNull,
@@ -106,11 +112,20 @@ export const envSchema = z
       .string()
       .optional()
       .transform((v) => (v ? v : undefined)),
-    GOOGLE_CLIENT_ID: orNull,
+    /** Everybody gets it, before they sign in. So nothing else may stand here, above all not the "client secret" beside it. */
+    GOOGLE_CLIENT_ID: orNull.refine(
+      (v) => v === null || /^[\w-]+\.apps\.googleusercontent\.com$/.test(v),
+      {
+        error:
+          'must be the client ID: it ends with .apps.googleusercontent.com',
+      },
+    ),
     /** Folders from Google Drive in our own gallery. No key = Google's own view of a folder, everything else is the same. */
     GOOGLE_DRIVE_API_KEY: orNull,
     /** Whom to ask about personal data, as it stands on /privacy: an email or a name. */
-    PRIVACY_CONTACT: orNull,
+    PRIVACY_CONTACT: orNull.refine((v) => v === null || !A_SECRET.test(v), {
+      error: 'looks like a key or a token, and everybody can read it',
+    }),
     DEV_LOGIN_ENABLED: onOff,
     DEV_LOGIN_CODE: z.string().optional(),
     SESSION_TTL_DAYS: atLeastOne.default(30),
@@ -146,8 +161,14 @@ export const envSchema = z
       ctx.addIssue({ code: 'custom', path: [key], message });
     const local = isLocal(e.APP_ORIGIN ?? LOCAL_ORIGIN);
 
-    const wrong = wrongAddress(e.DATABASE_URL);
+    const database = e.DATABASE_URL ?? LOCAL_DATABASE;
+    // An empty file has no tables, and the first question says no more than that.
+    const isMissing = e.NODE_ENV === 'production' && !e.DATABASE_URL;
+    const wrong = isMissing
+      ? 'is needed in production: libsql://<database>.turso.io, or file:<path>'
+      : wrongAddress(database);
     if (wrong) refuse('DATABASE_URL', wrong);
+    const isFarAway = !wrong && isOnline(database) && !isLocal(database);
     if (!e.FIRST_CLUB_NAME !== !e.FIRST_ADMIN_EMAIL)
       refuse(
         e.FIRST_CLUB_NAME ? 'FIRST_ADMIN_EMAIL' : 'FIRST_CLUB_NAME',
@@ -164,7 +185,7 @@ export const envSchema = z
           'works only while HOST and APP_ORIGIN are localhost or 127.0.0.1',
         );
       // An address that is still set in this terminal goes before the one in .env. This one would also take it from the server.
-      else if (!wrong && isOnline(e.DATABASE_URL) && !isLocal(e.DATABASE_URL))
+      else if (isFarAway)
         refuse(
           'DEV_LOGIN_ENABLED',
           'must be false with a database online. Is DATABASE_URL still set from something else? `unset DATABASE_URL`',
@@ -183,6 +204,20 @@ export const envSchema = z
       );
 
     if (e.NODE_ENV !== 'production') return;
+    if (isFarAway && !e.DATABASE_TOKEN)
+      refuse('DATABASE_TOKEN', 'is needed for a database online');
+    // The page is somewhere else, and so is who comes in. Behind a proxy on this machine HOST is this machine.
+    if (
+      !isMissing &&
+      isOnline(database) &&
+      !e.ORIGIN_SECRET &&
+      !e.WEB_DIR &&
+      !isLoopback(e.HOST)
+    )
+      refuse(
+        'ORIGIN_SECRET',
+        'is needed: everybody can reach this server under its own address',
+      );
     // Plain http is fine on this machine, so that a production build can be tried before it goes online.
     if (!e.APP_ORIGIN)
       refuse('APP_ORIGIN', 'is needed in production: https://<your-domain>');
@@ -195,6 +230,7 @@ export const envSchema = z
   })
   .transform((e) => ({
     ...e,
+    DATABASE_URL: e.DATABASE_URL ?? LOCAL_DATABASE,
     APP_ORIGIN: e.APP_ORIGIN ?? LOCAL_ORIGIN,
     COOKIE_SECURE: e.COOKIE_SECURE
       ? e.COOKIE_SECURE === 'true'

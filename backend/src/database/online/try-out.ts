@@ -65,6 +65,14 @@ export async function tryOut(
         sql: `CREATE TABLE "${TABLE}" (id TEXT PRIMARY KEY, parent TEXT REFERENCES "${TABLE}" (id) ON DELETE CASCADE, seq INTEGER NOT NULL DEFAULT 0, bytes BLOB)`,
       },
     ]);
+  } catch (error) {
+    // Everything after this would only say the same.
+    remote.close();
+    return [
+      { what: 'Lets Lossify in', isFine: false, detail: messageOf(error) },
+    ];
+  }
+  try {
     await check('Time of one request', async () => {
       const times: number[] = [];
       for (let i = 0; i < 7; i++) {

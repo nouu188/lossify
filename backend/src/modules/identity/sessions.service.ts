@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Request, Response } from 'express';
@@ -16,6 +21,12 @@ export const SESSION_MAX_MS = 180 * DAY;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** Whoever only wants to read something does not wait longer than this for a save. */
 const BESIDES_MS = 1_000;
+/** Whoever signs out waits this long for it to be saved. */
+const END_MS = 3_000;
+/** The pauses until it is tried again: the first, and the longest. */
+const SAVE_ENDS_MS = [3_000, 60_000];
+/** More than people can leave while nothing can be saved. */
+const MAX_ENDED = 1_000;
 
 /** Browsers refuse a `__Host-` cookie that another site under the same domain tries to set. */
 export const sessionCookieName = (env: Pick<Env, 'COOKIE_SECURE'>): string =>
@@ -26,8 +37,12 @@ export const hashToken = (token: string): string =>
 
 /** Opaque, revocable sessions. Only sha256(token) is stored. */
 @Injectable()
-export class SessionsService {
+export class SessionsService implements BeforeApplicationShutdown {
   private readonly log = new Logger('Sessions');
+  /** Those whose end is not saved yet. Nobody gets in with one of them. */
+  private readonly ended = new Set<string>();
+  private timer?: NodeJS.Timeout;
+  private pauseMs = SAVE_ENDS_MS[0];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -67,6 +82,7 @@ export class SessionsService {
     token: string,
   ): Promise<{ user: User; session: Session; slid: boolean } | null> {
     const id = hashToken(token);
+    if (this.ended.has(id)) return null;
     const row = await this.prisma.session.findUnique({
       where: { id },
       include: { user: true },
@@ -76,7 +92,7 @@ export class SessionsService {
     const expiresAt = row.expiresAt.getTime();
     const lastEnd = row.createdAt.getTime() + SESSION_MAX_MS;
     if (Math.min(expiresAt, lastEnd) <= now) {
-      await this.besides(this.end(token));
+      await this.besides(this.remove(id));
       return null;
     }
     const { user, ...session } = row;
@@ -103,11 +119,64 @@ export class SessionsService {
     await Promise.race([done, sleep(BESIDES_MS, null, { ref: false })]);
   }
 
-  /** Ends one session and its event streams. */
+  /**
+   * Ends one session and its event streams. On a shared computer people must be able to leave, also on a day on which nothing
+   * can be saved: then this server remembers it, and saves it as soon as it can.
+   */
   async end(token: string): Promise<void> {
     const id = hashToken(token);
+    const removed = this.remove(id);
+    try {
+      const soon = sleep(END_MS, 'not yet', { ref: false });
+      if ((await Promise.race([removed, soon])) !== 'not yet') return;
+      if (this.ended.size >= MAX_ENDED) return await removed;
+    } catch (error) {
+      // While it only starts, or another process saves now, the page asks again by itself.
+      if (
+        !(error instanceof DatabaseUnavailable) ||
+        error.problem.because.reason === 'server-waking' ||
+        this.ended.size >= MAX_ENDED
+      )
+        throw error;
+    }
+    removed.catch(() => {});
+    this.ended.add(id);
+    this.saveEndsLater();
+    this.hub.disconnectSession(id);
+  }
+
+  private async remove(id: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { id } });
     this.hub.disconnectSession(id);
+  }
+
+  /** Until it works, also when nobody asks this server for anything else. */
+  private saveEndsLater(): void {
+    this.timer ??= setTimeout(() => {
+      this.timer = undefined;
+      void this.saveEnds();
+    }, this.pauseMs).unref();
+    this.pauseMs = Math.min(this.pauseMs * 2, SAVE_ENDS_MS[1]);
+  }
+
+  private async saveEnds(): Promise<void> {
+    if (this.ended.size === 0) return;
+    const ids = [...this.ended];
+    try {
+      await this.prisma.session.deleteMany({ where: { id: { in: ids } } });
+      for (const id of ids) this.ended.delete(id);
+      this.pauseMs = SAVE_ENDS_MS[0];
+    } catch (error) {
+      if (!(error instanceof DatabaseUnavailable))
+        this.log.error('Who has signed out could not be saved', error);
+      this.saveEndsLater();
+    }
+  }
+
+  /** The last chance: with this process goes what it remembers. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.saveEnds();
+    clearTimeout(this.timer);
   }
 
   /** Ends every session of a person and their event streams. */

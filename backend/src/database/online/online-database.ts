@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import Database from 'better-sqlite3';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +42,16 @@ const SECOND = 1_000;
 const TRIES = 3;
 /** Whoever wants to save waits this long for a database that was away or full a moment ago, and may be back. */
 const SOON_MS = 1_500;
+/**
+ * An overtaken process that people still ask takes over by itself after so long. Longer than a deploy: a host ends the old
+ * server 60 seconds after the new one is there, and gives it 30 seconds for that.
+ */
+const TURN_MS = 120 * SECOND;
+/** So long a newer Lossify has for its start after it has changed the tables. */
+const NEWER_STARTS_MS = 60 * SECOND;
+/** Which Lossify was here last. */
+const MIGRATED: Stmt = { sql: 'SELECT count(*) FROM _prisma_migrations' };
+const OUTDATED = 'The database is newer than this Lossify: start again';
 
 export interface OnlineOptions {
   /** libsql:// or https://, and http:// on this machine. */
@@ -53,8 +63,9 @@ export interface OnlineOptions {
    */
   claims?: 'use' | 'change';
   migrations?: string;
-  /** How long an overtaken process waits before it takes over by itself. */
+  /** Only the tests have shorter ones: TURN_MS, NEWER_STARTS_MS. */
   turnMs?: number;
+  newerStartsMs?: number;
   /** How often it looks who saves, while it is in use. */
   lookMs?: number;
   /** How long one request may take. */
@@ -109,7 +120,15 @@ export class OnlineDatabase {
    * was sent before can not get through any more, however late it arrives.
    */
   private me = '';
+  /** Who had it when this process looked last. */
+  private holder = '';
+  /** Of the last save. */
   private seq = -1n;
+  /**
+   * This process had the database, and nobody else since, as far as it knows: the copy is what was true last. A copy from the
+   * start can be older than what another process has confirmed.
+   */
+  private isCurrent = false;
   /** The number can be right and the copy still wrong, for example after its own COMMIT has failed. */
   private isDoubted = false;
   /** Not only out of date: something is in it, or missing, that people here have seen. */
@@ -132,6 +151,7 @@ export class OnlineDatabase {
   private timer?: NodeJS.Timeout;
   private watcher?: Watcher;
   private readonly whenClaimed: (() => void)[] = [];
+  private whenOutdated?: () => void;
 
   constructor(private readonly options: OnlineOptions) {
     this.remote = new Hrana(options.url, options.token);
@@ -200,6 +220,14 @@ export class OnlineDatabase {
     this.whenClaimed.push(work);
   }
 
+  /**
+   * A newer Lossify has changed the tables, and a minute later people are still sent here: it did not start. This process can
+   * do nothing for them any more, only one that starts anew.
+   */
+  onOutdated(work: () => void): void {
+    this.whenOutdated = work;
+  }
+
   get isMine(): boolean {
     return this.hold === 'mine';
   }
@@ -223,7 +251,7 @@ export class OnlineDatabase {
       this.answers();
       // Or the answer is older than the last time that this process took it.
       if (this.hold !== 'mine' || holder === me || me !== this.me) return;
-      if (holder === '') this.hold = 'free';
+      if (holder === '') this.setFree();
       else this.overtaken();
     } catch (error) {
       // Nothing is lost: the next save finds out for itself.
@@ -231,13 +259,16 @@ export class OnlineDatabase {
     }
   }
 
-  /** Leaves the database to others, once the save that runs has ended. */
+  /**
+   * Leaves the database to others, once the save that runs has ended. Also when it is not known whether this process has it: a
+   * name that stays there keeps the next one waiting.
+   */
   async release(): Promise<void> {
-    if (this.hold !== 'mine') return;
+    if (this.me === '') return;
     const turn = await this.writer.startTransaction();
     try {
       await turn.executeRaw(ROLLBACK);
-      this.hold = 'free';
+      this.setFree();
       await this.letGo();
     } catch (error) {
       // The next one takes over in any case.
@@ -297,7 +328,9 @@ export class OnlineDatabase {
   }
 
   private async fetch(): Promise<void> {
-    this.seq = (await pull(this.remote, this.file)).seq;
+    const now = await pull(this.remote, this.file);
+    this.holder = now.holder;
+    this.seq = now.seq;
     this.migrations = migrationsIn(this.file);
     this.isDoubted = false;
   }
@@ -333,7 +366,11 @@ export class OnlineDatabase {
         this.migrations++;
         this.log.log(`Migrated: ${migration.name}`);
       }
-      this.hold = 'mine';
+      // Until somebody asks for something it is not "mine": another process may still take it and save.
+    } catch (error) {
+      // The server before this one goes on, and should not have to wait for a name that nobody has any more.
+      if (this.me !== '') await this.letGo().catch(() => {});
+      throw error;
     } finally {
       db.close();
     }
@@ -342,32 +379,48 @@ export class OnlineDatabase {
   /* Whose turn it is */
 
   private async who(): Promise<Writer> {
-    const [now] = await this.remote.read([WHO], this.options.patienceMs);
-    return writerOf(now);
+    const [row] = await this.remote.read([WHO], this.options.patienceMs);
+    const now = writerOf(row);
+    this.holder = now.holder;
+    return now;
   }
 
-  /** From now on only this process can save. null: a newer Lossify was here, and it stays with whoever has it. */
+  /**
+   * From now on only this process can save. null: a newer Lossify was here, and it stays with whoever has it.
+   *
+   * Only out of the hands of the one who is known to have it. So a request that arrives late, from this process or from one that
+   * is gone, takes it from nobody.
+   */
   private async take(): Promise<Writer | null> {
-    this.me = randomUUID();
-    const mine: Stmt = {
-      sql: `UPDATE "${WRITER}" SET holder = ? WHERE (SELECT count(*) FROM _prisma_migrations) = ?`,
-      args: [this.me, this.migrations],
-    };
-    const [{ changed }, now] = await again(
-      () =>
-        this.remote.write([mine, WHO], {
-          patienceMs: this.options.patienceMs,
-        }),
-      2,
-    );
-    return changed > 0 ? writerOf(now) : null;
+    const me = (this.me = randomUUID());
+    for (;;) {
+      const from = this.holder;
+      const mine: Stmt = {
+        sql: `UPDATE "${WRITER}" SET holder = ? WHERE holder = ? AND (SELECT count(*) FROM _prisma_migrations) = ?`,
+        args: [me, from, this.migrations],
+      };
+      const [, row] = await again(
+        () =>
+          this.remote.write([mine, WHO], {
+            patienceMs: this.options.patienceMs,
+          }),
+        2,
+      );
+      const now = writerOf(row);
+      this.holder = now.holder;
+      // Perhaps with the first of two tries, whose answer was lost.
+      if (now.holder === me) return now;
+      if (now.holder === from) return null;
+    }
   }
 
-  private letGo(): Promise<Result[]> {
-    const sql = `UPDATE "${WRITER}" SET holder = '' WHERE holder = ?`;
-    return this.remote.write([{ sql, args: [this.me] }], {
-      patienceMs: 3 * SECOND,
-    });
+  private async letGo(): Promise<void> {
+    const mine: Stmt = {
+      sql: `UPDATE "${WRITER}" SET holder = '' WHERE holder = ?`,
+      args: [this.me],
+    };
+    await again(() => this.remote.write([mine], { patienceMs: 3 * SECOND }), 2);
+    this.me = '';
   }
 
   /**
@@ -375,6 +428,15 @@ export class OnlineDatabase {
    * limit is reached. Then people read what was true last, and nobody can save. `waitMs`: how long the next try is worth it.
    */
   private async ready(waitMs = 0): Promise<boolean> {
+    if (await this.has(waitMs)) return true;
+    const why = this.missed?.why;
+    // Past a limit nobody can save, so hardly anything newer can be there, and it may last for weeks.
+    const isFull = why instanceof Refused && why.isLimit;
+    if (this.isCurrent || isFull) return false;
+    throw waking();
+  }
+
+  private async has(waitMs: number): Promise<boolean> {
     this.usedAt = Date.now();
     if (this.hold === 'mine') return true;
     if (this.hold === 'taken') await this.askForTurn();
@@ -422,7 +484,7 @@ export class OnlineDatabase {
     }
     this.answers();
     this.missed = null;
-    this.hold = 'mine';
+    this.setMine();
     if (isNews) this.watcher?.onNews();
     for (const work of this.whenClaimed) work();
   }
@@ -430,20 +492,47 @@ export class OnlineDatabase {
   /** Another process saves. It is asked for once a second at most, until it lets go or its time is over. */
   private async askForTurn(): Promise<void> {
     const now = Date.now();
-    const isOver = now - this.takenAt >= (this.options.turnMs ?? 60 * SECOND);
-    if (this.isOutdated) throw waking();
-    if (!isOver) {
+    const since = now - this.takenAt;
+    if (this.isOutdated) {
+      if (since >= (this.options.newerStartsMs ?? NEWER_STARTS_MS)) {
+        this.whenOutdated?.();
+        this.whenOutdated = undefined;
+      }
+      throw waking();
+    }
+    if (since < (this.options.turnMs ?? TURN_MS)) {
       if (now - this.lookedAt < SECOND) throw waking();
       this.lookedAt = now;
-      const { holder } = await this.who().catch(() => ({ holder: null }));
-      if (holder !== '') throw waking();
+      const [who, count] = await this.remote
+        .read([WHO, MIGRATED], this.options.patienceMs)
+        .catch(() => []);
+      if (count && count.rows[0][0] !== this.migrations) {
+        this.isOutdated = true;
+        this.log.error(OUTDATED);
+      }
+      if (this.isOutdated || !who || writerOf(who).holder !== '')
+        throw waking();
     }
     if (this.hold === 'taken') this.hold = 'free';
+  }
+
+  private setMine(): void {
+    this.hold = 'mine';
+    this.isCurrent = true;
+  }
+
+  /** The next use takes it over. Others may have it until then. */
+  private setFree(): void {
+    this.hold = 'free';
+    this.isCurrent = false;
   }
 
   /** The copy is out of date from here on, so nothing is read from it either. */
   private overtaken(): void {
     this.hold = 'taken';
+    this.isCurrent = false;
+    // It is somebody else's now, and nothing that is still on its way can change that.
+    this.me = '';
     this.takenAt = Date.now();
     this.lookedAt = 0;
     this.log.warn('Another process saves now');
@@ -453,7 +542,7 @@ export class OnlineDatabase {
   /** Nothing here fits the tables any more. */
   private outdated(): Error {
     this.isOutdated = true;
-    this.log.error('The database is newer than this Lossify: start again');
+    this.log.error(OUTDATED);
     this.overtaken();
     return waking();
   }
@@ -574,7 +663,7 @@ export class OnlineDatabase {
     // Without an answer it is fetched before the next use.
     await this.reload().then(
       () => {
-        this.hold = 'mine';
+        if (this.hold === 'free') this.setMine();
         this.watcher?.onNews();
       },
       () => {},
@@ -598,11 +687,12 @@ export class OnlineDatabase {
     stmts: Stmt[],
     options: { foreignKeys?: boolean },
   ): Promise<Result[] | null> {
-    const before: Writer = { holder: this.me, seq: this.seq };
+    /** Drawn by lot, so that it stands for this save and for no other. */
+    const next = this.seq + 1n + BigInt(randomInt(2 ** 32));
     // Without a number for "seq" the whole request fails.
     const guard: Stmt = {
-      sql: `UPDATE "${WRITER}" SET seq = CASE WHEN holder = ? AND seq = ? THEN seq + 1 END`,
-      args: [before.holder, before.seq],
+      sql: `UPDATE "${WRITER}" SET seq = CASE WHEN holder = ? AND seq = ? THEN ? END`,
+      args: [this.me, this.seq, next],
     };
     /** An earlier try may have arrived. */
     let isUnclear = false;
@@ -612,13 +702,14 @@ export class OnlineDatabase {
           ...options,
           patienceMs: this.options.patienceMs,
         });
-        this.seq = before.seq + 1n;
+        this.seq = next;
         this.answers();
         return results;
       } catch (error) {
         if (error instanceof Refused && error.at === 0 && error.isConstraint) {
-          if (await this.isSavedAlready(before, isUnclear)) return null;
-          throw isUnclear ? away(true) : waking();
+          const isThere = await this.isSaved(next);
+          if (isThere) return null;
+          throw isUnclear || isThere === null ? away(true) : waking();
         }
         if (error instanceof NoAnswer && error.wasSent) isUnclear = true;
         if (left > 1 && isPassing(error)) {
@@ -635,30 +726,22 @@ export class OnlineDatabase {
     }
   }
 
-  /** The guard did not let it through. */
-  private async isSavedAlready(
-    before: Writer,
-    isUnclear: boolean,
-  ): Promise<boolean> {
+  /**
+   * The guard did not let it through: an earlier try has arrived, the line has sent it twice, or somebody else saves now. The
+   * number of the last save says which. null: no answer to that either.
+   */
+  private async isSaved(number: bigint): Promise<boolean | null> {
     const now = await this.who().catch(() => null);
-    // One higher under this name: that was this save, because nobody else saves under it.
-    if (
-      isUnclear &&
-      now?.holder === before.holder &&
-      now.seq === before.seq + 1n
-    ) {
-      this.seq = now.seq;
-      return true;
-    }
-    this.doubt();
-    if (now && !['', before.holder, this.me].includes(now.holder))
-      this.overtaken();
-    return false;
+    const isThere = now?.seq === number;
+    if (isThere) this.seq = number;
+    else this.doubt();
+    if (now && !['', this.me].includes(now.holder)) this.overtaken();
+    return now && isThere;
   }
 
   /** What was saved last is not known, or the copy is wrong. It is fetched again before the next use. */
   private doubt(isWrong = false): void {
-    this.hold = 'free';
+    if (this.hold === 'mine') this.hold = 'free';
     this.isDoubted = true;
     this.isWrong ||= isWrong;
   }

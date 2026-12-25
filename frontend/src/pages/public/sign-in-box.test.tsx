@@ -80,6 +80,27 @@ it("says why nobody can sign in while nothing can be saved, and not that everyth
   )
 })
 
+it.each([
+  [403, /^The Lossify server has a fault\. It isn't your connection\./],
+  [0, /^Couldn't reach Lossify\. Check your connection/],
+])(
+  "sends nobody to their connection when something else answers (%i)",
+  async (status, words) => {
+    stubApi(() => {
+      if (status === 0) throw new TypeError("Failed to fetch")
+      return new Response(null, { status })
+    })
+    render(
+      <Provider store={store}>
+        <SignInBox address="http://club.example/login" to="lossify" />
+      </Provider>
+    )
+    await wait(8_000)
+    expect(await screen.findByText(words)).toBeVisible()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible()
+  }
+)
+
 describe("when Google gives no answer", () => {
   it("says what else there is once the person is back on the page", async () => {
     await open()

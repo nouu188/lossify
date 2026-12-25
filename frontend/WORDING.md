@@ -350,6 +350,7 @@ One thing has one word, on every page, button, message, history line, server err
 | isn't available, doesn't exist, You can't open this | Không mở được {what}; Không có trang này; Bạn không xem được trang này | |
 | Couldn't load … | Chưa tải được … | chưa = trying again helps; không = it doesn't |
 | Couldn't reach Lossify | Chưa kết nối được với Lossify | The server is what is missing, not the phone's connection |
+| The Lossify server has a fault | Máy chủ Lossify đang bị lỗi | Something else answers in its place. Never “Kiểm tra mạng” then |
 | signed out (was: session) | Bạn cần đăng nhập lại | Never “phiên” |
 | up to, limit | tối đa | One sentence pattern: … tối đa {n} … |
 

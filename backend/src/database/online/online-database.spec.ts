@@ -140,6 +140,11 @@ describe('A database online', () => {
     [['cut-after', 'cut-before']],
     [['cut-after', 'silent']],
     [['silent', 'busy']],
+    [['twice']],
+    [['cut-before', 'twice']],
+    [['done-timeout']],
+    [['done-empty']],
+    [['done-timeout', 'cut-before', 'twice']],
   ])('saves once when the line has trouble: %j', async (faults) => {
     const { prisma, online } = lab.open();
     await prisma.user.count();
@@ -149,6 +154,48 @@ describe('A database online', () => {
     await add(prisma, 'b@x');
     same(online);
   });
+
+  it('does not take another save under its name for the one that it sends', async () => {
+    const { prisma, online } = lab.open();
+    await add(prisma, 'a@x');
+    // Whatever that was: the number is one higher, and this process does not know of it.
+    lab.turso.db.exec('UPDATE _lossify_writer SET seq = seq + 1');
+    lab.turso.fail('cut-before');
+    await expect(add(prisma, 'b@x')).rejects.toEqual(
+      refusal('database-away', 'unknown'),
+    );
+    expect([there('b@x'), await here(prisma, 'b@x')]).toEqual([0, 0]);
+    await add(prisma, 'b@x');
+    same(online);
+  });
+
+  it('does not say "no" when it can not ask whether it was sent twice', async () => {
+    const { prisma, online } = lab.open();
+    await add(prisma, 'a@x');
+    lab.turso.fail('twice', 'cut-before');
+    await expect(add(prisma, 'b@x')).rejects.toEqual(
+      refusal('database-away', 'unknown'),
+    );
+    expect([there('b@x'), await here(prisma, 'b@x')]).toEqual([1, 1]);
+    same(online);
+  });
+
+  it('is not taken from itself by a request that arrives late', async () => {
+    const { prisma, online } = lab.open();
+    await add(prisma, 'a@x');
+    lab.turso.fail('cut-before', 'cut-before', 'cut-before', 'late', 'late');
+    await add(prisma, 'b@x').catch(() => {});
+    expect(await here(prisma, 'a@x')).toBe(1);
+    await sleep(3_100);
+    await here(prisma, 'a@x');
+    await sleep(200);
+    expect(online.isMine).toBe(true);
+    await lab.turso.arrive();
+    await add(prisma, 'c@x');
+    await online.look();
+    expect(await here(prisma, 'c@x')).toBe(1);
+    same(online);
+  }, 10_000);
 
   describe('that gets a save long after nobody waits for it any more', () => {
     const late = async () => {
@@ -404,6 +451,67 @@ describe('A database online', () => {
   });
 
   describe('that two processes use', () => {
+    const holder = () =>
+      lab.turso.db.prepare('SELECT holder FROM _lossify_writer').pluck().get();
+
+    it('is let go also by the one that never heard whether it has it', async () => {
+      const [old, next] = [lab.open({ turnMs: 0 }), lab.open()];
+      await add(old.prisma, 'a@x');
+      await add(next.prisma, 'b@x');
+      await old.online.look();
+      // Somebody still asks the old one. It takes the database, and the answer does not get back.
+      lab.turso.fail('cut-after', 'cut-after');
+      await here(old.prisma, 'a@x').catch(() => {});
+      expect(holder()).not.toBe('');
+      lab.turso.fail('cut-before');
+      await old.prisma.$disconnect();
+      expect(holder()).toBe('');
+      await next.online.look();
+      expect(await here(next.prisma, 'b@x')).toBe(1);
+      await add(next.prisma, 'c@x');
+      same(next.online);
+    });
+
+    it('shows nothing older than what the one before has confirmed, also while there is no answer', async () => {
+      const [old, next] = [lab.open(), lab.open()];
+      await add(old.prisma, 'a@x');
+      await next.prisma.$connect();
+      await add(old.prisma, 'b@x');
+      await old.prisma.$disconnect();
+      lab.turso.fail('cut-before', 'cut-before');
+      for (const work of [here(next.prisma, 'b@x'), add(next.prisma, 'c@x')])
+        await expect(work).rejects.toEqual(refusal('server-waking', 'no'));
+      await sleep(3_100);
+      await here(next.prisma, 'b@x').catch(() => {});
+      await sleep(200);
+      expect(await here(next.prisma, 'b@x')).toBe(1);
+      // From now on it knows what is true, and goes on with that.
+      lab.turso.fail(...Array<Fault>(5).fill('cut-before'));
+      await add(next.prisma, 'c@x').catch(() => {});
+      expect(await here(next.prisma, 'b@x')).toBe(1);
+    }, 10_000);
+
+    it('comes back to the first one only when a deploy is long over', async () => {
+      const [old, next] = [lab.open(), lab.open()];
+      await add(old.prisma, 'a@x');
+      await add(next.prisma, 'b@x');
+      await old.online.look();
+      const now = jest.spyOn(Date, 'now');
+      const later = (seconds: number) =>
+        now.mockReturnValue(
+          performance.timeOrigin + performance.now() + seconds * 1_000,
+        );
+      // The host ends the old one 60 seconds after the new one is there, and gives it 30 for that.
+      later(95);
+      await expect(here(old.prisma, 'b@x')).rejects.toEqual(
+        refusal('server-waking', 'no'),
+      );
+      await add(next.prisma, 'c@x');
+      later(125);
+      expect(await here(old.prisma, 'c@x')).toBe(1);
+      now.mockRestore();
+    });
+
     it('refuses the one that was overtaken, also to read, until its turn comes', async () => {
       const [a, b] = [lab.open({ turnMs: 1_500 }), lab.open()];
       const onTaken = jest.fn();
@@ -497,6 +605,33 @@ describe('A database online', () => {
       expect(logged.join()).toContain('newer than this Lossify');
     });
 
+    it('needs a new start of an older Lossify that is still asked when the newer one did not start', async () => {
+      const { prisma, online } = lab.open({ newerStartsMs: 400 });
+      const onOutdated = jest.fn();
+      online.onOutdated(onOutdated);
+      await add(prisma, 'a@x');
+      const newer = lab.open();
+      await add(newer.prisma, 'b@x');
+      lab.turso.db.exec(
+        `ALTER TABLE "User" ADD COLUMN "nickname" TEXT;
+         INSERT INTO _prisma_migrations (id, checksum, migration_name) VALUES ('x', 'x', '29990101000000_newer')`,
+      );
+      // It ended before it could let go: its name stays there.
+      const asked = () => here(prisma, 'a@x').catch(() => 'waking');
+      await online.look();
+      expect(await asked()).toBe('waking');
+      // It may still be starting.
+      expect(await asked()).toBe('waking');
+      expect(onOutdated).not.toHaveBeenCalled();
+      await sleep(500);
+      expect(await asked()).toBe('waking');
+      expect(await asked()).toBe('waking');
+      expect(onOutdated).toHaveBeenCalledTimes(1);
+      const again = lab.open();
+      expect(await here(again.prisma, 'b@x')).toBe(1);
+      await add(again.prisma, 'c@x');
+    });
+
     it('stays with a newer Lossify while an older one is still asked', async () => {
       const [older, newer] = [lab.open({ turnMs: 0 }), lab.open()];
       await add(older.prisma, 'a@x');
@@ -547,6 +682,33 @@ describe('A database online', () => {
     const error = await online.open().catch((thrown: Error) => thrown);
     expect(String(error)).toMatch(/refuses DATABASE_TOKEN/);
     expect(String(error)).not.toMatch(/wrong-token/);
+  });
+
+  it('is read whole while somebody saves all the time', async () => {
+    // Makes the tables beside the schema.
+    await lab.open().online.open();
+    lab.turso.setDelay(30);
+    let n = 0;
+    // Faster than one request comes back.
+    const timer = setInterval(() => {
+      n++;
+      lab.turso.db.exec(
+        `BEGIN;
+         UPDATE _lossify_writer SET seq = seq + 1;
+         INSERT INTO "User" (id, email, name) VALUES ('u${n}', '${n}@x', 'x');
+         INSERT INTO "Session" (id, userId, expiresAt) VALUES ('s${n}', 'u${n}', '2030-01-01T00:00:00.000+00:00');
+         COMMIT`,
+      );
+    }, 5);
+    try {
+      const { online } = lab.open({ patienceMs: 5_000 });
+      await online.open();
+      const users = await online.count('User');
+      expect(users).toBeGreaterThan(0);
+      expect(await online.count('Session')).toBe(users);
+    } finally {
+      clearInterval(timer);
+    }
   });
 
   it('is read in smaller pieces when an answer is too large', async () => {

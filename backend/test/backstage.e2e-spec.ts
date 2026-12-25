@@ -16,6 +16,7 @@ import type {
   WorkspaceDto,
 } from '../src/contracts/api';
 import { DAY, HOUR, MINUTE, zonedParts } from '../src/contracts/logic';
+import { PICTURES } from '../src/database/online/own-tables';
 import type { PrismaService } from '../src/database/prisma.service';
 import type { Member, Prisma, Space } from '../src/generated/prisma/client';
 import {
@@ -97,6 +98,13 @@ describe('backstage pictures (e2e)', () => {
     if (id === show.id) show = changed;
   };
   const stored = () => storedFiles(files, prisma);
+  /** The bytes are gone and the row is there. The server itself does not do that. */
+  const lose = async (id: string) => {
+    const { fileId } = (await find(id))!;
+    if (!prisma.online) return files.remove(fileId);
+    const sql = `DELETE FROM "${PICTURES}" WHERE id = ?`;
+    await prisma.online.put([{ sql, args: [fileId] }]);
+  };
   const table = () => prisma.backstagePicture;
   const find = (id: string) => table().findUnique({ where: { id } });
   const url = (path = '', at = show) =>
@@ -224,7 +232,7 @@ describe('backstage pictures (e2e)', () => {
 
     it('whose file is lost leaves nothing in the browser that would stay', async () => {
       const id = await add('an');
-      await files.remove((await find(id))!.fileId);
+      await lose(id);
       const res = await look('binh', id).expect(404);
       expect(res.headers.etag).not.toBe(`"${id}"`);
       expect(res.headers['cache-control']).toBe('no-store');
@@ -784,7 +792,7 @@ describe('backstage pictures (e2e)', () => {
       await add('an', { takenAt: hourAgo });
       await add('binh', { takenAt: hourAgo });
       const lost = await add('binh');
-      await files.remove((await find(lost))!.fileId);
+      await lose(lost);
       const res = await fetch(base + url('zip'), {
         headers: { Cookie: cookie.lead },
       });

@@ -1,5 +1,7 @@
 // Is the page online set up as it should be? Asks it from outside, like a visitor. It changes nothing and needs no key.
 //   node deploy/check-online.mjs https://<your page>.vercel.app [https://<your server>.onrender.com]
+//   node deploy/check-online.mjs --server https://<your server>.onrender.com
+// The second one comes before the address of the server goes into frontend/vercel.json: is it ours, and is it closed?
 // The numbers are those of the table in deploy/ONLINE.md. Without the second address it takes the one from frontend/vercel.json.
 import { createHash, randomInt } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -15,7 +17,9 @@ import {
 const WAKES_IN_MS = 4 * 60_000
 const ANSWER_MS = 130_000
 
-const [pageArg, serverArg] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const isServerOnly = args[0] === "--server"
+const [pageArg, serverArg] = isServerOnly ? [undefined, args[1]] : args
 const originOf = (text) => {
   try {
     const { protocol, origin } = new URL(text)
@@ -25,9 +29,14 @@ const originOf = (text) => {
   }
 }
 const page = originOf(pageArg)
-if (!page || (serverArg && !originOf(serverArg))) {
+if (
+  isServerOnly
+    ? !originOf(serverArg)
+    : !page || (serverArg && !originOf(serverArg))
+) {
   console.error(
-    "Usage: node deploy/check-online.mjs https://<your page>.vercel.app [https://<your server>.onrender.com]"
+    `Usage: node deploy/check-online.mjs https://<your page>.vercel.app [https://<your server>.onrender.com]
+   or: node deploy/check-online.mjs --server https://<your server>.onrender.com`
   )
   process.exit(2)
 }
@@ -35,6 +44,7 @@ const written = JSON.parse(
   readFileSync(new URL("../frontend/vercel.json", import.meta.url), "utf8")
 ).routes.find(({ dest }) => dest?.startsWith("https://"))?.dest
 const server = originOf(serverArg ?? written)
+const hasServer = Boolean(server) && !server.endsWith(".invalid")
 
 let wrong = 0
 const ok = (n, text) => console.log(`${String(n).padStart(2)}  OK     ${text}`)
@@ -127,13 +137,13 @@ async function checkPage() {
 }
 
 /** Whether it sleeps, and how the host answers meanwhile: nobody has written that down. */
-async function wake() {
+async function wake(at = page) {
   const began = Date.now()
   const seconds = () => Math.round((Date.now() - began) / 1000)
   const meanwhile = new Set()
   while (Date.now() - began < WAKES_IN_MS) {
     const asked = Date.now()
-    const answer = await ask(`${page}/api/health`).catch((error) => error)
+    const answer = await ask(`${at}/api/health`).catch((error) => error)
     const said =
       answer instanceof Response ? await answer.text().catch(() => "") : ""
     // Without our id it is awake as well, and check 6 says what is wrong.
@@ -160,6 +170,13 @@ async function wake() {
         ? `${answer.status} ${answer.headers.get("content-type") ?? "without a type"} ${answer.headers.get("x-vercel-error") ?? ""}`.trim()
         : `nothing (${answer.name})`
     )
+    if (!hasServer) {
+      bad(
+        5,
+        `The page has no server yet: frontend/vercel.json here still says not-set.invalid (${[...meanwhile].join("; ")}). Put the address of the service at Render there and publish it. Is that done already? Then fetch the newest version with git pull.`
+      )
+      return false
+    }
     await wait(3_000)
   }
   bad(
@@ -248,7 +265,7 @@ async function checkServer() {
 }
 
 async function checkDirect() {
-  if (!server || server.endsWith(".invalid"))
+  if (!hasServer)
     return bad(
       12,
       "frontend/vercel.json here has no server yet. Give its address as the second one."
@@ -264,8 +281,25 @@ async function checkDirect() {
   )
 }
 
+/** Whoever has the address in vercel.json gets the cookies of everybody, and the secret. So it is looked at before that. */
+async function checkBefore() {
+  if (!/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(server))
+    return bad(12, `${server} is not the address of a service at Render.`)
+  if (!(await wake(server))) return
+  const direct = await ask(`${server}/api/auth/config`)
+  say(
+    12,
+    direct.status === 403 && (await direct.text()) === "",
+    "It answers like Lossify, and lets nobody in who does not come through the page. Its address can go into frontend/vercel.json.",
+    direct.status === 200 && isOurs(direct)
+      ? "It answers everybody: ORIGIN_SECRET is missing at Render. Do not publish its address before that is right."
+      : `It answers ${direct.status} where Lossify answers 403 and nothing else. Do not publish this address: it may belong to somebody else.`
+  )
+}
+
 try {
-  if (await checkPage()) {
+  if (isServerOnly) await checkBefore()
+  else if (await checkPage()) {
     if (await wake()) {
       await checkServer()
       await checkDirect()

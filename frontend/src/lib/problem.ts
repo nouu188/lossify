@@ -66,6 +66,19 @@ export const isBecause = (error: unknown, ...reasons: ProblemReason[]) =>
   reasons.some((reason) => reason === problemOf(error)?.reason)
 
 /**
+ * Why a page can't be shown, when it is not the connection of the reader: "check your connection" would send them the wrong
+ * way. Undefined when it may well be. An answer that is not ours comes from a host that does not let Lossify through.
+ */
+export function notTheirConnection(error: unknown): string | undefined {
+  if (!isApiError(error) || error.offline) return undefined
+  const { serverFault } = textsNow().shared.state
+  if (!error.problem) return serverFault
+  return isBecause(error, "database-away", "database-full", "server-waking")
+    ? problemMessage(error, serverFault)
+    : undefined
+}
+
+/**
  * The reader may not do this, or can't even see it any more. A 404 with a reason of its own is something else: they
  * have access, and only the person, song or rehearsal is gone.
  */

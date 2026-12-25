@@ -102,7 +102,11 @@ describe("the way to the server", () => {
       const start = (dest: string) => {
         writeFileSync("vercel.json", JSON.stringify({ routes: [{ dest }] }))
         const said: string[] = []
-        const plugin = online({ VERCEL: "1", VITE_DATA_REGION: "x" })
+        const plugin = online({
+          VERCEL: "1",
+          VERCEL_PROJECT_PRODUCTION_URL: HOST,
+          VITE_DATA_REGION: "x",
+        })
         const say = {
           warn: (text: string) => said.push(`warn: ${text}`),
           error: (text: string) => {
@@ -187,6 +191,11 @@ describe("every page and file", () => {
         status: 404,
         headers: { "cache-control": "no-store" },
       })
+  })
+
+  it("is built for Vercel also when its settings keep the variables of the system from the build", () => {
+    // What `apply` of the plugin and VITE_HOSTED in vite.config.ts ask for.
+    expect(config.buildCommand).toBe("VERCEL=1 yarn build")
   })
 
   it("is no mix with what Vercel refuses beside `routes`", () => {

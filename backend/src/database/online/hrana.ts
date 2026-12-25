@@ -219,9 +219,11 @@ export class Hrana {
     );
     if (error) throw refusedBy(error, -1);
     const { step_results: results, step_errors: errors } = response?.result as {
-      step_results: (WireResult | null)[];
-      step_errors: (WireError | null)[];
+      step_results?: (WireResult | null)[];
+      step_errors?: (WireError | null)[];
     };
+    if (!results || !errors)
+      throw new NoAnswer('Not an answer of the database', true);
     if (!results[commit]) {
       const step = errors.findIndex((e) => e !== null);
       throw refusedBy(
@@ -243,24 +245,36 @@ export class Hrana {
       }),
       patienceMs,
     );
-    let said: Partial<WireError> & { results?: Answer[] };
+    let said: { message?: unknown; code?: unknown; results?: unknown } | null;
     try {
       said = JSON.parse(text) as typeof said;
     } catch {
-      said = {};
+      said = null;
     }
-    // Something in front of the database wrote this, and it does not know either.
-    if (status >= 500 || (!said.results && !said.message && status < 400))
-      throw new NoAnswer(`HTTP ${status} from the database`, true);
-    if (status !== 200 || !said.results)
-      throw new Refused(
-        said.message ?? `HTTP ${status} from the database`,
-        said.code && !/^(401|403|429)$/.test(String(status))
-          ? said.code
-          : String(status),
-        -1,
-      );
-    return said.results;
+    // One for each request, each with a result or an error.
+    if (status === 200 && Array.isArray(said?.results)) {
+      const answers = said.results as (Answer | null)[];
+      const isWhole = (one?: Answer | null) =>
+        Boolean(one?.error ?? one?.response?.result);
+      if (requests.every((_, i) => isWhole(answers[i])))
+        return answers as Answer[];
+    }
+    const message = typeof said?.message === 'string' ? said.message : null;
+    const unknown = `HTTP ${status} from the database`;
+    // Whoever says one of these has not looked at what was sent.
+    if ([401, 403, 429].includes(status))
+      throw new Refused(message ?? unknown, String(status), -1);
+    // The database gives its refusals a code. Without one something in front of it has written this, and that does not know what
+    // was done: also a "no" in it is only "nobody knows".
+    if (
+      status >= 400 &&
+      status < 500 &&
+      status !== 408 &&
+      message !== null &&
+      typeof said?.code === 'string'
+    )
+      throw new Refused(message, said.code, -1);
+    throw new NoAnswer(unknown, true);
   }
 
   private exchange(

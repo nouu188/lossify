@@ -20,6 +20,7 @@ import {
   isDuplicate,
   isRefusal,
   mayWorkLater,
+  notTheirConnection,
   problemMessage,
 } from "@/lib/problem"
 
@@ -371,4 +372,23 @@ describe("problem predicates", () => {
       "Too many attempts. Try again in 60 minutes."
     )
   })
+})
+
+it("blames the connection only where it can be the connection", () => {
+  const fault = /^The Lossify server has a fault\. It isn't your connection\./
+  // The host in front without the right secret, and an address where nobody is.
+  for (const status of [403, 404, 500])
+    expect(notTheirConnection(apiError(status, null))).toMatch(fault)
+  const page = { ...apiError(0, null), status: "PARSING_ERROR" as const }
+  expect(notTheirConnection(page)).toMatch(fault)
+  expect(
+    notTheirConnection(apiError(503, { reason: "database-full" }))
+  ).toMatch(/free plan of the database is used up/)
+  const nobody = { ...apiError(0, null, true), status: "FETCH_ERROR" as const }
+  expect(notTheirConnection(nobody)).toBeUndefined()
+  expect(notTheirConnection(undefined)).toBeUndefined()
+  inVietnamese()
+  expect(notTheirConnection(apiError(403, null))).toMatch(
+    /^Máy chủ Lossify đang bị lỗi, không phải do mạng của bạn\./
+  )
 })

@@ -247,7 +247,7 @@ describe('core (e2e)', () => {
   it('GET /api/auth/config reports the Google client id, dev login and whether clubs can be started', async () => {
     const res = await request(app.getHttpServer()).get('/api/auth/config');
     expect(res.body).toEqual({
-      googleClientId: 'test-client',
+      googleClientId: 'test-client.apps.googleusercontent.com',
       devLogin: true,
       clubSignUp: true,
       privacyContact: null,

@@ -71,7 +71,7 @@ describe('render.yaml', () => {
       DATABASE_URL: 'libsql://club.example',
       DATABASE_TOKEN: 'a-token',
       ORIGIN_SECRET: 'x'.repeat(64),
-      GOOGLE_CLIENT_ID: 'an-id',
+      GOOGLE_CLIENT_ID: '1-a.apps.googleusercontent.com',
       FIRST_CLUB_NAME: 'CLB',
       FIRST_ADMIN_EMAIL: 'boss@club.example',
       PRIVACY_CONTACT: '',

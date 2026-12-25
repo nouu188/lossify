@@ -87,6 +87,19 @@ describe("useSignOut", () => {
     expect(result.current.path).toBe("/login")
   })
 
+  it("says why nobody can be signed out everywhere while nothing can be saved", async () => {
+    stubApi(() =>
+      json({ status: 503, code: "unavailable", reason: "database-full" }, 503)
+    )
+    const { result } = setup()
+    await act(() => result.current.signOut({ everywhere: true }))
+    expect(result.current.path).toBe("/app/me")
+    expect(
+      await screen.findByText(/free plan of the database is used up/)
+    ).toBeVisible()
+    expect(screen.queryByText(/Check your connection/)).toBeNull()
+  })
+
   it("stays, keeps everything and offers to try again when the server did not confirm", async () => {
     let works = false
     stubApi(() => json(null, works ? 200 : 503))

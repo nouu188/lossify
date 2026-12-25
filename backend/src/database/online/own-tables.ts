@@ -5,7 +5,7 @@ import type { Hrana, Stmt } from './hrana';
  * and Prisma does not know it.
  */
 
-/** Who may save, and how often was saved. One row. */
+/** Who may save, and the number of the last save, which is higher each time. One row. */
 export const WRITER = '_lossify_writer';
 /** The bytes of the backstage pictures. On an own server they are files. */
 export const PICTURES = '_lossify_pictures';

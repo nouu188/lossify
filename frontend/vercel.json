@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "yarn build",
+  "buildCommand": "VERCEL=1 yarn build",
   "outputDirectory": "dist",
   "routes": [
     {

@@ -46,6 +46,8 @@ The server checks these itself and refuses to start when one is wrong:
 - `NODE_ENV=production` (`yarn start:prod` sets it) and `DEV_LOGIN_ENABLED=false`
 - `APP_ORIGIN=https://<your-domain>`, and `https://` for every entry of `CORS_ORIGINS` (normally empty)
 - `COOKIE_SECURE` not `false` (leave it unset)
+- `DATABASE_URL` is set, and with a database online `DATABASE_TOKEN`. With `HOST=0.0.0.0` and the page somewhere else (no `WEB_DIR`), such a server also needs `ORIGIN_SECRET`
+- `GOOGLE_CLIENT_ID` is a client ID (it ends with `.apps.googleusercontent.com`), and `PRIVACY_CONTACT` does not look like a key. Everybody can read both
 
 The rest is on you:
 
@@ -73,7 +75,7 @@ For a host without a disk that stays, such as a free one. `deploy/ONLINE.md` lea
 - **One server for each database.** While a new one takes over (a deploy), the old one can save nothing any more, and people see "Lossify is starting" for a moment.
 - Whatever somebody changes by hand on the page of Turso is seen only after the next start. The scripts `club:*` and `db:backup` can run while the server does; after a `club:*` that changes something, the server fetches everything again by itself within ten seconds.
 - When Turso does not answer, or a limit of its plan is reached, people go on reading and are told that nothing can be saved.
-- `FIRST_CLUB_NAME` and `FIRST_ADMIN_EMAIL` make the first club while there is none, for a host without a terminal. Afterwards they do nothing.
+- `FIRST_CLUB_NAME` and `FIRST_ADMIN_EMAIL` make the first club while there is none, for a host without a terminal. Until its admin has joined, a changed value corrects it at the next start. Afterwards they do nothing.
 
 | Variable | For a host in front and little to spend |
 |---|---|

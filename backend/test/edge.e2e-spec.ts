@@ -545,6 +545,63 @@ describe('edge (e2e)', () => {
       expect(left[0].expiresAt.getTime()).toBeGreaterThan(soon.getTime());
     }, 30_000);
 
+    it('lets people leave a shared computer while nothing can be saved', async () => {
+      const club = await createClub(prisma);
+      const left = await person(club.id, 'left@x.dev');
+      const stays = await person(club.id, 'stays@x.dev');
+      const rows = () =>
+        lab.turso.db.prepare('SELECT count(*) FROM Session').pluck().get();
+      for (const fault of ['blocked-writes', 'silent'] as const) {
+        await left.get('/api/me').expect(200);
+        const again = await app
+          .get(SessionsService)
+          .create(prisma, left.userId);
+        const before = rows();
+        for (let i = 0; i < 20; i++) lab.turso.fail(fault);
+        const began = Date.now();
+        const out = await left.post('/api/auth/logout').expect(204);
+        expect(Date.now() - began).toBeLessThan(4_000);
+        expect(out.headers['set-cookie'][0]).toMatch(/_sid=; .*1970/);
+        expect(out.headers['clear-site-data']).toBe('"cache"');
+        // Also not with a cookie that somebody has kept, and others go on.
+        await left.get('/api/me').expect(401);
+        await stays.get('/api/me').expect(200);
+        if (fault === 'blocked-writes') {
+          // On all devices is a promise that this server alone can't keep.
+          const all = await stays.post('/api/auth/logout-everywhere');
+          expect(all.status).toBe(503);
+          expect(all.headers['set-cookie']).toBeUndefined();
+        }
+        expect(rows()).toBe(before);
+
+        lab.turso.recover();
+        // By itself, also when nobody asks for anything any more.
+        for (let i = 0; i < 400 && rows() === before; i++)
+          await new Promise((next) => setTimeout(next, 100));
+        expect(rows()).toBe((before as number) - 1);
+        await left.get('/api/me').expect(401);
+        left.get = http(app, `${sessionCookieName(loadEnv())}=${again}`).get;
+        left.post = http(app, `${sessionCookieName(loadEnv())}=${again}`).post;
+      }
+    }, 60_000);
+
+    it('saves a change once that the line delivers twice', async () => {
+      const club = await createClub(prisma);
+      const { userId, post } = await person(club.id, 'a@x.dev');
+      await prisma.member.updateMany({ data: { role: 'admin' } });
+      const name = 'Đêm nhạc';
+      const eventAt = new Date(Date.now() + 86_400_000).toISOString();
+      await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      lab.turso.fail('twice');
+      const made = await post(`/api/workspaces/${club.id}/spaces`, {
+        name,
+        eventAt,
+      });
+      expect(made.status).toBe(201);
+      expect(await prisma.space.count()).toBe(1);
+      expect(copyOf(prisma.online!)).toEqual(everything(lab.turso.db));
+    });
+
     it('keeps the bytes of a picture as long as its row may be there', async () => {
       const club = await createClub(prisma);
       const { userId } = await person(club.id, 'a@x.dev');
@@ -574,6 +631,17 @@ describe('edge (e2e)', () => {
       const again = await send();
       expect([again.status, again.body]).toEqual([200, { isThere: true }]);
       expect((await look()).status).toBe(200);
+
+      // The row arrives twice, and the second one is told that somebody was faster.
+      const twice = path.replace(/[^/]+$/, randomUUID());
+      lab.turso.fail('none', 'twice');
+      const sent = await request(app.getHttpServer())
+        .put(twice)
+        .set({ Origin: TEST_ORIGIN, Cookie: cookie })
+        .attach('picture', A_PICTURE, 'picture.jpg')
+        .attach('small', A_PICTURE, 'small.jpg');
+      expect(sent.status).toBe(200);
+      expect((await http(app, cookie).get(`${twice}/small`)).status).toBe(200);
 
       // Refused for good: then nobody needs them.
       const bytes = () =>
@@ -777,7 +845,7 @@ describe('edge (e2e)', () => {
     });
   });
 
-  it('begins with the club that its settings name, once', async () => {
+  it('begins with the club that its settings name, and corrects it until somebody is in', async () => {
     const settings = {
       FIRST_CLUB_NAME: 'CLB Âm nhạc',
       FIRST_ADMIN_EMAIL: 'Boss@Club.example',
@@ -798,18 +866,31 @@ describe('edge (e2e)', () => {
           members: { select: { email: true, role: true, userId: true } },
         },
       });
-    const wanted = [
+    const wanted = (email: string, userId: string | null = null) => [
       {
         name: 'CLB Âm nhạc',
         inviteCode: null,
-        members: [{ email: 'boss@club.example', role: 'admin', userId: null }],
+        members: [{ email, role: 'admin', userId }],
       },
     ];
-    expect(await clubs(await next(settings))).toEqual(wanted);
-    expect(
-      await clubs(await next({ ...settings, FIRST_CLUB_NAME: 'Another one' })),
-    ).toEqual(wanted);
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/boss@/i);
+    // A letter too many: nobody could get in.
+    const wrong = { FIRST_CLUB_NAME: 'CLB', FIRST_ADMIN_EMAIL: 'bosss@x.dev' };
+    expect(await clubs(await next(wrong))).toHaveLength(1);
+    const right = await next(settings);
+    expect(await clubs(right)).toEqual(wanted('boss@club.example'));
+    const last = await next(settings);
+    const said = log.mock.calls.join('\n').match(/\w+ the first club/g);
+    expect(said).toEqual(['Made the first club', 'Corrected the first club']);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/boss+@/i);
+
+    // From the day on which its admin is in, the settings do nothing.
+    const { id: userId } = await last.user.create({
+      data: { email: 'boss@club.example', name: 'Boss' },
+    });
+    await last.member.updateMany({ data: { userId, joinedAt: new Date() } });
+    expect(await clubs(await next(wrong))).toEqual(
+      wanted('boss@club.example', userId),
+    );
 
     await resetDb(prisma);
     await expect(

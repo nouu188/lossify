@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3';
 import { rmSync } from 'node:fs';
-import { Refused } from './hrana';
+import { NoAnswer, Refused } from './hrana';
 import type { Hrana, Result, Stmt } from './hrana';
 import { WHO } from './own-tables';
 
-/** Who saves, and how often was saved. The same number later: nothing has changed since. */
+/** Who saves, and the number of the last save. The same number later: nothing has changed since. */
 export interface Writer {
   holder: string;
   seq: bigint;
@@ -14,8 +14,8 @@ export const writerOf = ({ rows: [[holder, seq]] }: Result): Writer => ({
   seq: seq as bigint,
 });
 
-/** Rows of each table in one request. */
-const PAGE = 400;
+/** Rows of each table in one request. A club has far fewer, so everything comes at once. */
+const PAGE = 10_000;
 const FIRST = -(2n ** 63n);
 /** All tables together are a megabyte in one answer, for a processor that may be a tenth of one. */
 const PATIENCE_MS = 20_000;
@@ -54,10 +54,17 @@ export async function pull(remote: Hrana, file: string): Promise<Writer> {
       db.close();
     }
   }
-  throw new Error('Somebody saves all the time: the database can not be read');
+  // Later there may be a pause.
+  throw new NoAnswer(
+    'Somebody saves all the time, so the database could not be read',
+    false,
+  );
 }
 
-/** null: somebody saved meanwhile, so the tables may not fit together. */
+/**
+ * Each request is one transaction that only reads, so it sees one moment and nobody who saves gets in between. null: it took
+ * more than one, and somebody saved meanwhile, so the tables may not fit together.
+ */
 async function fill(
   db: Database.Database,
   remote: Hrana,
@@ -67,14 +74,14 @@ async function fill(
   db.pragma('synchronous = OFF');
   db.pragma('foreign_keys = OFF');
   db.defaultSafeIntegers(true);
-  const [who, schema] = await remote.read([WHO, { sql: SCHEMA }], PATIENCE_MS);
-  const writer = writerOf(who);
+  const [schema] = await remote.read([{ sql: SCHEMA }], PATIENCE_MS);
   const make = (isTable: boolean) => {
     for (const [type, , sql] of schema.rows)
       if ((type === 'table') === isTable) db.exec(sql as string);
   };
   make(true);
 
+  let writer: Writer | null = null;
   let size = PAGE;
   let left = tablesOf(db).map((name) => ({ name, after: FIRST }));
   while (left.length > 0) {
@@ -84,15 +91,30 @@ async function fill(
     }));
     let answers: Result[];
     try {
-      // At the end: somebody may get in between two of them.
-      answers = await remote.read([...pages, WHO], PATIENCE_MS);
+      answers = await remote.read(
+        [
+          { sql: 'BEGIN' },
+          WHO,
+          { sql: SCHEMA },
+          ...pages,
+          // Once more, in case that the database does not keep to one moment after all.
+          WHO,
+          { sql: 'COMMIT' },
+        ],
+        PATIENCE_MS,
+      );
     } catch (error) {
       if (!isTooLarge(error) || size === 1) throw error;
       size = Math.ceil(size / 8);
       continue;
     }
-    const results = answers.slice(0, -1);
-    if (writerOf(answers[pages.length]).seq !== writer.seq) return null;
+    const [, who, schemaNow, ...others] = answers;
+    const results = others.slice(0, pages.length);
+    writer ??= writerOf(who);
+    const isSame = [who, others[pages.length]].every(
+      (row) => writerOf(row).seq === writer?.seq,
+    );
+    if (!isSame || textOf(schemaNow) !== textOf(schema)) return null;
     db.exec('BEGIN');
     results.forEach(({ cols, rows }, i) => {
       const names = ['rowid', ...cols.slice(1).map(quoted)];
@@ -109,6 +131,8 @@ async function fill(
   make(false);
   return writer;
 }
+
+const textOf = (schema: Result): string => JSON.stringify(schema.rows);
 
 /** How many migrations a file has. */
 export function migrationsIn(file: string): bigint {

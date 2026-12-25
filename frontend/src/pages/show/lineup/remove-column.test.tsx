@@ -275,8 +275,11 @@ it("asks again with the latest when somebody else was faster", async () => {
   expect(await within(question).findByRole("alert")).toHaveTextContent(
     "Someone has just changed this part, so nothing was removed."
   )
-  expect(within(question).getAllByRole("listitem")[1]).toHaveTextContent(
-    "Quá LâuMinh An"
+  // The list follows one frame after the message.
+  await waitFor(() =>
+    expect(within(question).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Quá LâuMinh An"
+    )
   )
   refuse = null
   press(question, "Remove from 2 songs")

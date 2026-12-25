@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { loadEnv } from './config/env';
+import { PrismaService } from './database/prisma.service';
 
 async function bootstrap() {
   // Files made from here on, the database above all, are for this account only.
@@ -17,6 +18,11 @@ async function bootstrap() {
         : undefined,
   });
   configureApp(app, env);
+  // The host starts it again. It then reads the new tables, with which an older Lossify can go on.
+  app.get(PrismaService).online?.onOutdated(() => {
+    Logger.error('The newer Lossify did not start: this one starts anew');
+    void app.close().finally(() => process.exit(1));
+  });
   if (env.NODE_ENV === 'production') {
     if (!env.GOOGLE_CLIENT_ID)
       Logger.warn(

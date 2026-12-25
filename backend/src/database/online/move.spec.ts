@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -251,6 +252,29 @@ describe('Moving a database', () => {
 });
 
 describe('Trying a database out', () => {
+  it('works beside the settings for working on Lossify, as every script does', () => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      // Not with npx: inside `yarn test` it adds warnings of its own.
+      ['--import', 'tsx', 'scripts/try-db.ts'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          NODE_ENV: 'test',
+          DEV_LOGIN_ENABLED: 'true',
+          DEV_LOGIN_CODE: 'lossify-dev',
+          // Not an address of this machine for the settings, and nobody is there.
+          DATABASE_URL: 'https://0.0.0.0:9',
+          DATABASE_TOKEN: 'a-token',
+        },
+      },
+    );
+    expect(stderr).toBe('');
+    expect(stdout).toMatch(/^WRONG {2}Lets Lossify in: No answer/);
+    expect(status).toBe(1);
+  }, 60_000);
+
   it('finds nothing wrong with the stand-in, and leaves nothing', async () => {
     const lab = await onlineLab();
     const before = everything(lab.turso.db);
@@ -274,7 +298,13 @@ describe('Trying a database out', () => {
     expect(wrong.map(({ what }) => what)).toEqual([
       'Can switch foreign keys off for a migration',
     ]);
-    await expect(tryOut(lab.turso.url, 'another-token')).rejects.toThrow();
+    expect(await tryOut(lab.turso.url, 'another-token')).toEqual([
+      {
+        what: 'Lets Lossify in',
+        isFine: false,
+        detail: 'the token is refused. Make a new one',
+      },
+    ]);
     await lab.close();
   }, 30_000);
 });

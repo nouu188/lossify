@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { StartingNote } from "@/components/states/starting-note"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
-import { isApiError } from "@/lib/problem"
+import { isApiError, notTheirConnection } from "@/lib/problem"
 import { PublicPage } from "@/pages/public/public-page"
 import { StartForm } from "@/pages/start/start-form"
 import { useTexts } from "@/texts"
@@ -58,7 +58,7 @@ export default function StartPage() {
       <PublicPage
         tab={t.title}
         title={texts.shared.state.unavailable}
-        lead={t.notReached}
+        lead={notTheirConnection(me.error ?? config.error) ?? t.notReached}
       >
         <Button
           variant="outline"

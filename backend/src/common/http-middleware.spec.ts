@@ -29,6 +29,7 @@ describe('isAllowedOrigin', () => {
   it('production never allows localhost or 127.0.0.1 origins', () => {
     const prod = env({
       NODE_ENV: 'production',
+      DATABASE_URL: 'file:./club.db',
       COOKIE_SECURE: 'true',
       APP_ORIGIN: 'https://lossify.example',
     });
@@ -40,6 +41,7 @@ describe('isAllowedOrigin', () => {
   it('in production rejects dev ports unless listed in CORS_ORIGINS', () => {
     const prod = env({
       NODE_ENV: 'production',
+      DATABASE_URL: 'file:./club.db',
       COOKIE_SECURE: 'true',
       APP_ORIGIN: 'https://lossify.example',
     });
@@ -47,6 +49,7 @@ describe('isAllowedOrigin', () => {
     expect(isAllowedOrigin(prod, 'https://lossify.example')).toBe(true);
     const listed = env({
       NODE_ENV: 'production',
+      DATABASE_URL: 'file:./club.db',
       COOKIE_SECURE: 'true',
       APP_ORIGIN: 'https://lossify.example',
       CORS_ORIGINS: 'http://localhost:5174, https://preview.example',

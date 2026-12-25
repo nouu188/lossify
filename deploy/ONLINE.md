@@ -44,7 +44,20 @@ What free means here:
 | `ORIGIN_SECRET` | 64 letters and digits | step 4 | Render, Vercel | **yes** |
 | Server address | `https://<service>.onrender.com` | step 4 | `frontend/vercel.json` | no |
 
-You try everything on the branch `next` first, at the test address. The live page does not change until step 7.
+You try everything on the branch `next` first, at the test address. The live page does not change until step 7. If nobody uses the live address yet, there is a shorter way:
+
+## Straight to the live address
+
+Without a test address, most of step 7 falls away too. The new version has to be on the branch `main` first: `render.yaml` stands in the list of files there. Until step 5 is done, the live page only says that Lossify is starting. Go through the steps in their order, with these changes:
+
+| Step | Instead |
+| --- | --- |
+| 1 | Leave out point 3 |
+| 3 | “Authorized JavaScript origins”: only the live address |
+| 4 | The branch is `main`, and `APP_ORIGIN` is the live address |
+| 5 | Both values only for **Production**. Change `frontend/vercel.json` on the branch `main`. Leave out point 4 |
+| 6 | `git switch main`, and the live address in place of the test address |
+| 7 | Only point 8 |
 
 ## Step 1. Vercel: look up the two addresses
 
@@ -146,8 +159,16 @@ First the values, then the change on GitHub: a value only counts for versions th
 
    `VITE_DATA_REGION` is not secret. `/privacy` tells people with it in which country their data is. If the server is not in Singapore, also add `VITE_SERVER_REGION` with Render's name of the region (`oregon`, `ohio`, `virginia` or `frankfurt`).
 
+   On the same page, turn on **Automatically expose System Environment Variables**. Without it, a link in a chat has no picture.
+
    Why only `next`: a preview of any other branch could otherwise reach the data of your club too.
-2. Tell the page where the server is. On github.com, open the repository, choose the branch **`next`**, and open `frontend/vercel.json`. Press the pencil. Find the one line with `not-set.invalid`:
+2. Tell the page where the server is. First see that the address is really that of your server:
+
+   ```bash
+   node deploy/check-online.mjs --server https://<service>.onrender.com
+   ```
+
+   If it says `WRONG`, do not go on. Then, on github.com, open the repository, choose the branch **`next`**, and open `frontend/vercel.json`. Press the pencil. Find the one line with `not-set.invalid`:
 
    ```
    "dest": "https://not-set.invalid/api/$1",
@@ -239,7 +260,8 @@ Companies change their free plans. If one of them wants money from some day on, 
 | “This request didn't come from Lossify” when you save or sign in | `APP_ORIGIN` is not the address people use | Render, “Environment” |
 | Google: `origin_mismatch` | The address is missing at Google | Step 3, point 5 |
 | A build at Vercel is red | The pages stay as they were | Open the deployment and read the last lines of its log |
-| A deploy at Render is red | The server before it goes on running | The same |
+| A deploy at Render is red | The server before it goes on running | The same. If the new version had changed the database already, the old server starts anew by itself after about a minute. If the page still says after five minutes that it is starting: “Manual Deploy”, then “Restart service” |
+| “This account isn't in a club yet”, and you are the first admin | `FIRST_ADMIN_EMAIL` is not the address you signed in with | Correct it at Render and deploy. This works until somebody has joined the club |
 | An email about a payment or an invoice | It may be false: many of them are | Do not open its links. Type the address of the company yourself and look at “Billing” |
 
 If a secret has got into wrong hands:

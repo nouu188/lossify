@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { inAppHere, maybeInApp } from "@/lib/in-app-browser"
-import { isBecause, problemMessage } from "@/lib/problem"
+import { isBecause, notTheirConnection, problemMessage } from "@/lib/problem"
 import { DevSignIn } from "@/pages/public/dev-sign-in"
 import { GoogleButton } from "@/pages/public/google-button"
 import { OpenInBrowser } from "@/pages/public/open-in-browser"
@@ -110,7 +110,7 @@ function WaysToSignIn({ address }: { address: string }) {
 
       {config.isError && (
         <div className="grid justify-items-start gap-3">
-          <p>{t.unreachable}</p>
+          <p>{notTheirConnection(config.error) ?? t.unreachable}</p>
           <Button variant="outline" onClick={() => void config.refetch()}>
             {common.retry}
           </Button>

@@ -309,6 +309,8 @@ export const shared: CoreTexts["shared"] = {
     backToShows: "Về Chương trình",
     unavailable: "Chưa kết nối được với Lossify",
     unavailableWhy: "Kiểm tra mạng rồi thử lại sau ít phút.",
+    serverFault:
+      "Máy chủ Lossify đang bị lỗi, không phải do mạng của bạn. Thử lại sau ít phút. Nếu vẫn bị lỗi, báo cho người quản lý máy chủ.",
     notFound: "Không có trang này",
     notFoundWhy: "Xem lại đường link, hoặc về Trang chủ.",
     notLoaded: ({ what }) =>

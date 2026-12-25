@@ -59,6 +59,12 @@ export type Fault =
   | 'cut-before'
   /** The line breaks before the answer arrives: everything was done, and nobody knows. */
   | 'cut-after'
+  /** Something on the way sends it twice, and gives back the answer to the second one. */
+  | 'twice'
+  /** Everything was done, and something in front of the database says that its time is over. */
+  | 'done-timeout'
+  /** The same, and it says that all is well, with nothing in it. */
+  | 'done-empty'
   /** Somebody else keeps the database locked. */
   | 'busy'
   /** The stream is gone, and with it an open transaction. */
@@ -377,6 +383,10 @@ export async function startFakeTurso(options: FakeTursoOptions) {
       return void req.socket.destroy();
     }
     if (fault === 'silent') return;
+    if (fault === 'twice') {
+      const nobody = { writeHead: () => nobody, end: () => nobody };
+      await pipeline(req, nobody as unknown as ServerResponse, raw);
+    }
     if (fault === 'bad-gateway')
       return void res
         .writeHead(502, { 'content-type': 'text/html' })
@@ -430,6 +440,8 @@ export async function startFakeTurso(options: FakeTursoOptions) {
       stream.idle = setTimeout(() => end(stream), idleMs);
     }
     if (fault === 'cut-after') return void req.socket.destroy();
+    if (fault === 'done-timeout') return say(res, 408, { message: 'timeout' });
+    if (fault === 'done-empty') return say(res, 200, { results: [] });
     await sleep(state.delayMs / 2);
     const body = {
       baton: isOver ? null : stream.baton,

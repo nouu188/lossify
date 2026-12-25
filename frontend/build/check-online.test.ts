@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 const HEALTH = '{"status":"ok","db":"ok"}'
 
 /** Runs the check with these answers in place of the network: `status text`, "+" in front for one of our server's own. */
-function check(answers: Record<string, string>) {
+function run(answers: Record<string, string>, ...args: string[]) {
   const stub = `
     const answers = ${JSON.stringify(answers)}
     globalThis.fetch = async (url) => {
@@ -17,10 +18,17 @@ function check(answers: Record<string, string>) {
       "--import",
       `data:text/javascript,${encodeURIComponent(stub)}`,
       "../deploy/check-online.mjs",
-      "https://page.example",
-      "https://lossify.onrender.com",
+      ...args,
     ],
     { encoding: "utf8", timeout: 20_000 }
+  )
+  return stdout
+}
+function check(answers: Record<string, string>) {
+  const stdout = run(
+    answers,
+    "https://page.example",
+    "https://lossify.onrender.com"
   )
   return (n: number) =>
     stdout
@@ -56,4 +64,37 @@ describe("the check of the page online", () => {
     expect(direct("+200 {}")).toMatch(/WRONG .*ORIGIN_SECRET is missing/)
     expect(direct("403 <h1>Forbidden</h1>")).toContain("WRONG")
   }, 60_000)
+
+  it("says at once that there is no server yet, instead of waiting for one", () => {
+    const { routes } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
+      routes: { dest?: string }[]
+    }
+    const isSet = !routes.some(({ dest }) => dest?.includes("not-set.invalid"))
+    const said = run(
+      { ...PAGE, "https://page.example/api/health": "502" },
+      "https://page.example",
+      ...(isSet ? ["https://not-set.invalid"] : [])
+    )
+    expect(said).toMatch(/ 5 {2}WRONG {2}The page has no server yet/)
+    expect(said).not.toContain("log at Render")
+  }, 30_000)
+
+  it("knows our server from another one, before its address is published", () => {
+    const at = "https://lossify.onrender.com"
+    const look = (config: string, health = `200 ${HEALTH}`) =>
+      run(
+        { [`${at}/api/health`]: health, [`${at}/api/auth/config`]: config },
+        "--server",
+        at
+      )
+    expect(look("403")).toMatch(
+      /12 {2}OK [^]*Everything that can be seen from outside is right/
+    )
+    expect(look("+200 {}")).toMatch(/12 {2}WRONG .*ORIGIN_SECRET is missing/)
+    for (const foreign of ["200 <p>Hello</p>", "404", "403 <h1>No</h1>"])
+      expect(look(foreign)).toMatch(/12 {2}WRONG .*Do not publish this address/)
+    for (const wrong of ["https://a.example", "https://a.b.onrender.com"])
+      expect(run({}, "--server", wrong)).toMatch(/12 {2}WRONG/)
+    expect(run({}, "--server")).toBe("")
+  }, 90_000)
 })
