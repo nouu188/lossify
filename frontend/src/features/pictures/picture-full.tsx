@@ -68,7 +68,7 @@ export function PictureFull({
   const { pictures: t } = useTexts("pictures")
   const popup = useRef<HTMLDivElement>(null)
   const item = items[at]
-  const sharp = useSharp(item.id)
+  const sharp = useSharp(item.id, item.sharp)
   const zoom = useZoom(sharp.round)
   const place = { at: at + 1, all: items.length }
   const said = usePageVoice(

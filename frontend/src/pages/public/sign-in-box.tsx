@@ -5,11 +5,12 @@ import {
   useGoogleLoginMutation,
 } from "@/app/api/endpoints/auth"
 import { CopyButton } from "@/components/shared/copy-button"
+import { StartingNote } from "@/components/states/starting-note"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { inAppHere, maybeInApp } from "@/lib/in-app-browser"
-import { problemMessage } from "@/lib/problem"
+import { isBecause, problemMessage } from "@/lib/problem"
 import { DevSignIn } from "@/pages/public/dev-sign-in"
 import { GoogleButton } from "@/pages/public/google-button"
 import { OpenInBrowser } from "@/pages/public/open-in-browser"
@@ -66,13 +67,17 @@ function WaysToSignIn({ address }: { address: string }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {failure && (
         <p role="alert" className="text-destructive-text">
-          {failure.error
-            ? problemMessage(failure.error, t.failed)
-            : t.cancelled}
+          {!failure.error
+            ? t.cancelled
+            : isBecause(failure.error, "database-full")
+              ? t.full
+              : problemMessage(failure.error, t.failed)}
         </p>
       )}
 
       {slowConfig && <Skeleton className="h-11 w-70 rounded-full" />}
+      {/* Also while somebody who has pressed Google's button waits. */}
+      <StartingNote />
       {clientId && (
         <div className="grid gap-3">
           <GoogleButton

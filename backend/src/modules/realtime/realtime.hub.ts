@@ -1,10 +1,13 @@
 import {
   BeforeApplicationShutdown,
+  Inject,
   Injectable,
   MessageEvent,
+  Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
+  NEVER,
   Observable,
   Subject,
   defer,
@@ -19,6 +22,9 @@ import {
   timer,
 } from 'rxjs';
 import { AppError } from '../../common/app-error';
+import { ENV } from '../../config/env';
+import type { Env } from '../../config/env';
+import { EVENTS_BYE } from '../../contracts/constants';
 import { because } from '../../contracts/problems';
 import type { WireEvent } from '../../contracts/api';
 
@@ -51,7 +57,6 @@ export interface StreamViewer {
 
 /** How soon a phone finds out that its line is dead. The same number is in the page (use-realtime.ts). */
 const HEARTBEAT_MS = 10_000;
-const MAX_LIFETIME_MS = 30 * 60_000; // forces periodic re-auth; browser reconnects by itself
 /* One stream per visible tab is normal. These stop a script from filling the memory. */
 const MAX_PER_PERSON = 10;
 const MAX_OPEN = 1000;
@@ -88,14 +93,22 @@ export class RealtimeHub implements BeforeApplicationShutdown {
   private seq = 0;
   private readonly open = new Set<{ memberId: string }>();
   private readonly changes$ = new Subject<HubEvent>();
-  private readonly kick$ = new Subject<string>();
+  /** Of a member or a session. null: everybody. */
+  private readonly kick$ = new Subject<string | null>();
   private readonly shutdown$ = new Subject<void>();
   private readonly heartbeat$ = interval(HEARTBEAT_MS).pipe(share()); // ONE timer for all streams
+  /** Then the page opens a new one, and access is checked again. */
+  private readonly lifetimeMs: number;
+
+  constructor(@Optional() @Inject(ENV) env?: Env) {
+    this.lifetimeMs = (env?.STREAM_SECONDS ?? 1_800) * 1_000;
+  }
 
   get connectionCount(): number {
     return this.open.size;
   }
-  private get lastId(): string {
+  /** Of the last event. Whoever knows the same one has missed nothing. */
+  get lastId(): string {
     return `${this.epoch}-${this.seq}`;
   }
 
@@ -115,6 +128,17 @@ export class RealtimeHub implements BeforeApplicationShutdown {
 
   disconnectSession(sessionId: string): void {
     this.kick$.next(sessionId);
+  }
+
+  /** Another process answers from now on: whoever listens here would hear nothing any more. */
+  disconnectAll(): void {
+    this.kick$.next(null);
+  }
+
+  /** Nobody can say what has changed: every page comes back, hears another id, and loads everything again. */
+  startOver(): void {
+    this.seq++;
+    this.disconnectAll();
   }
 
   /** Fails with 429 before anything is sent when too many streams are open. */
@@ -142,16 +166,33 @@ export class RealtimeHub implements BeforeApplicationShutdown {
       const ping$ = this.heartbeat$.pipe(
         map((): MessageEvent => ({ type: 'ping', id: this.lastId, data: '1' })),
       );
-      return merge(hello$, changes$, ping$).pipe(
+      // Not all at once, when many have opened theirs at the same moment.
+      const lifetime = this.lifetimeMs * (0.9 + Math.random() * 0.1);
+      const over$ = timer(lifetime).pipe(share());
+      const bye$ = over$.pipe(
+        map((): MessageEvent => ({
+          type: EVENTS_BYE,
+          id: this.lastId,
+          data: '1',
+        })),
+      );
+      return merge(
+        merge(hello$, changes$, ping$).pipe(takeUntil(over$)),
+        bye$,
+      ).pipe(
         takeUntil(
           merge(
             this.shutdown$,
             this.kick$.pipe(
-              filter((id) => id === viewer.memberId || id === viewer.sessionId),
+              filter(
+                (id) =>
+                  id === null ||
+                  id === viewer.memberId ||
+                  id === viewer.sessionId,
+              ),
             ),
-            timer(
-              Math.min(MAX_LIFETIME_MS + Math.random() * 60_000, sessionLeftMs),
-            ),
+            // A longer time does not fit into a timer.
+            sessionLeftMs <= lifetime ? timer(sessionLeftMs) : NEVER,
           ),
         ),
         finalize(() => {
@@ -161,7 +202,7 @@ export class RealtimeHub implements BeforeApplicationShutdown {
     });
   }
 
-  private assertFree(memberId: string): void {
+  assertFree(memberId: string): void {
     const own = [...this.open].filter((c) => c.memberId === memberId).length;
     if (own >= MAX_PER_PERSON)
       throw new AppError(429, 'rate-limited', because('too-many-tabs'));

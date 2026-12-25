@@ -32,6 +32,7 @@ export const noBackstage: BackstageDto = {
   endsAt: new Date(NOW + 50 * 24 * 60 * MINUTE).toISOString(),
   keptUntil: "2029-01-14T12:00:00.000Z",
   before: null,
+  paused: null,
 }
 
 const DAY = 24 * 60

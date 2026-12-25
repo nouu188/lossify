@@ -8,7 +8,6 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Body$ } from '../../common/zod.pipe';
 import { CurrentViewer, Public } from '../../common/request-context';
@@ -46,7 +45,6 @@ export class AuthController {
 
   @Get('config')
   @Public()
-  @SkipThrottle()
   config(): AuthConfigDto {
     return {
       googleClientId: this.auth.googleClientId,

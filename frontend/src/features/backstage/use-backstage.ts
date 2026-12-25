@@ -5,8 +5,12 @@ import {
   useGetBackstageQuery,
 } from "@/app/api/endpoints/backstage"
 import { useSession } from "@/app/session/use-session"
-import type { BackstageDto, BackstagePictureDto } from "@/contracts/api"
-import { inWords, type Because } from "@/contracts/problems"
+import type {
+  BackstageDto,
+  BackstagePictureDto,
+  PicturesPausedDto,
+} from "@/contracts/api"
+import { because, inWords, type Because } from "@/contracts/problems"
 import { useWaiting, type Waiting } from "@/features/backstage/use-waiting"
 import { useFormat } from "@/hooks/use-format"
 import { useTexts } from "@/texts"
@@ -34,18 +38,24 @@ export interface BackstagePicture {
   because?: Because
   /** Taken for an earlier show at the same place: only to look at. */
   isEarlier?: boolean
+  /** The server sends only the small one until next month, and `sharp` is that one. */
+  isSmallOnly?: boolean
 }
 
 const fromServer = (
   spaceId: string,
   one: BackstagePictureDto,
   names: BackstageDto["names"],
-  memberId: string | null
+  memberId: string | null,
+  isSmallOnly: boolean
 ): BackstagePicture => ({
   id: one.id,
   spaceId,
   small: backstageFile({ sid: spaceId, id: one.id }, "small"),
-  sharp: backstageFile({ sid: spaceId, id: one.id }, "picture"),
+  sharp: backstageFile(
+    { sid: spaceId, id: one.id },
+    isSmallOnly ? "small" : "picture"
+  ),
   by: (one.by && names[one.by]) || null,
   isOwn: one.by !== null && one.by === memberId,
   note: one.note,
@@ -53,6 +63,7 @@ const fromServer = (
   addedAt: one.addedAt,
   isKept: one.isKept,
   is: "here",
+  isSmallOnly,
 })
 const fromHere = (one: Waiting): BackstagePicture => ({
   id: one.id,
@@ -70,18 +81,31 @@ const fromHere = (one: Waiting): BackstagePicture => ({
   because: one.state === "refused" ? one.because : undefined,
 })
 
-/** The pictures of a show, oldest first, together with the reader's own that wait here. */
+/** Why some pictures are not sent this month, or why they are small. */
+export const whyPaused = ({ what, until }: PicturesPausedDto) =>
+  because(what === "all" ? "pictures/paused" : "pictures/large-paused", {
+    from: until,
+  })
+
+const NONE: BackstagePictureDto[] = []
+
+/**
+ * The pictures of a show, oldest first, together with the reader's own that wait here. Those that the server does not send
+ * until next month are left out: `dto.paused` says so, and a page says it instead of them.
+ */
 export function useBackstage(spaceId: string, { skip = false } = {}) {
   const { memberId } = useSession()
   const query = useGetBackstageQuery(spaceId, { skip: skip || !spaceId })
   const waiting = useWaiting(skip ? undefined : spaceId)
   const { data: dto, fulfilledTimeStamp: readAt = 0 } = query
+  const paused = dto?.paused?.what
+  const isSmallOnly = paused === "large"
   const pictures = useMemo(() => {
-    const there = (dto?.pictures ?? []).map((one) =>
-      fromServer(spaceId, one, dto!.names, memberId)
+    const there = (paused === "all" ? NONE : (dto?.pictures ?? [])).map((one) =>
+      fromServer(spaceId, one, dto!.names, memberId, isSmallOnly)
     )
     // An answer that got lost: it waits here, and is there already.
-    const arrived = new Set(there.map(({ id }) => id))
+    const arrived = new Set(dto?.pictures.map(({ id }) => id))
     const here = (waiting ?? []).filter(
       ({ id, arrivedAt }) =>
         !arrived.has(id) &&
@@ -91,14 +115,14 @@ export function useBackstage(spaceId: string, { skip = false } = {}) {
     return [...there, ...here.map(fromHere)].sort((a, b) =>
       a.takenAt.localeCompare(b.takenAt)
     )
-  }, [dto, spaceId, memberId, waiting, readAt])
+  }, [dto, paused, isSmallOnly, spaceId, memberId, waiting, readAt])
   const before = useMemo(
     () =>
-      (dto?.before?.pictures ?? []).map((one) => ({
-        ...fromServer(spaceId, one, {}, null),
+      (paused === "all" ? NONE : (dto?.before?.pictures ?? [])).map((one) => ({
+        ...fromServer(spaceId, one, {}, null, isSmallOnly),
         isEarlier: true,
       })),
-    [dto, spaceId]
+    [dto, paused, isSmallOnly, spaceId]
   )
   return {
     dto,

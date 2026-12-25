@@ -1,3 +1,16 @@
+import type { Hosting, Place } from "@/lib/hosting"
+
+const PLACES: Record<Place, string> = {
+  singapore: "Singapore",
+  tokyo: "Tokyo, Japan",
+  mumbai: "Mumbai, India",
+  ireland: "Ireland",
+  frankfurt: "Frankfurt, Germany",
+  virginia: "Virginia, United States",
+  ohio: "Ohio, United States",
+  oregon: "Oregon, United States",
+}
+
 /**
  * What Lossify does with what it knows about people, for everyone who opens /privacy, also before they sign in. Every
  * line must stay true of the code (SECURITY.md, "The walls") and say the same in both languages.
@@ -58,6 +71,13 @@ export const privacy = {
       "Anthropic, an AI company in the United States: your messages, only after you agree to use Lossify AI. When others in your club use it, details about you can be sent with a code instead of your name. You can opt out under Me.",
     ],
   },
+  /** Under "Other companies", before them, where Lossify is not on a server of its own. `null`: nobody has set the place. */
+  online: ({ server, data }: Hosting): string[] => [
+    "Vercel sends you the pages. Whatever goes between you and Lossify passes through it, so it can see that and your IP address.",
+    `Render runs the server${server ? ` in ${PLACES[server]}` : ""}. It can see whatever passes through the server.`,
+    `Turso keeps the database${data ? ` in ${PLACES[data]}` : ""}. Everything Lossify stores is there, including the backstage pictures.`,
+    "Vercel and Render may keep a log of requests for a time, with IP addresses and page addresses. The address of a private calendar or an invite link opens it for anyone who has it.",
+  ],
   rights: {
     title: "Your rights",
     list: [

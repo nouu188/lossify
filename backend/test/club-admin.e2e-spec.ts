@@ -35,6 +35,7 @@ import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
 import { http } from './helpers/http';
 import { createTestApp } from './helpers/test-app';
+import { everybodyLooks } from './helpers/turns';
 
 /** Starting and deleting a club, and its history. Overview and charts have their own file. */
 describe('club admin (e2e)', () => {
@@ -1307,10 +1308,12 @@ describe('club admin (e2e)', () => {
       (...args: string[]) =>
         promisify(execFile)('npx', ['tsx', `scripts/${script}.ts`, ...args], {
           env: { ...process.env, ANTHROPIC_API_KEY: '' },
-        }).then(
-          ({ stdout }) => ({ ok: true, output: stdout }),
-          (e: { stderr: string }) => ({ ok: false, output: e.stderr }),
-        );
+        })
+          .then(
+            ({ stdout }) => ({ ok: true, output: stdout }),
+            (e: { stderr: string }) => ({ ok: false, output: e.stderr }),
+          )
+          .finally(everybodyLooks);
     const allowAi = command('allow-ai');
     const listClubs = command('list-clubs');
     const deleteClub = command('delete-club');

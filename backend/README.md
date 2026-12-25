@@ -1,6 +1,6 @@
 # Lossify backend
 
-NestJS 11 API on Prisma 7 with a SQLite file database. No database server, no Docker.
+NestJS 11 API on Prisma 7 with a SQLite file database. No database server, no Docker. The same server can also keep its data online, at Turso: see "Database online" below.
 
 ## Run it
 
@@ -23,14 +23,17 @@ yarn start:dev                # http://localhost:3000/api
 | `yarn lint` / `yarn lint:fix` | ESLint and Prettier: check only / correct the files |
 | `yarn test` | unit specs (`src/**/*.spec.ts`) |
 | `yarn test:e2e` | the whole API against its own SQLite file, security tests included |
+| `yarn test:online` | the same tests with the database online, against a stand-in for Turso on this computer (`scripts/fake-turso.ts`) |
 | `yarn db:migrate` / `yarn db:deploy` | `prisma migrate dev` / `migrate deploy` |
 | `yarn db:seed` | demo club; deletes every row first. `SEED_LANGUAGE=en` for English |
-| `yarn db:reset` | drop, migrate and seed. Never on production |
+| `yarn db:reset` | drop, migrate and seed. Never on production, and only for a file |
+| `yarn db:move --from <address> --to <address>` | copies a database, with its pictures, from a file to Turso or back. Compares everything at the end. Deletes nothing, and the new place has to be empty |
+| `yarn db:try` | asks a new database at Turso whether it does what Lossify needs. Changes nothing that is in it |
 | `yarn club:create "<name>" <admin email>` | starts a real club with one admin and no invite link |
 | `yarn club:list` | every club: id, name, people, shows, start, last sign-in |
 | `yarn club:delete <id>` | says what would go; with `--yes` it deletes the club and everything in it. Accounts stay until 30 days after their last sign-in, or longer if they are in another club |
 | `yarn club:ai "<name or id>" on\|off` | lets a club use the AI key of this server, or takes that back. Clubs from `club:create` may use it; clubs that people start in the app may not until you say so |
-| `yarn db:backup` | `VACUUM INTO backups/lossify-<YYYYMMDD-HHmm>.db` (safe while running) |
+| `yarn db:backup` | `VACUUM INTO backups/lossify-<YYYYMMDD-HHmm>.db` (safe while running). Online: everything into one such file, the backstage pictures too |
 | `../scripts/sync-contracts.sh --check` | fails if the copies of `contracts/*.ts` drift |
 | `node ../scripts/check-advisories.mjs` | known security problems in the packages of both apps |
 
@@ -61,6 +64,30 @@ The rest is on you:
 - [ ] Only for folders in Lossify's own gallery and for sorting them together: `GOOGLE_DRIVE_API_KEY` ("Pictures from Google Drive" below)
 - [ ] Never `yarn db:seed` or `yarn db:reset`. The seed refuses production and any database with a Google account in it; `db:reset` drops every table before anyone can refuse
 - [ ] Once a month: `node ../scripts/check-advisories.mjs`, then update what it names
+
+## Database online
+
+For a host without a disk that stays, such as a free one. `deploy/ONLINE.md` leads through it step by step; `render.yaml` in the root of the repository is what Render sets up. How it works inside: "Database online" in `ARCHITECTURE.md`.
+
+- `DATABASE_URL=libsql://<database>.turso.io` and `DATABASE_TOKEN=<its token>`. No token in the address: addresses end up in logs. The server makes the tables itself at its first start and changes them by itself with a new version.
+- **One server for each database.** While a new one takes over (a deploy), the old one can save nothing any more, and people see "Lossify is starting" for a moment.
+- Whatever somebody changes by hand on the page of Turso is seen only after the next start. The scripts `club:*` and `db:backup` can run while the server does; after a `club:*` that changes something, the server fetches everything again by itself within ten seconds.
+- When Turso does not answer, or a limit of its plan is reached, people go on reading and are told that nothing can be saved.
+- `FIRST_CLUB_NAME` and `FIRST_ADMIN_EMAIL` make the first club while there is none, for a host without a terminal. Afterwards they do nothing.
+
+| Variable | For a host in front and little to spend |
+|---|---|
+| `ORIGIN_SECRET` | at least 32 characters. Only requests with it in the header `x-origin-secret` are answered, except `GET /api/health`. All others get an empty 403. The host that sends the page adds it. Then `x-vercel-forwarded-for`, or `x-real-ip`, is believed, and `TRUSTED_PROXY` is not used |
+| `STREAM_SECONDS` | how long one connection for live updates lasts (1,800). Shorter than the host in front allows, so that it ends with a goodbye and the page opens the next one at once |
+| `COMPRESS` | `true`: the server makes its answers smaller itself |
+| `SENT_MAX_MB` | what the host lets this server send in a calendar month, in MB. All that it sends counts. From 70 % on only small backstage pictures go out, from 84 % on none, until the first of the next month, so that the rest of Lossify goes on. `0`: no limit |
+
+Try it here, without an account:
+
+```bash
+npx tsx scripts/fake-turso.ts ./dev-online.db 5599 70      # 70: milliseconds of each trip
+DATABASE_URL=http://127.0.0.1:5599 DATABASE_TOKEN=stand-in-token-1234567890 yarn start:dev
+```
 
 ## Environment
 
@@ -129,7 +156,7 @@ For a club that posts as a Facebook page, from Meta's documents and guides of 20
 People take pictures in the app for the show they are in. They need nothing to be set up. The files lie beside the database, in `<database file>.pictures`; the server makes the folder, and only its own account can read it. We expect about 60 pictures of 300 kB for a show, and they end 30 days after it, so a club should need far less than the 1 GB it can have.
 
 - **Moving the server:** stop it, copy the folder together with the database, and start the new one only after both are there. Without the folder the pictures are lost, everything else works.
-- **Backup:** `yarn db:backup` does not copy them and says so. A picture that somebody deleted has to be gone, and in a backup it would not be. If a club wants to keep pictures, an admin downloads all of a show in one file, with a folder for each day.
+- **Backup:** `yarn db:backup` does not copy the files and says so. (With a database online they are in it: there they are rows, and the backup is the only copy.) A picture that somebody deleted has to be gone, and in a backup it would not be. If a club wants to keep pictures, an admin downloads all of a show in one file, with a folder for each day.
 - **After going back to a backup:** pictures that came later are gone, and ones that were deleted since come back as empty tiles. Anybody in the show can delete those.
 - **Deleting a club with `yarn club:delete`:** the running server erases the files within about twenty minutes, otherwise it does so at the next start.
 - **People in the pictures:** Lossify does not know how old anybody is. Say at the first rehearsal that pictures are taken, who sees them (everybody in the show and club admins) and that everybody can delete the ones they are in. With members under 18 ask their parents first, or turn it off under Club, Settings: then only admins add pictures. This is our advice, not a lawyer's.
@@ -145,7 +172,7 @@ AI_BASE_URL=http://127.0.0.1:4010 ANTHROPIC_API_KEY=demo yarn start:dev
 
 Then turn it on under Club, Settings (club admin) and in the assistant itself.
 
-Run exactly one API process per database: the realtime hub is in memory.
+Run exactly one API process per database: the realtime hub is in memory, and so is what an undo needs.
 
 ### Isolated databases for parallel work
 
@@ -154,6 +181,8 @@ Run exactly one API process per database: the realtime hub is in memory.
 ```bash
 E2E_DB_FILE=./test/e2e-u3.db yarn test:e2e lineup
 ```
+
+`yarn test:online` takes the same variable. `E2E_TRIP_MS=70` makes each trip to the stand-in as long as a real one (default 1).
 
 A private live server for curl checks: `DATABASE_URL=file:./dev-u2.db npx prisma migrate deploy && DATABASE_URL=file:./dev-u2.db PORT=3002 DEV_LOGIN_ENABLED=true DEV_LOGIN_CODE=lossify-dev yarn start:dev`.
 

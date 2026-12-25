@@ -22,7 +22,7 @@ import { useTexts } from "@/texts"
 /** What the row needs of the pictures. On Home there is no more of them. */
 export type RowPictures = Pick<
   HomeBackstageDto,
-  "spaceId" | "count" | "mayAdd" | "wantsStage"
+  "spaceId" | "count" | "mayAdd" | "wantsStage" | "paused"
 > & {
   /** `addedAt` null: only on this device. */
   pictures: { id: string; addedAt: string | null; isOwn: boolean }[]
@@ -72,8 +72,10 @@ export function BackstageRow({
     all: about.count + here.length,
   })
 
+  // Until next month there are none to look at. The album says why.
+  const isPaused = about.paused?.what === "all"
   // So that a press shows the first new one at once, with who took it.
-  const hasFresh = fresh.length > 0
+  const hasFresh = fresh.length > 0 && !isPaused
   useEffect(() => {
     if (!hasFresh) return
     fullCode.loadAhead()
@@ -90,10 +92,11 @@ export function BackstageRow({
   const small = (id: string) => backstageFile({ sid: spaceId, id }, "small")
   // On top lies what the words are about.
   const isFirst = new Set(fresh.map(({ id }) => id))
-  const prints = [
-    ...about.pictures.filter(({ id }) => !isFirst.has(id)),
-    ...fresh,
-  ]
+  const prints = (
+    isPaused
+      ? []
+      : [...about.pictures.filter(({ id }) => !isFirst.has(id)), ...fresh]
+  )
     .slice(-3)
     .map(({ id }) => small(id))
     .concat([...waiting, ...stuck].map((one) => one.address))
@@ -101,7 +104,7 @@ export function BackstageRow({
   const press = () => {
     if (line.opens === "stuck")
       run.open({ spaceId, kind: "stuck", ids: stuck.map(({ id }) => id) })
-    else if (line.opens === "fresh")
+    else if (line.opens === "fresh" && !isPaused)
       run.open({ spaceId, kind: "fresh", ids: fresh.map(({ id }) => id) })
     else void navigate(albumOf(spaceId))
   }
@@ -154,10 +157,12 @@ export function BackstageRow({
               onClick={press}
               className="group/pile flex min-h-14 min-w-0 flex-1 basis-40 items-center gap-3 rounded-lg text-left"
             >
-              <Pile
-                pictures={prints}
-                className="transition-transform duration-(--duration-base) ease-(--ease-standard) group-active/pile:scale-97"
-              />
+              {prints.length > 0 && (
+                <Pile
+                  pictures={prints}
+                  className="transition-transform duration-(--duration-base) ease-(--ease-standard) group-active/pile:scale-97"
+                />
+              )}
               {words}
             </button>
           ) : (

@@ -138,6 +138,6 @@ it("says why it can't be brought back, and offers no second try", async () => {
   press(/^Delete my idea/)
   await said()
   press("Undo")
-  expect(await screen.findByText(/too late to undo/i)).toBeVisible()
+  expect(await screen.findByText(/can no longer be undone/i)).toBeVisible()
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
 })

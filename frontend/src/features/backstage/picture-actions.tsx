@@ -85,6 +85,7 @@ export function TakeBackstage({ picture }: { picture: BackstagePicture }) {
       const file =
         ready?.id === id ? ready.file : await fileOf(picture, timeZone)
       await takeFiles([file])
+      if (picture.isSmallOnly) notify.line(t.tookSmall)
     } catch {
       notify.error(shares ? t.notShared : t.notDownloaded)
     }

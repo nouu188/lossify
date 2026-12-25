@@ -1025,7 +1025,7 @@ describe('coordinator (e2e)', () => {
       const late = await restore(w, removed);
       expect(late.status).toBe(404);
       expect((late.body as ProblemDto).detail).toBe(
-        "It's too late to undo this.",
+        'This can no longer be undone.',
       );
       now.mockRestore();
       expect((await restore(w, removed, w.chu)).status).toBe(200);

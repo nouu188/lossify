@@ -1,4 +1,6 @@
 import { firstValueFrom } from 'rxjs';
+import { envSchema } from '../../config/env';
+import type { MessageEvent } from '@nestjs/common';
 import type { Subscription } from 'rxjs';
 import { RealtimeHub } from './realtime.hub';
 import type { StreamViewer } from './realtime.hub';
@@ -177,6 +179,52 @@ describe('RealtimeHub', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('says goodbye after its time, so that the page opens the next one at once', () => {
+    jest.useFakeTimers();
+    try {
+      const hub = new RealtimeHub(envSchema.parse({ STREAM_SECONDS: '100' }));
+      const seen: MessageEvent[] = [];
+      let isOver = false;
+      hub.stream(person()).subscribe({
+        next: (event) => seen.push(event),
+        complete: () => (isOver = true),
+      });
+      hub.publish(change);
+      jest.advanceTimersByTime(89_000);
+      expect(isOver).toBe(false);
+      expect(seen.map((e) => e.type)).not.toContain('bye');
+      jest.advanceTimersByTime(11_000);
+      expect(isOver).toBe(true);
+      expect(seen.at(-1)).toMatchObject({ type: 'bye', id: hub.lastId });
+      expect(seen.filter((e) => e.type === 'bye')).toHaveLength(1);
+      expect(hub.connectionCount).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('ends all streams without a goodbye when another process answers from now on', () => {
+    const hub = new RealtimeHub();
+    const types: unknown[] = [];
+    opened.push(hub.stream(person()).subscribe((e) => types.push(e.type)));
+    const streams = [open(hub, person()), open(hub, person({ memberId: 'x' }))];
+    hub.disconnectAll();
+    expect(streams.map((s) => s.completed)).toEqual([true, true]);
+    expect(types).toEqual(['hello']);
+    expect(open(hub, person()).completed).toBe(false);
+  });
+
+  it('begins with another id after something was saved that nobody was told', () => {
+    const hub = new RealtimeHub();
+    const stream = open(hub, person());
+    const before = hub.lastId;
+    hub.startOver();
+    expect(stream.completed).toBe(true);
+    // Otherwise the page would think that it has missed nothing.
+    expect(hub.lastId).not.toBe(before);
+    expect(hub.lastId.split('-')[0]).toBe(before.split('-')[0]);
   });
 
   it('refuses the 11th stream of one person until another one closes', () => {

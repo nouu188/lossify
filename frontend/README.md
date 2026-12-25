@@ -12,7 +12,7 @@ React and TypeScript app for the Lossify club planner. How to run everything: `R
 | `yarn test` | Vitest: rules, hooks and components |
 | `yarn build` | Type check, then production build |
 
-Environment (optional): `VITE_PORT` sets the dev server port; `API_TARGET` changes the backend the proxy talks to.
+Environment (optional): `VITE_PORT` sets the dev server port; `API_TARGET` changes the backend the proxy talks to. For a page online: `VITE_HOSTED`, `VITE_DATA_REGION` and `VITE_SERVER_REGION` (`deploy/ONLINE.md`); a build at Vercel sets the first by itself.
 
 ## Multiple frontends (one backend)
 

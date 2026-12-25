@@ -1,7 +1,6 @@
 import {
   Inject,
   Injectable,
-  Logger,
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
@@ -14,6 +13,7 @@ import {
   notFound,
   validation,
 } from '../../common/app-error';
+import { BackgroundJobs } from '../../common/background-jobs';
 import { lockSpace } from '../../common/db-locks';
 import { parseCover } from '../../common/json-columns';
 import { assertRoom } from '../../common/limits';
@@ -37,6 +37,7 @@ import {
   zonedParts,
 } from '../../contracts/logic';
 import { because, why } from '../../contracts/problems';
+import { DatabaseUnavailable } from '../../database/online/unavailable';
 import { PrismaService } from '../../database/prisma.service';
 import type {
   BackstagePicture,
@@ -53,8 +54,9 @@ import {
   whyNotAdd,
 } from './backstage-rules';
 import { cleanJpeg } from './jpeg';
-import { PictureFiles } from './picture-files';
-import type { PictureSize } from './picture-files';
+import { PictureBudget } from './picture-budget';
+import { PictureStore } from './picture-store';
+import type { PictureSize } from './picture-store';
 import { zip } from './zip';
 
 /** News about new pictures: at most one line in this time and show, however many send. */
@@ -70,8 +72,6 @@ const SWEEP_EVERY = 10 * MINUTE;
 export class BackstageService
   implements OnApplicationBootstrap, OnModuleDestroy
 {
-  private readonly log = new Logger('Backstage');
-  private timer?: NodeJS.Timeout;
   /** Shows that had news a moment ago, and whether there is more to tell. */
   private readonly news = new Map<
     string,
@@ -82,21 +82,19 @@ export class BackstageService
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly hub: RealtimeHub,
-    private readonly files: PictureFiles,
+    private readonly files: PictureStore,
+    private readonly budget: PictureBudget,
+    private readonly jobs: BackgroundJobs,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   onApplicationBootstrap(): void {
-    const sweep = () =>
-      void this.sweep().catch((error: unknown) =>
-        this.log.error(error instanceof Error ? error.stack : String(error)),
-      );
-    sweep();
-    this.timer = setInterval(sweep, SWEEP_EVERY).unref();
+    this.jobs.every(SWEEP_EVERY, 'Clearing backstage pictures', () =>
+      this.sweep(),
+    );
   }
 
   onModuleDestroy(): void {
-    clearInterval(this.timer);
     for (const { timer } of this.news.values()) clearTimeout(timer);
   }
 
@@ -110,7 +108,11 @@ export class BackstageService
       orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
     });
     const show = space.eventAt.getTime();
-    const mayAdd = this.env.PICTURES_MAX_MB > 0 && !whyNotAdd(access, now);
+    const paused = await this.budget.paused(now);
+    const mayAdd =
+      this.env.PICTURES_MAX_MB > 0 &&
+      paused?.what !== 'all' &&
+      !whyNotAdd(access, now);
     const last = await this.lastShowHere(access);
     return {
       pictures: rows.map(toDto),
@@ -120,6 +122,7 @@ export class BackstageService
         ),
       ),
       mayAdd,
+      paused,
       wantsStage:
         mayAdd &&
         access.canManage &&
@@ -163,6 +166,7 @@ export class BackstageService
     if (known) return { isThere: known.removedAt === null };
     const refusal = whyNotAdd(access, Date.now());
     if (refusal) throw refusal;
+    await this.budget.assertOpen('small');
     const picture = sent.picture && cleanJpeg(sent.picture);
     const small =
       sent.small &&
@@ -237,11 +241,16 @@ export class BackstageService
         });
       });
     } catch (error) {
-      await this.files.remove(fileId);
+      const isAway = error instanceof DatabaseUnavailable;
+      // While nobody knows whether the row is there, its files stay. The clean-up takes them if it is not.
+      if (!(isAway && error.maybeSaved))
+        await this.files.remove(fileId).catch(() => {});
       // The same picture twice at the same moment, or deleted while it was on its way: the other one won.
-      const other = await this.known(id, access);
-      if (other) return { isThere: other.removedAt === null };
-      throw error;
+      const now = await this.known(id, access).catch((later: unknown) => {
+        throw later instanceof DatabaseUnavailable ? error : later;
+      });
+      if (!now) throw error;
+      if (now.fileId !== fileId) return { isThere: now.removedAt === null };
     }
     this.tellSoon(access);
     return { isThere: true };
@@ -260,6 +269,7 @@ export class BackstageService
   }
 
   async read(fileId: string, size: PictureSize): Promise<Buffer> {
+    await this.budget.assertOpen(size);
     const bytes = await this.files.read(fileId, size);
     if (!bytes) throw notFound();
     return bytes;
@@ -410,6 +420,8 @@ export class BackstageService
       orderBy: [{ takenAt: 'asc' }, { id: 'asc' }],
     });
     if (rows.length === 0) throw notFound();
+    // `bytes` counts the small ones too, so this is rather too much.
+    await this.budget.assertRoomFor(rows.reduce((sum, r) => sum + r.bytes, 0));
     const { files } = this;
     const { timezone } = access.workspace;
     return zip(

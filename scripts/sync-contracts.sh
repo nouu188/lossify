@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/contracts"
 TARGETS=("$ROOT/backend/src/contracts" "$ROOT/frontend/src/contracts")
-FILES=(ai.ts api.ts constants.ts language.ts links.ts logic.ts problem-words.ts problems.ts)
+FILES=(ai.ts api.ts constants.ts language.ts links.ts logic.ts page-policy.ts problem-words.ts problems.ts)
 status=0
 for dir in "${TARGETS[@]}"; do
   mkdir -p "$dir"

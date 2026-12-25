@@ -3,6 +3,7 @@ import { Blob as NodeBlob } from "node:buffer"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { forgetServer } from "@/app/api/server-watch"
 import { fakeIndexedDb } from "@/features/backstage/fake-indexed-db.fixture"
 import { hasWaiting } from "@/features/backstage/here"
 import {
@@ -42,6 +43,7 @@ let db: ReturnType<typeof fakeIndexedDb>
 let news: [string, Became][]
 let stop: () => void
 beforeEach(() => {
+  forgetServer()
   db = fakeIndexedDb()
   vi.stubGlobal("indexedDB", db.indexedDB)
   vi.stubGlobal("Blob", NodeBlob)
@@ -148,7 +150,7 @@ describe("the queue", () => {
   it("waits an hour when the day is full, and only for this show", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: 1000 })
     const requests = stubApi(({ url }) =>
-      url.includes("/s/")
+      url.includes("/spaces/s/")
         ? problem(409, {
             reason: "backstage/max-day",
             values: { max: 30 },
@@ -169,7 +171,43 @@ describe("the queue", () => {
     ])
     vi.setSystemTime(1000 + 3_600_001)
     await flush("u")
-    expect(asked(requests).slice(2)).toEqual(["PUT a"])
+    // After so long the server may sleep: first whether it is there, then the bytes.
+    expect(asked(requests).slice(2)).toEqual([
+      "GET health",
+      "HEAD favicon.svg",
+      "PUT a",
+    ])
+  })
+
+  it.each([
+    { reason: "database-full", saved: "no" },
+    { reason: "pictures/paused", values: { from: "2027-01-01" } },
+  ])(
+    "waits an hour too with $reason, and does not call that tomorrow",
+    async (why) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+      const requests = stubApi(() => problem(503, why))
+      await keep(facts("a"), files)
+      await flush("u")
+      expect(news).toEqual([["a", { is: "later", because: undefined }]])
+      vi.setSystemTime(Date.now() + 60_000)
+      await flush("u")
+      expect(asked(requests)).toEqual(["PUT a"])
+      expect(await countHeld()).toBe(1)
+    }
+  )
+
+  it("keeps a picture when a proxy answers for a server that is starting, even with a page that says OK", async () => {
+    stubApi(
+      () =>
+        new Response("<!doctype html>Starting", {
+          headers: { "content-type": "text/html" },
+        })
+    )
+    await keep(facts("a"), files)
+    await flush("u")
+    expect(news).toEqual([["a", { is: "later", because: undefined }]])
+    expect(await countHeld()).toBe(1)
   })
 
   it("sends nothing of somebody else", async () => {

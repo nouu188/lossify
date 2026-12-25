@@ -1,9 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { BackgroundJobs } from '../../common/background-jobs';
 import { logSecurity } from '../../common/security-log';
 import { HISTORY, LIMITS, UNUSED_CLUB_DAYS } from '../../contracts/api';
 import { FORMER_MEMBER, REPLY_NOTE_DAYS } from '../../contracts/constants';
@@ -24,29 +20,14 @@ const PASSED_POLL_DAYS = 7;
  * times to choose from that have all passed, and the notes on answers to rehearsals that are long over.
  */
 @Injectable()
-export class AccountCleanupService
-  implements OnApplicationBootstrap, OnModuleDestroy
-{
-  private readonly log = new Logger('Identity');
-  private purgeTimer?: NodeJS.Timeout;
-
-  constructor(private readonly prisma: PrismaService) {}
+export class AccountCleanupService implements OnApplicationBootstrap {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: BackgroundJobs,
+  ) {}
 
   onApplicationBootstrap(): void {
-    const purge = () => {
-      this.purge().catch((error: unknown) =>
-        this.log.error(
-          'Purge failed',
-          error instanceof Error ? error.stack : String(error),
-        ),
-      );
-    };
-    purge();
-    this.purgeTimer = setInterval(purge, DAY).unref();
-  }
-
-  onModuleDestroy(): void {
-    clearInterval(this.purgeTimer);
+    this.jobs.every(DAY, 'Deleting what nobody uses', () => this.purge());
   }
 
   async purge(now = Date.now()): Promise<void> {

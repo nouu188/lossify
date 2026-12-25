@@ -77,8 +77,16 @@ export function isRefusal(error: unknown): boolean {
   )
 }
 
+/** These stay as they are for days, also when somebody tries again. */
+const NOT_SOON = [
+  "database-full",
+  "pictures/large-paused",
+  "pictures/paused",
+] as const
+
 /** Can the same request go through in a moment? No signal, a fault or too many tries pass; a no of the server does not. */
 export function mayWorkLater(error: unknown): boolean {
+  if (isBecause(error, ...NOT_SOON)) return false
   if (!isApiError(error) || typeof error.status !== "number") return true
   return error.status >= 500 || error.status === 429
 }

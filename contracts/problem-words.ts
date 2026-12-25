@@ -55,9 +55,18 @@ export const PROBLEM_WORDS = {
   "check-fields": "Check the highlighted fields.",
   "changed-meanwhile": "Someone has just changed this.",
   "already-exists": "This already exists.",
-  "too-late-to-undo": "It's too late to undo this.",
+  "too-late-to-undo": "This can no longer be undone.",
   internal: "Something went wrong. Try again in a moment.",
   "database-down": "The database isn't reachable right now.",
+  // On a server that sleeps when nobody uses it, or has just been replaced by a new one
+  "server-waking":
+    "Lossify is starting after a quiet spell. This usually takes about a minute.",
+  "database-away": ({ maybeSaved }: { maybeSaved: boolean }): string =>
+    maybeSaved
+      ? "The connection broke while this was being saved. Check whether it's there before you try again."
+      : "Lossify can't reach its data right now. Try again in a moment.",
+  "database-full":
+    "Nothing can be saved at the moment, because the free plan of the database is used up. Everything can still be read. Tell the person who runs the Lossify server.",
   "too-many-requests": "Too many requests. Wait a minute and try again.",
   "too-many-tries": ({ wait }: { wait: number }) =>
     `Too many attempts. Try again in ${wait === 1 ? "a minute" : minutes(wait)}.`,
@@ -170,6 +179,11 @@ export const PROBLEM_WORDS = {
     "The other pictures are gone by now. If you don't need this one any more, delete it.",
   "backstage/no-room":
     "There's no room for more pictures right now. Ask the person who runs this server.",
+  // A free host sends only so much in a month, and then stops the whole app. The pictures stop before that.
+  "pictures/large-paused": ({ from }: { from: string }) =>
+    `Lossify has sent almost as many pictures as it can this month. The large ones are back on ${dayAndMonth(from)}.`,
+  "pictures/paused": ({ from }: { from: string }) =>
+    `Lossify has sent as many pictures as it can this month. They're back on ${dayAndMonth(from)}.`,
 
   // Pictures of a show
   "picture/known": "These pictures are already here.",

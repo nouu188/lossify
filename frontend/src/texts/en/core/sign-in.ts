@@ -20,6 +20,8 @@ export const signIn = {
   signingIn: "Signing in…",
   cancelled: "Sign-in was cancelled. Try again.",
   failed: "Couldn't sign you in. Try again.",
+  /** A sign-in has to be saved too. */
+  full: "Nobody can sign in at the moment, because the free plan of the database is used up. Tell the person who runs the Lossify server.",
   notSetUp: "Sign-in isn't set up on this server yet.",
   unreachable: "Couldn't reach Lossify. Check your connection and try again.",
   clubIsHere:

@@ -1,4 +1,4 @@
-import type { FieldErrorDto, ProblemCode } from '../contracts/api';
+import type { FieldErrorDto, ProblemCode, ProblemDto } from '../contracts/api';
 import { PROBLEM_WORDS } from '../contracts/problem-words';
 import { because, inWords, readWhy } from '../contracts/problems';
 import type { Because } from '../contracts/problems';
@@ -10,6 +10,10 @@ export interface ProblemExtras {
   errors?: FieldError[];
   current?: unknown;
   existing?: unknown;
+  /** 503 for a change: ProblemDto.saved. */
+  saved?: ProblemDto['saved'];
+  /** Seconds, for the header Retry-After. */
+  retryAfter?: number;
 }
 
 /** The English sentence for `detail`: logs, tests, clients that know no reasons. People read their own language. */

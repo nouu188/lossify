@@ -26,6 +26,39 @@ const commaList = z.string().transform((v) =>
     .filter(Boolean),
 );
 const atLeastOne = z.coerce.number().int().positive();
+const orNull = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? v : null));
+/** Goes into a header as it is. */
+const secret = orNull.refine((v) => v === null || /^[\x21-\x7e]+$/.test(v), {
+  error: 'must have no space and no line break in it',
+});
+const onOff = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((v) => v === 'true');
+
+/** The database is somewhere else, not a file here. */
+export const isOnline = (databaseUrl: string): boolean =>
+  !databaseUrl.startsWith('file:');
+
+/** Never quotes the address: people paste one with a token in it. */
+export function wrongAddress(url: string): string | null {
+  if (!isOnline(url)) return null;
+  if (
+    !URL.canParse(url) ||
+    !/^(libsql|turso|https?):$/.test(new URL(url).protocol)
+  )
+    return 'must begin with file:, libsql:// or https://';
+  const { protocol, hostname, username, password, search } = new URL(url);
+  if (username || password || search)
+    return 'must be only the address. The token belongs in DATABASE_TOKEN';
+  if (protocol === 'http:' && !isLoopback(hostname))
+    return 'must begin with libsql:// or https:// for another machine';
+  return null;
+}
 
 export const envSchema = z
   .object({
@@ -37,10 +70,35 @@ export const envSchema = z
     HOST: z.string().min(1).default('127.0.0.1'),
     /** Whose X-Forwarded-For is believed, comma-separated. */
     TRUSTED_PROXY: commaList.prefault('loopback'),
+    /** file:… for a database on this machine, libsql://… or https://… for one online (src/database/online). */
     DATABASE_URL: z.string().default('file:./dev.db'),
+    /** Only for one online. It opens everything in it, so it never stands in the address, a log or an error. */
+    DATABASE_TOKEN: secret,
+    /**
+     * Only behind a host that passes /api on and adds this as ORIGIN_SECRET_HEADER. Then nobody gets in past that host, and
+     * what it says about the address of a visitor is true (src/common/way-in.ts).
+     */
+    ORIGIN_SECRET: secret.refine((v) => v === null || v.length >= 32, {
+      error: 'needs 32 characters or more',
+    }),
     APP_ORIGIN: origin.optional(),
     /** Room for backstage pictures, all clubs together, in MB. They lie beside the database. 0: nobody can add any. */
     PICTURES_MAX_MB: z.coerce.number().int().nonnegative().default(5_000),
+    /**
+     * What the host lets this server send in a calendar month, in MB, before it stops everything. The backstage pictures stop
+     * before that: the large ones at 70 %, all at 84 %. 0: the host does not count.
+     */
+    SENT_MAX_MB: z.coerce.number().int().nonnegative().default(0),
+    /** Live updates start again after so many seconds. A host in front of this server can end every answer after some time. */
+    STREAM_SECONDS: z.coerce.number().int().min(10).max(86_400).default(1_800),
+    /** Makes answers smaller here. Off: the proxy in front does it. */
+    COMPRESS: onOff,
+    /**
+     * For a server without a command line: the first club and the address of its admin, who then signs in with Google. Used only
+     * while there is no club at all.
+     */
+    FIRST_CLUB_NAME: orNull,
+    FIRST_ADMIN_EMAIL: orNull,
     /** Extra allowed browser origins, comma-separated. */
     CORS_ORIGINS: commaList.pipe(z.array(origin)).prefault(''),
     /** Folder of the built frontend. Set = this process serves the page as well (src/page.ts). */
@@ -48,25 +106,12 @@ export const envSchema = z
       .string()
       .optional()
       .transform((v) => (v ? v : undefined)),
-    GOOGLE_CLIENT_ID: z
-      .string()
-      .optional()
-      .transform((v) => (v ? v : null)),
+    GOOGLE_CLIENT_ID: orNull,
     /** Folders from Google Drive in our own gallery. No key = Google's own view of a folder, everything else is the same. */
-    GOOGLE_DRIVE_API_KEY: z
-      .string()
-      .optional()
-      .transform((v) => (v ? v : null)),
+    GOOGLE_DRIVE_API_KEY: orNull,
     /** Whom to ask about personal data, as it stands on /privacy: an email or a name. */
-    PRIVACY_CONTACT: z
-      .string()
-      .trim()
-      .optional()
-      .transform((v) => (v ? v : null)),
-    DEV_LOGIN_ENABLED: z
-      .enum(['true', 'false'])
-      .default('false')
-      .transform((v) => v === 'true'),
+    PRIVACY_CONTACT: orNull,
+    DEV_LOGIN_ENABLED: onOff,
     DEV_LOGIN_CODE: z.string().optional(),
     SESSION_TTL_DAYS: atLeastOne.default(30),
     COOKIE_SECURE: z.enum(['true', 'false']).optional(),
@@ -82,10 +127,9 @@ export const envSchema = z
     CLUBS_MAX: atLeastOne.default(200),
     CLUBS_PER_DAY: atLeastOne.default(20),
     /** Lossify AI. No key = the assistant is off and everything else works. */
-    ANTHROPIC_API_KEY: z
-      .string()
-      .optional()
-      .transform((v) => (v ? v : null)),
+    ANTHROPIC_API_KEY: orNull,
+    /** With ORIGIN_SECRET the server is one that must not cost anything, so a key by itself is refused there. */
+    AI_MAY_COST_MONEY: onOff,
     AI_MODEL: z.string().min(1).default('claude-opus-5-6'),
     /** Only for tests and the scripted demo server; unset = the real API. */
     AI_BASE_URL: z
@@ -102,6 +146,14 @@ export const envSchema = z
       ctx.addIssue({ code: 'custom', path: [key], message });
     const local = isLocal(e.APP_ORIGIN ?? LOCAL_ORIGIN);
 
+    const wrong = wrongAddress(e.DATABASE_URL);
+    if (wrong) refuse('DATABASE_URL', wrong);
+    if (!e.FIRST_CLUB_NAME !== !e.FIRST_ADMIN_EMAIL)
+      refuse(
+        e.FIRST_CLUB_NAME ? 'FIRST_ADMIN_EMAIL' : 'FIRST_CLUB_NAME',
+        'is needed too: a club and its admin belong together',
+      );
+
     if (e.DEV_LOGIN_ENABLED) {
       // Everyone who can reach the server could sign in as anybody, with a code that is printed in the README.
       if (e.NODE_ENV === 'production')
@@ -111,12 +163,24 @@ export const envSchema = z
           'DEV_LOGIN_ENABLED',
           'works only while HOST and APP_ORIGIN are localhost or 127.0.0.1',
         );
+      // An address that is still set in this terminal goes before the one in .env. This one would also take it from the server.
+      else if (!wrong && isOnline(e.DATABASE_URL) && !isLocal(e.DATABASE_URL))
+        refuse(
+          'DEV_LOGIN_ENABLED',
+          'must be false with a database online. Is DATABASE_URL still set from something else? `unset DATABASE_URL`',
+        );
       if ((e.DEV_LOGIN_CODE?.length ?? 0) < 6)
         refuse(
           'DEV_LOGIN_CODE',
           'needs 6 characters or more when DEV_LOGIN_ENABLED=true',
         );
     }
+
+    if (e.ORIGIN_SECRET && e.ANTHROPIC_API_KEY && !e.AI_MAY_COST_MONEY)
+      refuse(
+        'ANTHROPIC_API_KEY',
+        'costs money with each question, and this server is meant to cost none: remove it, or set AI_MAY_COST_MONEY=true',
+      );
 
     if (e.NODE_ENV !== 'production') return;
     // Plain http is fine on this machine, so that a production build can be tried before it goes online.

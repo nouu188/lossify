@@ -359,7 +359,7 @@ function Shown({
         }
       : framedInDrive(one)
   const frame = framed(picture)
-  const sharp = useSharp(driveId)
+  const sharp = useSharp(driveId, frame.sharp)
   const button = useRef<HTMLButtonElement>(null)
   const words = useRef<HTMLButtonElement>(null)
   const dock = useRef<HTMLElement>(null)

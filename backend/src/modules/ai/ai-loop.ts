@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import type {
   BetaContentBlock,
   BetaMessage,
@@ -10,6 +10,7 @@ import { AI_LIMITS } from '../../contracts/ai';
 import type { AiOutcome } from '../../contracts/ai';
 import { outcomeOfError } from './ai-client';
 import { PROMPT } from './ai-prompt';
+import { loadSdk } from './anthropic';
 
 /** Room for thinking plus a short answer. */
 const MAX_TOKENS = 4000;
@@ -56,6 +57,7 @@ export interface LoopResult {
  * Whatever happens, every tool call left in the transcript has its result, so the chat can go on.
  */
 export async function runLoop(input: LoopInput): Promise<LoopResult> {
+  const { APIError, APIUserAbortError, BadRequestError } = loadSdk();
   const { transcript, signal } = input;
   const result: LoopResult = {
     outcome: 'failed',
@@ -115,8 +117,7 @@ export async function runLoop(input: LoopInput): Promise<LoopResult> {
     try {
       message = await stream.finalMessage();
     } catch (error) {
-      const rejected =
-        error instanceof Anthropic.APIError ? error.requestID : null;
+      const rejected = error instanceof APIError ? error.requestID : null;
       const before = result.outputTokens;
       count(result, stream.request_id ?? rejected, stream.currentMessage);
       // How much was written is only reported at the end of an answer, which never came.
@@ -125,16 +126,16 @@ export async function runLoop(input: LoopInput): Promise<LoopResult> {
         before + Math.ceil(said.length / CHARS_PER_TOKEN),
       );
       keepText(transcript, said);
-      if (signal.aborted || error instanceof Anthropic.APIUserAbortError) {
+      if (signal.aborted || error instanceof APIUserAbortError) {
         const timeUp = (signal.reason as Error | undefined)?.name;
         return end(timeUp === 'TimeoutError' ? 'step-limit' : 'stopped');
       }
       // Tool input that is not JSON is no APIError. Asking again helps, as long as nothing was shown yet.
-      const retry = !(error instanceof Anthropic.APIError) && said === '';
+      const retry = !(error instanceof APIError) && said === '';
       if (retry && step < AI_LIMITS.steps) continue;
       return end(outcomeOfError(error), {
         error,
-        resumable: !(error instanceof Anthropic.BadRequestError),
+        resumable: !(error instanceof BadRequestError),
       });
     }
     count(result, stream.request_id, message);

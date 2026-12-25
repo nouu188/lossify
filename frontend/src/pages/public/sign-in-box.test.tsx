@@ -64,6 +64,22 @@ const open = async () => {
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
+it("says why nobody can sign in while nothing can be saved, and not that everything can be read", async () => {
+  stubApi((request) =>
+    request.url.endsWith("/auth/config")
+      ? json({ googleClientId: "club", devLogin: false, clubSignUp: true })
+      : json(
+          { status: 503, code: "unavailable", reason: "database-full" },
+          request.url.endsWith("/auth/google") ? 503 : 401
+        )
+  )
+  await open()
+  act(() => google.answer("token"))
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /^Nobody can sign in at the moment, .* Tell the person who runs the Lossify server\.$/
+  )
+})
+
 describe("when Google gives no answer", () => {
   it("says what else there is once the person is back on the page", async () => {
     await open()

@@ -1,13 +1,14 @@
 /**
  * Demo data for one club, in Vietnamese. Deletes every row first, then inserts.
  * Run from backend/: `yarn db:seed` (uses DATABASE_URL, default file:./dev.db). In English: SEED_LANGUAGE=en.
- * Refuses in production and on a database where somebody signed in with Google: it is somebody's real club then.
+ * Refuses in production, with a database online, and on a database where somebody signed in with Google: it is somebody's real club then.
  * A real club starts with `yarn club:create`.
  * Deterministic content (mulberry32 seed 42); every date is relative to the run time in Asia/Ho_Chi_Minh.
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
+import { assertFile } from '../scripts/only-a-file';
 import { Prisma, PrismaClient } from '../src/generated/prisma/client';
 import { DEFAULT_PARTS, DEFAULT_TIMEZONE } from '../src/contracts/api';
 import type {
@@ -39,6 +40,7 @@ import { pastShows } from './seed-past-shows';
 import { demo, partName } from './seed-texts';
 import type { Part } from './seed-texts';
 
+assertFile(process.env.DATABASE_URL);
 const prisma = new PrismaClient({
   adapter: new PrismaBetterSqlite3({
     url: process.env.DATABASE_URL ?? 'file:./dev.db',

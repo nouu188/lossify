@@ -424,6 +424,16 @@ export const shared = {
       `Couldn't load ${what}. Check your connection and try again.`,
     offline: "You're offline. You can keep reading; saving needs a connection.",
     backOnline: "Back online.",
+    /** The server sleeps when nobody uses Lossify. `starting`: nothing is on the page yet. */
+    starting:
+      "Lossify is starting after a quiet spell. This usually takes about a minute, and the page opens by itself.",
+    /** The page is there, and what somebody changes goes out later by itself. */
+    startingHere:
+      "Lossify is starting after a quiet spell. This usually takes about a minute. You can keep reading; changes are saved after that.",
+    startingLong: "Lossify hasn't started yet. The page keeps trying.",
+    /** While a change waits for that, also in front of a sheet. */
+    changeWaits:
+      "Lossify is starting. Your change will be saved in about a minute.",
     signOutFailed:
       "Couldn't sign you out. Check your connection and try again.",
   },

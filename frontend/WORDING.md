@@ -344,6 +344,9 @@ One thing has one word, on every page, button, message, history line, server err
 | Every part has someone (was: is covered) | Vị trí nào cũng có người | |
 | offline, Saved copy, Needs a connection | Không có mạng, Bản đã lưu, Cần có mạng | A check: “Kiểm tra mạng rồi thử lại.” |
 | Can't reach Lossify | Chưa kết nối được với Lossify | The network is there, the server is not. Never “Không có mạng” then |
+| is starting (after a quiet spell) | đang khởi động (sau một lúc không có người dùng) | The server sleeps when nobody uses it. Never “ngủ” or “bị lỗi” in the app: nothing is wrong. About a minute, “khoảng một phút” |
+| the free plan is used up | hết hạn mức miễn phí | Of the database. “Gói” is what one chooses, “hạn mức” what is used up |
+| as many pictures as it can this month | hết lượng ảnh của tháng này | Always with the day on which they are back |
 | isn't available, doesn't exist, You can't open this | Không mở được {what}; Không có trang này; Bạn không xem được trang này | |
 | Couldn't load … | Chưa tải được … | chưa = trying again helps; không = it doesn't |
 | Couldn't reach Lossify | Chưa kết nối được với Lossify | The server is what is missing, not the phone's connection |

@@ -30,6 +30,9 @@ export const backstageAlbum = {
   zip: (n: number) =>
     n === 1 ? "Download the picture" : `Download all ${n} pictures`,
   zipped: "Downloading the pictures.",
+  /** The large ones have to wait until the server may send more. */
+  tookSmall:
+    "This is the small version. The large one can be downloaded next month.",
 
   /** Over a picture: who took it, and when. */
   by: ({ who, time }: { who: string; time: string }) => `${who}, ${time}`,

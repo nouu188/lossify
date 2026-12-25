@@ -1,4 +1,5 @@
 import { TAB_ID } from "@/app/api/base-api"
+import { isFromProxy, readyForChange } from "@/app/api/server-watch"
 import type { AiRunEvent, StartAiRunInput } from "@/contracts/ai"
 import { CLIENT_ID_HEADER } from "@/contracts/constants"
 import { readEvents } from "@/features/ai/event-stream"
@@ -15,7 +16,9 @@ export async function* startRun(
   signal: AbortSignal
 ): AsyncGenerator<AiRunEvent> {
   let response: Response
+  const outcome = await readyForChange({ signal, isQuiet: true })
   try {
+    if (outcome === "offline") throw new TypeError("No connection")
     response = await fetch(`/api/workspaces/${wid}/ai/runs`, {
       method: "POST",
       credentials: "same-origin",
@@ -34,10 +37,10 @@ export async function* startRun(
       offline: true,
     } satisfies ApiError
   }
-  if (!response.ok || !response.body) {
+  if (!response.ok || !response.body || isFromProxy(response)) {
     const body: unknown = await response.json().catch(() => null)
     throw {
-      status: response.status,
+      status: response.ok ? 502 : response.status,
       problem: isProblemDto(body) ? body : null,
       offline: false,
     } satisfies ApiError

@@ -4,11 +4,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { AppError } from '../../src/common/app-error';
+import { JOBS_AFTER_MS } from '../../src/common/background-jobs';
 import { ENV } from '../../src/config/env';
 import { because } from '../../src/contracts/problems';
 import { PrismaService } from '../../src/database/prisma.service';
 import { GoogleVerifier } from '../../src/modules/identity/google-verifier';
 import { RealtimeHub } from '../../src/modules/realtime/realtime.hub';
+import { takeTurns } from './turns';
 
 interface FakeProfile {
   sub: string;
@@ -49,12 +51,21 @@ export async function createTestApp(
   const moduleRef = await customize(
     Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(GoogleVerifier)
-      .useValue(fakeGoogle),
+      .useValue(fakeGoogle)
+      .overrideProvider(JOBS_AFTER_MS)
+      .useValue(0),
   ).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({
     bodyParser: false,
   });
   configureApp(app, app.get(ENV));
+  const prisma = app.get(PrismaService);
+  if (prisma.online) takeTurns(prisma.online);
   await app.init();
-  return { app, prisma: app.get(PrismaService), hub: app.get(RealtimeHub) };
+  if (prisma.online) {
+    // Online a server does nothing by itself before somebody uses it. Then it begins, if it still has the database.
+    await prisma.user.count();
+    await new Promise((next) => setTimeout(next, 1));
+  }
+  return { app, prisma, hub: app.get(RealtimeHub) };
 }

@@ -1,8 +1,17 @@
 import { useEffect } from "react"
 
-import type { MeDto, WireEvent } from "@/contracts/api"
+import type { LastEventDto, MeDto, WireEvent } from "@/contracts/api"
+import { EVENTS_ASK_MS, EVENTS_BYE } from "@/contracts/constants"
 import { api, catchUp, TAB_ID } from "@/app/api/base-api"
 import { dropEarlyResponses } from "@/app/api/early-response"
+import { hasSeenAll } from "@/app/api/last-event"
+import {
+  heard,
+  isFromProxy,
+  look,
+  starts,
+  untilAwake,
+} from "@/app/api/server-watch"
 import {
   RESYNC_TAGS,
   SLOW_TAGS,
@@ -26,10 +35,16 @@ const HIDDEN_GRACE_MS = 60_000
 /** Events often come in groups. What they touch loads again once, this long after the first one. */
 const COALESCE_MS = 200
 const COALESCE_SLOW_MS = 4_000
+/** Some answers change with the clock and not with an event: "next rehearsal". After this long a new stream loads all. */
+const OLD_MS = 30 * 60_000
+/** So many streams without a first word, while the server answers everything else: something in between holds them back. */
+const HELD_BACK = 2
 
 /**
  * One SSE stream per visible tab. Events are invalidation-only:
  * they tell RTK Query which tags to refetch, never carry data.
+ * Every event has the id of the last change on the server. A stream that says good-bye, or that this tab closed itself, and
+ * whose follower begins with the same id has missed nothing.
  */
 export function useRealtime(
   workspaceId: string | undefined,
@@ -46,8 +61,14 @@ export function useRealtime(
     let retryT: number | undefined
     let hideT: number | undefined
     let dogT: number | undefined
+    let askT: number | undefined
     /** The stream that is open now has said hello. */
     let isAnswered = false
+    /** The last id that this tab has heard. null: it may have missed something. */
+    let known: string | null = null
+    let loadedAt = 0
+    let heldBack = 0
+    const gone = new AbortController()
 
     const collect = (ms: number) => {
       const pending = new Map<string, InvalidateTag>()
@@ -72,43 +93,124 @@ export function useRealtime(
     const queue = (tags: InvalidateTag[]) => {
       for (const t of tags) (SLOW_TAGS.has(t) ? later : soon).add(t)
     }
+    /** Everything that an event can touch loads again, unless nothing has happened since `known`. */
+    const arrivedAt = (id: string) => {
+      const loadAll = () => {
+        loadedAt = Date.now()
+        queue(RESYNC_TAGS)
+      }
+      if (id && known === null && hasSeenAll(id, loadAll)) {
+        known = id
+        loadedAt = Date.now()
+        return
+      }
+      const isMissed = !id || id !== known || Date.now() - loadedAt > OLD_MS
+      known = id || null
+      if (isMissed) loadAll()
+    }
     const armWatchdog = (ms = SILENCE_MS) => {
       window.clearTimeout(dogT)
       dogT = window.setTimeout(onSilence, ms)
     }
-    function onSilence() {
+    async function onSilence() {
       const wasAlive = isAnswered
       close()
       // Shown again, the tab opens a stream by itself.
       if (document.hidden) return
-      if (wasAlive) return open()
-      dispatch(onlineChanged(false))
-      scheduleRetry()
+      if (wasAlive) {
+        known = null
+        return open()
+      }
+      const began = Date.now() - ANSWER_MS
+      const found = await look()
+      if (disposed || es || document.hidden) return
+      if (found === "offline") {
+        dispatch(onlineChanged(false))
+        scheduleRetry()
+      } else if (found === "starting") void waitForServer(began)
+      else if (++heldBack < HELD_BACK) open()
+      else void askForLast()
     }
+
+    /** The server is starting: the next stream opens as soon as it is there. */
+    async function waitForServer(began = Date.now()) {
+      starts(began)
+      const outcome = await untilAwake(gone.signal)
+      if (disposed || es || document.hidden) return
+      if (outcome === "awake") open()
+      else {
+        dispatch(onlineChanged(false))
+        scheduleRetry()
+      }
+    }
+
+    /** No stream gets through. Then this tab asks now and then whether anything has changed. */
+    async function askForLast() {
+      window.clearTimeout(askT)
+      if (disposed || es || document.hidden) return
+      askT = window.setTimeout(() => void askForLast(), EVENTS_ASK_MS)
+      const response = await fetch(
+        `/api/events/last?workspaceId=${encodeURIComponent(workspaceId!)}`,
+        {
+          credentials: "same-origin",
+          signal: AbortSignal.timeout(ANSWER_MS),
+        }
+      ).catch(() => null)
+      if (disposed || es) return
+      if (!response || isFromProxy(response)) {
+        window.clearTimeout(askT)
+        return scheduleRetry()
+      }
+      heard()
+      dispatch(onlineChanged(true))
+      if (response.status === 401) return void dispatch(sessionEnded())
+      if (response.status === 403 || response.status === 404) {
+        window.clearTimeout(askT)
+        return void dispatch(catchUp())
+      }
+      const last = (await response
+        .json()
+        .catch(() => null)) as LastEventDto | null
+      if (response.ok && typeof last?.id === "string") arrivedAt(last.id)
+    }
+
+    const listen = (
+      type: string,
+      then?: (message: MessageEvent<string>) => void
+    ) =>
+      es!.addEventListener(type, (event) => {
+        const message = event as MessageEvent<string>
+        armWatchdog()
+        heard()
+        if (type !== "hello" && message.lastEventId) known = message.lastEventId
+        then?.(message)
+      })
 
     function open() {
       if (disposed || es || document.hidden) return
+      window.clearTimeout(askT)
       isAnswered = false
       es = new EventSource(
         `/api/events?workspaceId=${encodeURIComponent(workspaceId!)}&tab=${TAB_ID}`
       )
       armWatchdog(ANSWER_MS)
-      es.addEventListener("hello", () => {
+      listen("hello", ({ lastEventId }) => {
         attempt = 0
+        heldBack = 0
         isAnswered = true
-        armWatchdog()
         dispatch(onlineChanged(true))
-        queue(RESYNC_TAGS)
+        arrivedAt(lastEventId)
       })
-      es.addEventListener("ping", () => armWatchdog())
-      es.addEventListener("change", (message) => {
-        armWatchdog()
-        const event = JSON.parse(
-          (message as MessageEvent<string>).data
-        ) as WireEvent
+      listen("ping")
+      listen("change", ({ data }) => {
+        const event = JSON.parse(data) as WireEvent
         if (!event.yours) queue(tagsFor(event, memberId!))
       })
+      // Its time was over. Nothing is wrong, and nothing is missed.
+      listen(EVENTS_BYE, reconnectNow)
       es.onerror = () => {
+        // The server ends the stream of somebody whose role has changed, so what follows loads everything.
+        if (isAnswered) known = null
         // CONNECTING means the browser is retrying by itself.
         if (es?.readyState === EventSource.CLOSED) {
           close()
@@ -142,9 +244,14 @@ export function useRealtime(
         // The network came back meanwhile, and with it a stream.
         if (disposed || es) return
         if (!response) {
-          dispatch(onlineChanged(false))
+          const began = Date.now() - ANSWER_MS
+          const found = await look()
+          if (disposed || es) return
+          if (found === "starting") return void waitForServer(began)
+          if (found === "offline") dispatch(onlineChanged(false))
           return scheduleRetry()
         }
+        if (isFromProxy(response)) return void waitForServer()
         try {
           if (response.status === 401) {
             dispatch(sessionEnded())
@@ -172,6 +279,8 @@ export function useRealtime(
         hideT = window.setTimeout(close, HIDDEN_GRACE_MS)
       } else {
         window.clearTimeout(hideT)
+        // Perhaps streams get through by now. One more try, not two.
+        heldBack = Math.min(heldBack, HELD_BACK - 1)
         open() // hello → resync covers anything missed
       }
     }
@@ -187,11 +296,13 @@ export function useRealtime(
 
     return () => {
       disposed = true
+      gone.abort()
       close()
       soon.stop()
       later.stop()
       window.clearTimeout(retryT)
       window.clearTimeout(hideT)
+      window.clearTimeout(askT)
       document.removeEventListener("visibilitychange", onVisibility)
       window.removeEventListener("online", reconnectNow)
       window.removeEventListener("pagehide", close)

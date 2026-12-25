@@ -40,6 +40,7 @@ import {
 } from "@/pages/show/pictures/sort/sorting"
 import { usePicturesAhead } from "@/pages/show/pictures/sort/use-pictures-ahead"
 import { useSorting, type Flow } from "@/pages/show/pictures/sort/use-sorting"
+import { StartingNote } from "@/components/states/starting-note"
 import { useTexts } from "@/texts"
 
 /** How long it says that a picture did not load, before the next one comes. */
@@ -245,7 +246,9 @@ function SortPictures({ spaceId }: { spaceId: string }) {
         // Where the picture will be.
         <>
           <h1 className="sr-only">{title}</h1>
-          <div className="min-h-[calc(2lh+0.5rem)] text-sm" />
+          <div className="min-h-[calc(2lh+0.5rem)] px-6 text-center text-sm">
+            <StartingNote />
+          </div>
           <div
             aria-busy="true"
             className="grid min-h-0 flex-1 place-items-center"

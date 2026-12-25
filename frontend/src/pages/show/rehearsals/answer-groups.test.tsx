@@ -208,7 +208,9 @@ describe("AnswerGroups", () => {
     await choose("Minh An", "Can't come")
     await waitFor(() => expect(groupOf("Minh An")).toBe("Can't come 1"))
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
-    expect(await screen.findByText(/^It's too late to undo this/)).toBeVisible()
+    expect(
+      await screen.findByText(/^This can no longer be undone/)
+    ).toBeVisible()
     expect(groupOf("Minh An")).toBe("Can't come 1")
   })
 
@@ -219,9 +221,7 @@ describe("AnswerGroups", () => {
     await choose("Minh An", "Không đến được")
     await waitFor(() => expect(groupOf("Minh An")).toBe("Không đến được 1"))
     fireEvent.click(await screen.findByRole("button", { name: "Hoàn tác" }))
-    expect(
-      await screen.findByText("Đã quá lâu, không hoàn tác được nữa.")
-    ).toBeVisible()
+    expect(await screen.findByText("Không hoàn tác được nữa.")).toBeVisible()
   })
 
   it("goes on with the next name of the group when the keyboard chose", async () => {

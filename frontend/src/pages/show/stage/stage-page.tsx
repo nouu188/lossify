@@ -6,6 +6,7 @@ import { useSession } from "@/app/session/use-session"
 import { useSpaceRoute } from "@/app/session/use-space-route"
 import { EmptyState } from "@/components/states/empty-state"
 import { PageState } from "@/components/states/page-state"
+import { StartingNote } from "@/components/states/starting-note"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
@@ -83,6 +84,7 @@ function StageLoader({ spaceId }: { spaceId: string }) {
           <Skeleton className="h-24 w-28" />
         </div>
       )}
+      <StartingNote className="max-w-sm p-6" />
     </StageMessage>
   )
 }

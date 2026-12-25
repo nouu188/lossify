@@ -31,8 +31,9 @@ export function stubApi(
   return requests
 }
 
+/** As our server answers. What a proxy says for a server that is not there has no id. */
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-trace-id": "t" },
   })

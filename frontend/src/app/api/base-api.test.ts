@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
+import { forgetServer } from "@/app/api/server-watch"
 import { authApi } from "@/app/api/endpoints/auth"
 import { clubApi } from "@/app/api/endpoints/club"
 import { pictureSortApi } from "@/app/api/endpoints/picture-sort"
@@ -8,7 +9,10 @@ import { spacesApi } from "@/app/api/endpoints/spaces"
 import { store } from "@/app/store"
 import { json, stubApi } from "@/test/api"
 
-beforeEach(() => void store.dispatch(api.util.resetApiState()))
+beforeEach(() => {
+  forgetServer()
+  store.dispatch(api.util.resetApiState())
+})
 afterEach(() => vi.unstubAllGlobals())
 
 /** How often the page asks who the reader is, after leaving a show was answered with this. */
@@ -55,7 +59,8 @@ it("gives up on a question that gets no answer, says that it is offline, and ask
   isHanging = false
   await vi.advanceTimersByTimeAsync(3_000)
   await me
-  expect(requests).toHaveLength(2)
+  // Besides whether the server is there, and whether anything is.
+  expect(requests.filter(({ url }) => url.endsWith("/api/me"))).toHaveLength(2)
   expect(store.getState().appState.online).toBe(true)
   me.unsubscribe()
   vi.useRealTimers()

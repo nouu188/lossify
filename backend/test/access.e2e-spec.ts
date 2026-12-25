@@ -22,7 +22,7 @@ import type {
   RehearsalReply,
   SpaceSong,
 } from '../src/generated/prisma/client';
-import { PictureFiles } from '../src/modules/backstage/picture-files';
+import { PictureStore } from '../src/modules/backstage/picture-store';
 import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
 import { startFakeAnthropic } from './helpers/fake-anthropic';
@@ -446,6 +446,10 @@ describe('Access (e2e)', () => {
       { name: 'of somebody else', expect: signedIn(204) },
     ],
     'GET /api/events': {
+      query: 'workspaceId=:workspaceId',
+      expect: club(200),
+    },
+    'GET /api/events/last': {
       query: 'workspaceId=:workspaceId',
       expect: club(200),
     },
@@ -1778,7 +1782,7 @@ describe('Access (e2e)', () => {
       body: body instanceof FormData ? body : body && JSON.stringify(body),
     });
     // The live updates never end.
-    if (path.startsWith('/api/events') && res.ok) {
+    if (path.startsWith('/api/events?') && res.ok) {
       stop.abort();
       return { status: res.status, text: '' };
     }
@@ -2104,7 +2108,7 @@ describe('Access (e2e)', () => {
       const backstage = async (removedById?: string) => {
         const fileId = randomUUID();
         await app
-          .get(PictureFiles)
+          .get(PictureStore)
           .write(fileId, { picture: A_PICTURE, small: A_PICTURE });
         const { id } = await prisma.backstagePicture.create({
           data: {

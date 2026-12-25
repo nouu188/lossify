@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config"
 
 import { compressed } from "./build/compress.ts"
 import { firstScreen } from "./build/first-screen.ts"
+import { online } from "./build/online.ts"
 
 /** The dev port: VITE_PORT, else `--port <n>` / `--port=<n>` on the command line, else 5173. */
 function devPort(): number {
@@ -53,12 +54,15 @@ const FILES = [
   { name: "common", test: isCommon, minShareCount: 10, maxModuleSize: 9000 },
 ].map((group, i, all) => ({ ...group, priority: all.length - i }))
 
+// There the pages lie with Vercel, the server with Render and the data with Turso, and /privacy says so (src/lib/hosting.ts).
+if (process.env.VERCEL) process.env.VITE_HOSTED ??= "online"
+
 // https://vite.dev/config/
 // Several dev servers (one per port) can run against one backend (see README "Multiple frontends").
 // Vite keeps a "command lock" under cacheDir and refuses a second `vite` for the same project unless it has
 // its own cacheDir, so every non-default port gets its own cache folder. API_TARGET points the /api proxy.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), firstScreen(), compressed()],
+  plugins: [react(), tailwindcss(), firstScreen(), online(), compressed()],
   cacheDir: port === 5173 ? undefined : `node_modules/.vite-${port}`,
   resolve: {
     alias: {

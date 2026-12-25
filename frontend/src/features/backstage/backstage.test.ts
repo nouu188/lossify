@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { cameraWay } from "@/features/backstage/camera-way"
 import { rowLine } from "@/features/backstage/row-line"
 import { newOnes, withSeen } from "@/features/backstage/seen"
 import { scaleTo } from "@/features/backstage/small-picture"
-import { nameOfFile } from "@/features/backstage/take"
+import { fileOf, nameOfFile } from "@/features/backstage/take"
+import type { BackstagePicture } from "@/features/backstage/use-backstage"
+import { stubApi } from "@/test/api"
 
 describe("which camera", () => {
   const phone = { touchPoints: 5, isMouse: false }
@@ -138,4 +140,30 @@ it("names a file after the moment in the time zone of the club", () => {
   expect(nameOfFile(taken, "Asia/Ho_Chi_Minh", 2)).toBe(
     "hau-truong-2026-12-26-18-42-2.jpg"
   )
+})
+
+describe("saving a picture", () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const one = {
+    takenAt: "2026-12-26T11:42:00Z",
+    sharp: "/api/spaces/s/backstage/p",
+    small: "/api/spaces/s/backstage/p/small",
+  } as BackstagePicture
+  const answer = (type: string, headers = {}) =>
+    stubApi(
+      () =>
+        new Response("bytes", { headers: { "content-type": type, ...headers } })
+    )
+
+  it("takes what our server sends", async () => {
+    answer("image/jpeg", { "x-trace-id": "t" })
+    const file = await fileOf(one, "Asia/Ho_Chi_Minh")
+    expect(file.name).toBe("hau-truong-2026-12-26-18-42.jpg")
+    expect(file.size).toBe(5)
+  })
+
+  it("never saves the page of a host as a picture, even if it says 200", async () => {
+    answer("text/html")
+    await expect(fileOf(one, "Asia/Ho_Chi_Minh")).rejects.toThrow("Picture")
+  })
 })

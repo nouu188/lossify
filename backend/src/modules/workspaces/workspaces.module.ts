@@ -3,6 +3,7 @@ import { AskLinkController } from './ask-link.controller';
 import { AskLinkService } from './ask-link.service';
 import { ClubsController } from './clubs.controller';
 import { ClubsService } from './clubs.service';
+import { FirstClubService } from './first-club.service';
 import { HistoryService } from './history.service';
 import { InvitationsController } from './invitations.controller';
 import { InvitationsService } from './invitations.service';
@@ -29,6 +30,7 @@ import { WorkspacesService } from './workspaces.service';
   ],
   providers: [
     ClubsService,
+    FirstClubService,
     HistoryService,
     WorkspacesService,
     MembersService,

@@ -1,7 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
 import { IncomingMessage, request as open } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SILENT_MS } from '../src/common/http-middleware';
@@ -23,12 +22,12 @@ import {
   BackstageService,
   NEWS_EVERY,
 } from '../src/modules/backstage/backstage.service';
-import { PictureFiles } from '../src/modules/backstage/picture-files';
+import { PictureStore } from '../src/modules/backstage/picture-store';
 import type { RealtimeHub } from '../src/modules/realtime/realtime.hub';
 import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
 import { TEST_ORIGIN, http, loginAs } from './helpers/http';
-import { A_PICTURE, aBackstagePicture } from './helpers/pictures';
+import { A_PICTURE, aBackstagePicture, storedFiles } from './helpers/pictures';
 import { createTestApp } from './helpers/test-app';
 
 const WHO = ['an', 'binh', 'lead', 'next', 'outside', 'boss'] as const;
@@ -43,7 +42,7 @@ describe('backstage pictures (e2e)', () => {
   let prisma: PrismaService;
   let hub: RealtimeHub;
   let service: BackstageService;
-  let files: PictureFiles;
+  let files: PictureStore;
   let env: Env;
   let base: string;
   let clubId: string;
@@ -59,7 +58,7 @@ describe('backstage pictures (e2e)', () => {
     await app.listen(0);
     base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
     service = app.get(BackstageService);
-    files = app.get(PictureFiles);
+    files = app.get(PictureStore);
     env = app.get(ENV);
   });
   beforeEach(async () => {
@@ -85,10 +84,11 @@ describe('backstage pictures (e2e)', () => {
   afterEach(async () => {
     jest.restoreAllMocks();
     env.PICTURES_MAX_MB = 5_000;
+    env.SENT_MAX_MB = 0;
     // The files of the test go as well.
     await resetDb(prisma);
     await service.sweep(Date.now() + HOUR);
-    expect(readdirSync(files.dir)).toEqual([]);
+    expect(await stored()).toEqual([]);
   });
   afterAll(() => app.close());
 
@@ -96,6 +96,7 @@ describe('backstage pictures (e2e)', () => {
     const changed = await prisma.space.update({ where: { id }, data });
     if (id === show.id) show = changed;
   };
+  const stored = () => storedFiles(files, prisma);
   const table = () => prisma.backstagePicture;
   const find = (id: string) => table().findUnique({ where: { id } });
   const url = (path = '', at = show) =>
@@ -283,7 +284,28 @@ describe('backstage pictures (e2e)', () => {
         body: aBackstagePicture(),
       });
       expect(foreign.status).toBe(403);
-      expect(readdirSync(files.dir)).toEqual([]);
+      expect(await stored()).toEqual([]);
+    });
+
+    it('waits for the next month once this server has sent what it may, and so do the ones that are there', async () => {
+      const id = await add('an');
+      // Everything before this counts.
+      env.SENT_MAX_MB = 0.001;
+      const [status, reason] = await refused(await put('an'));
+      expect([status, reason]).toEqual([503, 'pictures/paused']);
+      expect(await stored()).toHaveLength(2);
+      const { pictures, mayAdd, paused } = await list('an');
+      expect(pictures).toHaveLength(1);
+      expect([mayAdd, paused?.what]).toEqual([false, 'all']);
+      const small = await http(app, cookie.an).get(url(`${id}/small`));
+      expect(small.status).toBe(503);
+      expect(Number(small.headers['retry-after'])).toBeGreaterThan(3);
+      // Deleting one helps.
+      await remove('an', id).expect(204);
+
+      env.SENT_MAX_MB = 0;
+      expect((await put('an')).status).toBe(200);
+      expect((await list('an')).mayAdd).toBe(true);
     });
 
     it('that is sent twice is one picture, and its id belongs to who took it', async () => {
@@ -291,7 +313,7 @@ describe('backstage pictures (e2e)', () => {
       const five = await Promise.all([1, 2, 3, 4, 5].map(() => sent('an', id)));
       expect(five).toEqual([true, true, true, true, true]);
       expect(await sees('binh')).toEqual([id]);
-      expect(readdirSync(files.dir)).toHaveLength(2);
+      expect(await stored()).toHaveLength(2);
 
       expect((await put('binh', id)).status).toBe(404);
       const other = await createShow(prisma, clubId, {
@@ -357,7 +379,7 @@ describe('backstage pictures (e2e)', () => {
       // One that goes makes room. The others follow.
       for (const req of hanging)
         if (!req.closed) await new Promise((gone) => req.once('close', gone));
-      expect(readdirSync(files.dir)).toEqual([]);
+      expect(await stored()).toEqual([]);
     }, 10_000);
   });
 
@@ -422,11 +444,11 @@ describe('backstage pictures (e2e)', () => {
       const id = await add('an', { note: 'secret' });
       await remove('an', id).expect(204);
       const { fileId } = (await find(id))!;
-      const isStored = () => existsSync(`${files.dir}/${fileId}.jpg`);
+      const isStored = async () => (await stored()).includes(`${fileId}.jpg`);
       await service.sweep(Date.now() + 14 * MINUTE);
-      expect(isStored()).toBe(true);
+      expect(await isStored()).toBe(true);
       await service.sweep(Date.now() + 16 * MINUTE);
-      expect(isStored()).toBe(false);
+      expect(await isStored()).toBe(false);
       expect(await find(id)).toMatchObject({ note: '', bytes: 0 });
       expect(await sent('an', id)).toBe(false);
 
@@ -447,7 +469,7 @@ describe('backstage pictures (e2e)', () => {
       meanwhile(() => remove('an', late).expect(204));
       expect(await sent('an', late)).toBe(false);
       expect(await sees('an')).toEqual([]);
-      expect(readdirSync(files.dir)).toEqual([]);
+      expect(await stored()).toEqual([]);
 
       // No more marks than pictures.
       await rows(BACKSTAGE.perDay, {
@@ -518,7 +540,7 @@ describe('backstage pictures (e2e)', () => {
       const three = await Promise.all([1, 2, 3].map(() => put('an')));
       expect(three.map((res) => res.status).sort()).toEqual([200, 409, 409]);
       expect(await refused(await put('an'))).toEqual(MAX_DAY);
-      expect(readdirSync(files.dir)).toHaveLength(2);
+      expect(await stored()).toHaveLength(2);
       // What was taken back counts.
       const [mine] = await sees('an');
       await remove('an', mine).expect(204);
@@ -566,7 +588,7 @@ describe('backstage pictures (e2e)', () => {
 
       jest.spyOn(files, 'hasRoom').mockResolvedValueOnce(false);
       expect(await refused(await put('an'))).toEqual(NO_ROOM);
-      expect(readdirSync(files.dir)).toHaveLength(2);
+      expect(await stored()).toHaveLength(2);
     });
 
     it('turns the camera off for everybody when the server has no room at all', async () => {
@@ -633,7 +655,7 @@ describe('backstage pictures (e2e)', () => {
       );
       expect((await put('binh')).status).toBe(403);
       expect(await table().count()).toBe(0);
-      expect(readdirSync(files.dir)).toEqual([]);
+      expect(await stored()).toEqual([]);
     });
   });
 
@@ -802,6 +824,9 @@ describe('backstage pictures (e2e)', () => {
   describe('live updates', () => {
     it('tell the first picture at once and all others in one line, never whose they are', async () => {
       const publish = jest.spyOn(hub, 'publish');
+      // Ten seconds after a picture of a test before this one there can be news of its show.
+      const calls = () =>
+        publish.mock.calls.filter(([{ spaceId }]) => spaceId === show.id);
       const wait = global.setTimeout;
       let later: (() => void) | undefined;
       jest
@@ -825,24 +850,24 @@ describe('backstage pictures (e2e)', () => {
       };
 
       await add('an');
-      expect(publish.mock.calls).toEqual([[NEWS]]);
+      expect(calls()).toEqual([[NEWS]]);
       await Promise.all([add('an'), add('binh'), add('lead')]);
-      expect(publish).toHaveBeenCalledTimes(1);
+      expect(calls()).toHaveLength(1);
       tenSecondsLater();
-      expect(publish.mock.calls).toEqual([[NEWS], [NEWS]]);
+      expect(calls()).toEqual([[NEWS], [NEWS]]);
       tenSecondsLater();
-      expect(publish).toHaveBeenCalledTimes(2);
+      expect(calls()).toHaveLength(2);
 
       const [id] = await sees('an');
       await remove('binh', id).expect(204);
-      expect(publish.mock.lastCall).toEqual([NEWS]);
+      expect(calls().at(-1)).toEqual([NEWS]);
       await restore('binh', id).expect(204);
       await keep('lead', id).expect(204);
-      expect(publish).toHaveBeenCalledTimes(5);
+      expect(calls()).toHaveLength(5);
       // Nothing is different, so nobody loads it again.
       await keep('lead', id).expect(204);
       await remove('an', randomUUID()).expect(204);
-      expect(publish).toHaveBeenCalledTimes(5);
+      expect(calls()).toHaveLength(5);
     });
   });
 
@@ -887,6 +912,7 @@ describe('backstage pictures (e2e)', () => {
         spaceId: show.id,
         isNow: true,
         mayAdd: true,
+        paused: null,
         wantsStage: false,
         count: 0,
         pictures: [],
@@ -950,7 +976,7 @@ describe('backstage pictures (e2e)', () => {
 
   describe('whoever goes', () => {
     const isStored = async (id: string) =>
-      existsSync(`${files.dir}/${(await find(id))?.fileId}.jpg`);
+      (await stored()).includes(`${(await find(id))?.fileId}.jpg`);
 
     it('from the club takes their pictures along, except the kept ones, which lose the name', async () => {
       const kept = await add('an');
@@ -974,7 +1000,7 @@ describe('backstage pictures (e2e)', () => {
       await restore('binh', deleted).expect(404);
 
       await service.sweep(Date.now() + 11 * MINUTE);
-      expect(existsSync(`${files.dir}/${fileId}.jpg`)).toBe(false);
+      expect(await stored()).not.toContain(`${fileId}.jpg`);
       expect(await isStored(kept)).toBe(true);
       expect(await isStored(theirs)).toBe(true);
     });
@@ -1002,9 +1028,9 @@ describe('backstage pictures (e2e)', () => {
       await http(app, cookie.boss).delete(`/api/spaces/${show.id}`).expect(204);
       expect(await table().count()).toBe(0);
       await service.sweep();
-      expect(readdirSync(files.dir)).toHaveLength(4);
+      expect(await stored()).toHaveLength(4);
       await service.sweep(Date.now() + 11 * MINUTE);
-      expect(readdirSync(files.dir)).toEqual([]);
+      expect(await stored()).toEqual([]);
     });
   });
 

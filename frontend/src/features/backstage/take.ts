@@ -1,3 +1,4 @@
+import { isFromProxy } from "@/app/api/server-watch"
 import type { BackstagePicture } from "@/features/backstage/use-backstage"
 import { canShareFiles, download } from "@/features/pictures/picture-file"
 import { zonedParts } from "@/contracts/logic"
@@ -18,7 +19,8 @@ export async function fileOf(one: BackstagePicture, timeZone: string) {
   const response = await fetch(one.sharp ?? one.small, {
     credentials: "same-origin",
   })
-  if (!response.ok) throw new Error(`Picture: ${response.status}`)
+  if (!response.ok || isFromProxy(response))
+    throw new Error(`Picture: ${response.status}`)
   return asFile(await response.blob(), name)
 }
 

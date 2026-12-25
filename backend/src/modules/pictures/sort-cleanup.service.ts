@@ -1,9 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { BackgroundJobs } from '../../common/background-jobs';
 import { parseStringArray } from '../../common/json-columns';
 import { MINUTE } from '../../contracts/logic';
 import { PrismaService } from '../../database/prisma.service';
@@ -15,34 +11,23 @@ const FORGET_EVERY = 10 * MINUTE;
 
 /** Forgets who looked at which pictures, and what no undo can bring back any more. */
 @Injectable()
-export class SortCleanupService
-  implements OnApplicationBootstrap, OnModuleDestroy
-{
-  private readonly log = new Logger('Pictures');
-  private timer?: NodeJS.Timeout;
-
+export class SortCleanupService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly looks: SortLooks,
+    private readonly jobs: BackgroundJobs,
   ) {}
 
   onApplicationBootstrap(): void {
-    const safely = (forgetting: Promise<void>) =>
-      forgetting.catch((error: unknown) =>
-        this.log.error(
-          'Forgetting who sorted pictures failed',
-          error instanceof Error ? error.stack : String(error),
-        ),
-      );
-    void safely(this.forgetAlbums().then(() => this.forgetPeople()));
-    this.timer = setInterval(
-      () => void safely(this.forgetPeople()),
+    this.jobs.every(
       FORGET_EVERY,
-    ).unref();
-  }
-
-  onModuleDestroy(): void {
-    clearInterval(this.timer);
+      'Forgetting who sorted pictures',
+      () => this.forgetPeople(),
+      async () => {
+        await this.forgetAlbums();
+        await this.forgetPeople();
+      },
+    );
   }
 
   /** In all shows: whose half hour is over does not stay written down. */

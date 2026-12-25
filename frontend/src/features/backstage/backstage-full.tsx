@@ -63,9 +63,11 @@ export default function BackstageFull({
   if (found === -1 && picture && !isLoading)
     setNow({ id: picture.id, at, lost: now.id })
   const { lost } = now
+  // Not deleted, only not sent until next month.
+  const isPaused = dto?.paused?.what === "all"
   useEffect(() => {
-    if (lost) sayGone(lost)
-  }, [lost])
+    if (lost && !isPaused) sayGone(lost)
+  }, [lost, isPaused])
 
   const addedAt = picture && !picture.isOwn ? picture.addedAt : null
   const isFresh = kind === "fresh"

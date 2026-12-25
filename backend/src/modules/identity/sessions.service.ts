@@ -1,9 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Request, Response } from 'express';
 import { ENV, SESSION_SLIDE_MS } from '../../config/env';
 import type { Env } from '../../config/env';
 import { DAY } from '../../contracts/logic';
+import { DatabaseUnavailable } from '../../database/online/unavailable';
 import { PrismaService } from '../../database/prisma.service';
 import type { Db } from '../../database/prisma.service';
 import type { Session, User } from '../../generated/prisma/client';
@@ -12,6 +14,8 @@ import { RealtimeHub } from '../realtime/realtime.hub';
 /** However often it is used, a session ends this long after the sign-in. */
 export const SESSION_MAX_MS = 180 * DAY;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** Whoever only wants to read something does not wait longer than this for a save. */
+const BESIDES_MS = 1_000;
 
 /** Browsers refuse a `__Host-` cookie that another site under the same domain tries to set. */
 export const sessionCookieName = (env: Pick<Env, 'COOKIE_SECURE'>): string =>
@@ -23,6 +27,8 @@ export const hashToken = (token: string): string =>
 /** Opaque, revocable sessions. Only sha256(token) is stored. */
 @Injectable()
 export class SessionsService {
+  private readonly log = new Logger('Sessions');
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly hub: RealtimeHub,
@@ -53,7 +59,10 @@ export class SessionsService {
     return token;
   }
 
-  /** Returns the user for a live session. Expired rows are deleted; rows close to expiry slide forward. */
+  /**
+   * Returns the user for a live session. Expired rows are deleted; rows close to expiry slide forward. Neither can fail the
+   * request, because reading goes on while nothing can be saved. It is done with the next one.
+   */
   async resolve(
     token: string,
   ): Promise<{ user: User; session: Session; slid: boolean } | null> {
@@ -67,7 +76,7 @@ export class SessionsService {
     const expiresAt = row.expiresAt.getTime();
     const lastEnd = row.createdAt.getTime() + SESSION_MAX_MS;
     if (Math.min(expiresAt, lastEnd) <= now) {
-      await this.end(token);
+      await this.besides(this.end(token));
       return null;
     }
     const { user, ...session } = row;
@@ -76,12 +85,22 @@ export class SessionsService {
     if (slid) {
       session.expiresAt = new Date(next);
       // updateMany: the person may have logged out in another tab since the row was read.
-      await this.prisma.session.updateMany({
-        where: { id },
-        data: { expiresAt: session.expiresAt },
-      });
+      await this.besides(
+        this.prisma.session.updateMany({
+          where: { id },
+          data: { expiresAt: session.expiresAt },
+        }),
+      );
     }
     return { user, session, slid };
+  }
+
+  private async besides(work: Promise<unknown>): Promise<void> {
+    const done = work.catch((error: unknown) => {
+      if (!(error instanceof DatabaseUnavailable))
+        this.log.error('A session could not be changed', error);
+    });
+    await Promise.race([done, sleep(BESIDES_MS, null, { ref: false })]);
   }
 
   /** Ends one session and its event streams. */

@@ -16,7 +16,7 @@ import { Toaster } from "@/components/ui/toast"
 import { readDraft, writeDraft } from "@/hooks/use-draft"
 import { notify } from "@/lib/notify"
 import { saveLineup, savedLineup } from "@/lib/stage-memory"
-import { stubApi } from "@/test/api"
+import { json, stubApi } from "@/test/api"
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <Provider store={store}>
@@ -89,7 +89,7 @@ describe("useSignOut", () => {
 
   it("stays, keeps everything and offers to try again when the server did not confirm", async () => {
     let works = false
-    stubApi(() => new Response(null, { status: works ? 204 : 503 }))
+    stubApi(() => json(null, works ? 200 : 503))
     const { result } = setup()
     await act(() => result.current.signOut())
 

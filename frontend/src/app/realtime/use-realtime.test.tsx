@@ -4,9 +4,18 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { api, TAB_ID } from "@/app/api/base-api"
+import { authApi } from "@/app/api/endpoints/auth"
+import { forgetEvents } from "@/app/api/last-event"
+import { forgetServer, useStarting } from "@/app/api/server-watch"
 import { store } from "@/app/store"
 import { useRealtime } from "@/app/realtime/use-realtime"
 import { onlineChanged } from "@/features/app-state/app-state-slice"
+import { stubApi } from "@/test/api"
+
+interface Said {
+  data: string
+  lastEventId?: string
+}
 
 /** Minimal EventSource: tests drive `onerror` and the listeners by hand. */
 class FakeEventSource {
@@ -22,7 +31,7 @@ class FakeEventSource {
     this.url = url
     FakeEventSource.instances.push(this)
   }
-  listeners = new Map<string, (message: { data: string }) => void>()
+  listeners = new Map<string, (message: Said) => void>()
   addEventListener(type: string, listener: () => void) {
     this.listeners.set(type, listener)
   }
@@ -48,6 +57,8 @@ describe("useRealtime retries", () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    forgetServer()
+    forgetEvents()
     FakeEventSource.instances = []
     vi.stubGlobal("EventSource", FakeEventSource)
     fetchMock = vi.fn(() =>
@@ -270,5 +281,227 @@ describe("useRealtime retries", () => {
     await vi.advanceTimersByTimeAsync(2_000)
     expect(times("ClubStats")).toBe(1)
     invalidate.mockRestore()
+  })
+
+  /** How often everything was loaded again. */
+  const spyOnLoads = () => {
+    const invalidate = vi.spyOn(api.util, "invalidateTags")
+    return {
+      count: () =>
+        invalidate.mock.calls.filter(([tags]) => tags?.includes("Me")).length,
+      stop: () => invalidate.mockRestore(),
+    }
+  }
+  const say = (type: string, lastEventId: string, data = "{}") =>
+    act(() =>
+      FakeEventSource.instances.at(-1)!.listeners.get(type)!({
+        data,
+        lastEventId,
+      })
+    )
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  /** Asks for something. The answer comes with `arrive`, and says which event was the last when the server began. */
+  const ask = (lastEvent: string) => {
+    let arrive = () => {}
+    stubApi(
+      () =>
+        new Promise((resolve) => {
+          const headers = { "X-Last-Event": lastEvent, "X-Trace-Id": "t" }
+          arrive = () =>
+            resolve(Response.json({ memberships: [] }, { headers }))
+        })
+    )
+    void store.dispatch(
+      authApi.endpoints.getMe.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      })
+    )
+    return async () => {
+      await pass(0)
+      arrive()
+      await pass(0)
+    }
+  }
+
+  it("loads nothing twice when the page opens, unless something happened before the stream began", async () => {
+    const loads = spyOnLoads()
+    const open = async (answers: string[], stream: string) => {
+      forgetEvents()
+      const before = loads.count()
+      for (const lastEvent of answers) await ask(lastEvent)()
+      const { unmount } = renderHook(() => useRealtime("ws-1", "me-1"), {
+        wrapper,
+      })
+      say("hello", stream)
+      await pass(300)
+      unmount()
+      return loads.count() - before
+    }
+    expect(await open(["a-9", "a-9"], "a-9")).toBe(0)
+    expect(await open(["a-9", "a-10"], "a-10")).toBe(1)
+    expect(await open(["a-10", "a-9"], "a-10")).toBe(1)
+    // The server was started again meanwhile.
+    expect(await open(["a-9", "b-0"], "b-0")).toBe(1)
+    expect(await open(["a-9"], "b-9")).toBe(1)
+    // A server without this header.
+    expect(await open([], "a-9")).toBe(1)
+    loads.stop()
+  })
+
+  it("loads everything when an answer arrives after the stream has begun, and is older than it", async () => {
+    const loads = spyOnLoads()
+    await ask("a-9")()
+    const late = ask("a-8")
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    say("hello", "a-9")
+    await pass(300)
+    expect(loads.count()).toBe(0)
+    await late()
+    await pass(300)
+    expect(loads.count()).toBe(1)
+    // Only the page that opens looks at that.
+    await ask("a-8")()
+    await pass(300)
+    expect(loads.count()).toBe(1)
+    loads.stop()
+  })
+
+  // A host ends every request after two minutes. So the server says good-bye before that, many times an hour.
+  it("opens the next stream at a good-bye, and loads nothing again when nothing has happened", async () => {
+    const loads = spyOnLoads()
+    const streams = FakeEventSource.instances
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    say("hello", "a-1")
+    await pass(300)
+    expect(loads.count()).toBe(1)
+    for (let round = 2; round < 6; round++) {
+      say("ping", "a-1")
+      say("bye", "a-1")
+      expect(streams).toHaveLength(round)
+      expect(streams[round - 2].closed).toBe(true)
+      say("hello", "a-1")
+      await pass(300)
+    }
+    expect(loads.count()).toBe(1)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    // Something happened between the two streams.
+    say("bye", "a-1")
+    say("hello", "a-2")
+    await pass(300)
+    expect(loads.count()).toBe(2)
+    // The server has started again.
+    say("bye", "a-2")
+    say("hello", "b-0")
+    await pass(300)
+    expect(loads.count()).toBe(3)
+    loads.stop()
+  })
+
+  it("loads everything after half an hour all the same: some answers change with the clock", async () => {
+    const loads = spyOnLoads()
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    say("hello", "a-1")
+    for (let i = 0; i < 181; i++) {
+      await pass(10_000)
+      say("ping", "a-1")
+    }
+    say("bye", "a-1")
+    say("hello", "a-1")
+    await pass(300)
+    expect(loads.count()).toBe(2)
+    loads.stop()
+  })
+
+  // The server ends the stream of somebody whose role has changed, without a good-bye.
+  it("loads everything when a stream ended without a good-bye, whatever the id", async () => {
+    const loads = spyOnLoads()
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    say("hello", "a-1")
+    await pass(300)
+    act(() => {
+      const [es] = FakeEventSource.instances
+      es.readyState = FakeEventSource.CONNECTING
+      es.onerror?.()
+    })
+    say("hello", "a-1")
+    await pass(300)
+    expect(loads.count()).toBe(2)
+    loads.stop()
+  })
+
+  it("waits for a server that is starting, and opens the stream once it is there", async () => {
+    const phase = renderHook(() => useStarting()).result
+    let isAwake = false
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/favicon.svg" || isAwake
+          ? new Response("{}", { headers: { "X-Trace-Id": "t" } })
+          : new Response("<!doctype html>", {
+              status: 502,
+              headers: { "Content-Type": "text/html" },
+            })
+      )
+    )
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    act(() => {
+      const [es] = FakeEventSource.instances
+      es.readyState = FakeEventSource.CLOSED
+      es.onerror?.()
+    })
+    await pass(20_000)
+    expect(phase.current).toBe("said")
+    expect(store.getState().appState.online).toBe(true)
+    // One question at a time, and no stream into the void.
+    expect(FakeEventSource.instances).toHaveLength(1)
+    isAwake = true
+    await pass(3_100)
+    expect(FakeEventSource.instances).toHaveLength(2)
+    say("hello", "b-0")
+    expect(phase.current).toBeNull()
+  })
+
+  // Nobody knows whether the host lets a stream through before it has ended.
+  it("asks every half minute instead, when no stream gets through and everything else does", async () => {
+    const loads = spyOnLoads()
+    let id = "a-1"
+    const last = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).startsWith("/api/events/last?workspaceId=ws-1")
+      ).length
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(Response.json({ id }, { headers: { "X-Trace-Id": "t" } }))
+    )
+    renderHook(() => useRealtime("ws-1", "me-1"), { wrapper })
+    await pass(8_100)
+    expect(FakeEventSource.instances).toHaveLength(2)
+    await pass(8_100)
+    expect(FakeEventSource.instances).toHaveLength(2)
+    expect(last()).toBe(1)
+    expect(loads.count()).toBe(1)
+    expect(store.getState().appState.online).toBe(true)
+
+    await pass(60_000)
+    expect(last()).toBe(3)
+    expect(loads.count()).toBe(1)
+    id = "a-2"
+    await pass(30_000)
+    expect(loads.count()).toBe(2)
+
+    // Nobody looks: nothing is asked. Shown again it tries one stream, and then asks at once.
+    setHidden(true)
+    await pass(10 * 60_000)
+    expect(last()).toBe(4)
+    setHidden(false)
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(FakeEventSource.instances).toHaveLength(3)
+    await pass(8_100)
+    expect(FakeEventSource.instances).toHaveLength(3)
+    expect(last()).toBe(5)
+    loads.stop()
   })
 })

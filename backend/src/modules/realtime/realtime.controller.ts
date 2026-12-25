@@ -1,68 +1,39 @@
-import { Controller, Query, Sse } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { Controller, Get, Query, Req, Sse, UseGuards } from '@nestjs/common';
 import type { MessageEvent } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Observable } from 'rxjs';
 import { AccessService } from '../../common/access.service';
-import { AppError } from '../../common/app-error';
-import { ZodPipe } from '../../common/zod.pipe';
 import { CurrentViewer } from '../../common/request-context';
 import type { Viewer } from '../../common/request-context';
-import { PrismaService } from '../../database/prisma.service';
+import { ZodPipe } from '../../common/zod.pipe';
 import { eventsQuerySchema } from '../../contracts/api';
-import type { EventsQuery } from '../../contracts/api';
-import { isOverForAdmins } from '../../contracts/logic';
-import { because } from '../../contracts/problems';
+import type { EventsQuery, LastEventDto } from '../../contracts/api';
+import { EventsGuard } from './events.guard';
+import type { EventsRequest } from './events.guard';
 import { RealtimeHub } from './realtime.hub';
+import type { StreamViewer } from './realtime.hub';
 
 @Controller('events')
 export class RealtimeController {
   constructor(
     private readonly hub: RealtimeHub,
     private readonly access: AccessService,
-    private readonly prisma: PrismaService,
   ) {}
 
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
+  @UseGuards(EventsGuard)
   @Sse()
-  async stream(
+  stream(@Req() req: EventsRequest): Observable<MessageEvent> {
+    return this.hub.stream(req.streamViewer as StreamViewer);
+  }
+
+  /** For a page whose stream does not get through: it asks now and then whether anything has happened. */
+  @Get('last')
+  async last(
     @CurrentViewer() viewer: Viewer,
     @Query(new ZodPipe(eventsQuerySchema, 'query')) q: EventsQuery,
-  ): Promise<Observable<MessageEvent>> {
-    // 404 is returned as problem+json before the stream opens.
-    const { member, isAdmin } = await this.access.workspace(
-      viewer.userId,
-      q.workspaceId,
-    );
-    const rows = isAdmin
-      ? []
-      : await this.prisma.spaceMember.findMany({
-          where: { memberId: member.id },
-          select: {
-            spaceId: true,
-            role: true,
-            space: { select: { eventAt: true } },
-          },
-        });
-    const managed = rows.filter(
-      ({ role, space }) =>
-        role === 'admin' &&
-        !isOverForAdmins(space.eventAt.getTime(), Date.now()),
-    );
-    // Read last: a session that ends from here on closes the stream through the hub.
-    const session = await this.prisma.session.findUnique({
-      where: { id: viewer.sessionId },
-    });
-    if (!session)
-      throw new AppError(401, 'auth/session-expired', because('sign-in'));
-    return this.hub.stream({
-      workspaceId: q.workspaceId,
-      memberId: member.id,
-      isWorkspaceAdmin: isAdmin,
-      managedSpaceIds: new Set(managed.map((r) => r.spaceId)),
-      spaceIds: new Set(rows.map((r) => r.spaceId)),
-      tab: q.tab,
-      sessionId: session.id,
-      sessionEndsAt: session.expiresAt,
-    });
+  ): Promise<LastEventDto> {
+    await this.access.workspace(viewer.userId, q.workspaceId);
+    return { id: this.hub.lastId };
   }
 }

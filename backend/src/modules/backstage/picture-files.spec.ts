@@ -13,7 +13,6 @@ import {
 } from 'node:fs';
 import * as disk from 'node:fs/promises';
 import { join } from 'node:path';
-import { envSchema } from '../../config/env';
 import { MINUTE } from '../../contracts/logic';
 import { PictureFiles } from './picture-files';
 
@@ -38,8 +37,7 @@ describe('PictureFiles', () => {
 
   beforeEach(async () => {
     folder = mkdtempSync(join(__dirname, 'files-'));
-    const DATABASE_URL = `file:${join(folder, 'club.db')}`;
-    files = new PictureFiles({ ...envSchema.parse({}), DATABASE_URL });
+    files = new PictureFiles(`file:${join(folder, 'club.db')}`);
     await files.onModuleInit();
   });
   afterEach(() => {

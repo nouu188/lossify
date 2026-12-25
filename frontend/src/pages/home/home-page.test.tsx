@@ -957,6 +957,7 @@ describe("backstage pictures", () => {
     wantsStage: false,
     count: 3,
     pictures: [{ id: "a", addedAt: at(-HOUR), isOwn: false }],
+    paused: null,
     ...more,
   })
   const withRow = (more?: Partial<HomeBackstageDto>) =>

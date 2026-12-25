@@ -14,6 +14,7 @@ import {
 import type { PictureEvent } from '../../contracts/logic';
 import { PrismaService } from '../../database/prisma.service';
 import { isStageTime, isThere, whyNotAdd } from './backstage-rules';
+import { PictureBudget } from './picture-budget';
 
 /** The row "Hậu trường" on Home: which show, if any, and its newest pictures. */
 @Injectable()
@@ -21,6 +22,7 @@ export class BackstageHome {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly budget: PictureBudget,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -46,7 +48,11 @@ export class BackstageHome {
       take: 100,
     });
     const count = await this.prisma.backstagePicture.count({ where: there });
-    const mayAdd = this.env.PICTURES_MAX_MB > 0 && !whyNotAdd(access, now);
+    const paused = await this.budget.paused(now);
+    const mayAdd =
+      this.env.PICTURES_MAX_MB > 0 &&
+      paused?.what !== 'all' &&
+      !whyNotAdd(access, now);
     if (newest.length === 0 && !(isNow && mayAdd)) return null;
     const wanted =
       mayAdd &&
@@ -70,6 +76,7 @@ export class BackstageHome {
       mayAdd,
       wantsStage: wanted && !kept.some(({ takenAt }) => isToday(takenAt)),
       count,
+      paused,
       pictures: newest.reverse().map((row) => ({
         id: row.id,
         addedAt: row.createdAt.toISOString(),

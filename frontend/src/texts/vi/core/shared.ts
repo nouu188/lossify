@@ -315,6 +315,13 @@ export const shared: CoreTexts["shared"] = {
       `Chưa tải được ${what}. Kiểm tra mạng rồi thử lại.`,
     offline: "Không có mạng. Bạn vẫn xem được, nhưng chưa lưu được thay đổi.",
     backOnline: "Đã có mạng lại.",
+    starting:
+      "Lossify đang khởi động sau một lúc không có người dùng, thường mất khoảng một phút. Trang sẽ tự mở.",
+    startingHere:
+      "Lossify đang khởi động sau một lúc không có người dùng, thường mất khoảng một phút. Bạn vẫn xem được, thay đổi sẽ được lưu ngay sau đó.",
+    startingLong: "Lossify vẫn chưa khởi động xong. Trang sẽ tiếp tục thử lại.",
+    changeWaits:
+      "Lossify đang khởi động. Thay đổi sẽ được lưu sau khoảng một phút.",
     signOutFailed: "Chưa đăng xuất được. Kiểm tra mạng rồi thử lại.",
   },
   conflict: {

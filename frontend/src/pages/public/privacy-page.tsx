@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom"
 
 import { useGetAuthConfigQuery } from "@/app/api/endpoints/auth"
 import { BackLink } from "@/components/shared/back-link"
+import { hostingOf } from "@/lib/hosting"
 import { useTexts } from "@/texts"
 
 const IS_EMAIL = /^[^\s@]+@[^\s@]+$/
@@ -12,6 +13,11 @@ export default function PrivacyPage() {
   const { privacy: t, common } = useTexts()
   const contact = useGetAuthConfigQuery().data?.privacyContact ?? null
   const title = common.pages.privacy
+  const hosting = hostingOf(import.meta.env)
+  const others = {
+    title: t.others.title,
+    list: [...(hosting ? t.online(hosting) : []), ...t.others.list],
+  }
   const navigate = useNavigate()
   const isFirstPage = useLocation().key === "default"
   // The page before may hold a half-filled form. Whoever opens the address by itself goes to the start.
@@ -31,7 +37,7 @@ export default function PrivacyPage() {
         <h1 className="font-poster text-title">{title}</h1>
         <p className="mt-2 text-pretty text-muted-foreground">{t.lead}</p>
       </div>
-      {[t.stored, t.seenBy, t.kept, t.server, t.others, t.rights].map(
+      {[t.stored, t.seenBy, t.kept, t.server, others, t.rights].map(
         ({ title, list }) => (
           <Part key={title} title={title}>
             <ul className="grid list-disc gap-1.5 pl-5 text-pretty marker:text-muted-foreground">

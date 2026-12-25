@@ -353,6 +353,7 @@ function Albums({
 }) {
   const t = useTexts("pictures")
   const words = t.pictures
+  const { memberId } = useSession()
   const { canManage } = space
   const { albums } = shelf
   const { view, setView } = useViewParams()
@@ -368,7 +369,8 @@ function Albums({
   const isOnlySorted = isSorted && !isGone
   const onlyId = isOnlySorted ? SORTED : isOnlyBackstage ? BACKSTAGE : one?.id
   const shown = isOnlySorted || isOnlyBackstage ? [] : one ? [one] : albums
-  const hasBackstage = dto.mayAdd || pictures.length > 0
+  const hasBackstage =
+    dto.mayAdd || pictures.length > 0 || dto.pictures.length > 0
 
   const [editSort] = useEditSortMutation()
   const addToSort = async (album: PictureAlbumDto) => {
@@ -472,7 +474,11 @@ function Albums({
               about={{
                 spaceId: space.id,
                 count: dto.pictures.length,
-                pictures: pictures.filter(({ is }) => is === "here"),
+                pictures: dto.pictures.map((one) => ({
+                  ...one,
+                  isOwn: one.by !== null && one.by === memberId,
+                })),
+                paused: dto.paused,
                 mayAdd: dto.mayAdd,
                 wantsStage: dto.wantsStage,
               }}

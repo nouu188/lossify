@@ -1,3 +1,22 @@
+import { readdirSync } from 'node:fs';
+import type { PrismaService } from '../../src/database/prisma.service';
+import { PICTURES } from '../../src/database/online/own-tables';
+import type { PictureFiles } from '../../src/modules/backstage/picture-files';
+import type { PictureStore } from '../../src/modules/backstage/picture-store';
+
+/** Names of the files that lie in the store. Online they are rows of a table, and get the names that files would have. */
+export async function storedFiles(
+  store: PictureStore,
+  { online }: PrismaService,
+): Promise<string[]> {
+  if (!online) return readdirSync((store as PictureFiles).dir);
+  const sql = `SELECT id, size FROM "${PICTURES}"`;
+  const [{ rows }] = await online.ask([{ sql }]);
+  return rows.map(
+    ([id, size]) => `${id as string}${size === 'small' ? '.small' : ''}.jpg`,
+  );
+}
+
 /** A drawn JPEG, 36 by 64: the smallest thing that the server takes for a picture. */
 export const A_PICTURE = Buffer.from(
   [

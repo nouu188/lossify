@@ -4,28 +4,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import express from 'express';
 import type { RequestHandler } from 'express';
-import helmet from 'helmet';
 import { cacheControl } from './common/http-middleware';
 import { joinCodeOf, withCard } from './common/page-card';
 import type { JoinCard } from './common/page-card';
 import type { Env } from './config/env';
-
-const GOOGLE = 'https://accounts.google.com/gsi/';
-/** Google's view of a shared folder, and no other page of Drive. */
-const DRIVE_FOLDER = 'https://drive.google.com/embeddedfolderview';
-/** The original of a picture, which only ever arrives as a download (`originalOf` in contracts/links.ts). */
-const DRIVE_ORIGINALS = [
-  'https://drive.google.com/uc',
-  'https://drive.usercontent.google.com/download',
-];
-/** To hand on a picture as a file: the page takes it from what the browser has loaded already. */
-const DRIVE_PICTURES = 'https://lh3.googleusercontent.com';
-const YOUTUBE = 'https://www.youtube.com';
-const PLAYERS = [
-  YOUTUBE,
-  'https://open.spotify.com',
-  'https://w.soundcloud.com',
-];
+import {
+  HTTPS_ONLY,
+  PAGE_HEADERS,
+  inlineScripts,
+  pagePolicy,
+} from './contracts/page-policy';
 
 /** For a mistyped link: there is no page here that could know the language of the reader. */
 const MISSING = "Không có trang này.\nThis page doesn't exist.\n";
@@ -103,71 +91,19 @@ function packed(assets: string): RequestHandler {
   };
 }
 
-function pageHeaders(html: string, env: Env): RequestHandler[] {
+/** In the place of the strict ones of the API. */
+function pageHeaders(html: string, env: Env): RequestHandler {
   const https = env.APP_ORIGIN.startsWith('https:');
-  return [
-    helmet({
-      contentSecurityPolicy: {
-        useDefaults: false,
-        directives: {
-          defaultSrc: ["'none'"],
-          scriptSrc: [
-            "'self'",
-            ...inlineScriptHashes(html),
-            `${GOOGLE}client`,
-            `${YOUTUBE}/iframe_api`,
-            `${YOUTUBE}/s/player/`,
-          ],
-          // Inline styles: the theme switch and the menus set them. A hash here would turn 'unsafe-inline' off.
-          styleSrc: ["'self'", "'unsafe-inline'", `${GOOGLE}style`],
-          // Google's profile pictures, and pictures in Google Drive.
-          imgSrc: ["'self'", 'data:', 'https://*.googleusercontent.com'],
-          fontSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'", GOOGLE, DRIVE_PICTURES],
-          frameSrc: [...PLAYERS, GOOGLE, DRIVE_FOLDER, ...DRIVE_ORIGINALS],
-          manifestSrc: ["'self'"],
-          workerSrc: ["'self'"],
-          mediaSrc: ["'self'"],
-          baseUri: ["'none'"],
-          formAction: ["'self'"],
-          frameAncestors: ["'none'"],
-          objectSrc: ["'none'"],
-          upgradeInsecureRequests: https ? [] : null,
-        },
-      },
-      strictTransportSecurity: https,
-      xFrameOptions: { action: 'deny' },
-      // YouTube refuses to play without a referrer.
-      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-      // Google's sign-in window reports back to the page that opened it.
-      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-    }),
-    (_req, res, next) => {
-      res.setHeader('Permissions-Policy', PERMISSIONS);
-      next();
-    },
-  ];
-}
-
-/** The hashes of the scripts written in the page itself, for the script-src of its policy. */
-function inlineScriptHashes(html: string): string[] {
-  return [
-    ...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi),
-  ].map(
-    ([, code]) =>
-      `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
+  const hashes = inlineScripts(html).map(
+    (code) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
   );
+  const headers = {
+    ...PAGE_HEADERS,
+    'Content-Security-Policy': pagePolicy(hashes, { https }),
+    ...(https && { 'Strict-Transport-Security': HTTPS_ONLY }),
+  };
+  return (_req, res, next) => {
+    res.set(headers);
+    next();
+  };
 }
-
-const withPlayers = `(self ${PLAYERS.map((origin) => `"${origin}"`).join(' ')})`;
-const PERMISSIONS = [
-  ...['microphone', 'geolocation', 'payment', 'usb'].map(
-    (feature) => `${feature}=()`,
-  ),
-  ...['autoplay', 'encrypted-media', 'fullscreen', 'picture-in-picture'].map(
-    (feature) => `${feature}=${withPlayers}`,
-  ),
-  'screen-wake-lock=(self)',
-  // Backstage pictures. The browser still asks the person.
-  'camera=(self)',
-].join(', ');

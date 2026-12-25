@@ -207,7 +207,7 @@ export const people: ShowTexts["people"] = {
     sayHello: "Lossify không tự báo cho ai, nên bạn cần nhắn tin.",
     withoutSongs: (names) =>
       `Đã thêm lại ${first(names, NAMES)}, nhưng chưa có bài`,
-    withoutSongsWhy: "Đã quá lâu, không khôi phục được bài cũ.",
+    withoutSongsWhy: "Không khôi phục được bài cũ nữa.",
     stillIn: ({ names, show }) => `${nameOrNumber(names)} vẫn ở trong ${show}`,
     stillInWhy: (people) =>
       `${people === 1 ? "Người này" : "Họ"} đã có bài, đã trả lời về buổi tập hoặc đồ cần mang, hoặc đã thêm ảnh hậu trường.`,
@@ -283,7 +283,7 @@ export const people: ShowTexts["people"] = {
         : `Trong lúc đó có ${changed} và ${moved}. Xem lại phân công và nhờ ${name} trả lời lại.`
     },
     undoTooLate:
-      "Đã quá lâu, không hoàn tác được nữa. Bạn vẫn thêm lại được bằng nút “Thêm người”.",
+      "Không hoàn tác được nữa. Bạn vẫn thêm lại được bằng nút “Thêm người”.",
     undoFailed: ({ name }) => `Chưa đưa ${name} trở lại được. Thử lại.`,
   },
 

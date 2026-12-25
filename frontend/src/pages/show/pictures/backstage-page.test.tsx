@@ -282,6 +282,75 @@ it("leads to the camera on a phone that gives it to a page", async () => {
   )
 })
 
+describe("when the server has sent almost all it may this month", () => {
+  const until = "2027-01-01"
+  const addresses = (within: Element) =>
+    [...within.querySelectorAll("img")].map((img) => img.getAttribute("src"))
+
+  it("shows the small ones everywhere and says so, without the file of all", async () => {
+    openShow({
+      albums: [],
+      backstage: theirs({ paused: { what: "large", until } }),
+    })
+    expect(
+      await screen.findByText(
+        /^Lossify has sent almost as many .* 1 January\.$/
+      )
+    ).toBeVisible()
+    expect(squares()).toHaveLength(4)
+    await press("More for Backstage")
+    expect(screen.queryByRole("menuitem", { name: /^Download all/ })).toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    await press("Backstage, see 2 new pictures")
+    const small = "/api/spaces/s/backstage/one/small"
+    expect(addresses(full())).toEqual([small, small])
+  })
+
+  it("asks for none at all once it is over, and a press leads to the reason", async () => {
+    openShow({
+      albums: [anAlbum()],
+      canManage: false,
+      backstage: theirs({ paused: { what: "all", until } }),
+    })
+    expect(await screen.findByText("2 new pictures")).toBeVisible()
+    expect(addresses(row())).toEqual([])
+    await press("Backstage, see 2 new pictures")
+    expect(full()).toBeNull()
+    expect(
+      screen.getByText(/^Lossify has sent as many .* 1 January\.$/)
+    ).toBeVisible()
+    expect(screen.queryByText("No pictures yet")).toBeNull()
+    expect(squares()).toHaveLength(0)
+  })
+
+  it("learns it from the list when one does not load, and shows the small one then", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["performance"] })
+    const { now } = openShow({
+      albums: [],
+      canManage: false,
+      backstage: theirs(),
+    })
+    await screen.findByText("2 new pictures")
+    now.backstage = {
+      ...now.backstage,
+      paused: { what: "large", until },
+    }
+    await press("Backstage, see 2 new pictures")
+    const sharp = () =>
+      full().querySelector('img[src$="/backstage/one/picture"]')
+    fireEvent.error(sharp()!)
+    await waitFor(() => expect(sharp()).not.toBeNull(), { timeout: 4000 })
+    fireEvent.error(sharp()!)
+    await wait(300)
+    expect(within(full()).queryByRole("alert")).toBeNull()
+    expect(addresses(full())).toEqual([
+      "/api/spaces/s/backstage/one/small",
+      "/api/spaces/s/backstage/one/small",
+    ])
+    vi.useRealTimers()
+  })
+})
+
 describe("a picture that the server refused", () => {
   const openRefused = async (because: Because) => {
     const db = fakeIndexedDb()

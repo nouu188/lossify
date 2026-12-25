@@ -91,6 +91,24 @@ describe("RequireAuth", () => {
     )
   })
 
+  it.each([
+    ["database-full", undefined, /free plan of the database is used up/],
+    ["database-away", { maybeSaved: false }, /can't reach its data/],
+  ])(
+    "says what the server says is the matter: %s",
+    async (reason, values, words) => {
+      stubApi(() =>
+        json({ status: 503, code: "unavailable", reason, values }, 503)
+      )
+      open("/app/shows")
+      // It asks twice more before that.
+      expect(
+        await screen.findByText(words, undefined, { timeout: 8_000 })
+      ).toBeVisible()
+    },
+    10_000
+  )
+
   it("opens the page by itself once there is a connection", async () => {
     let hasSignal = false
     stubApi(() => {

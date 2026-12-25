@@ -288,6 +288,24 @@ export const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 /** Which tab sent a request. Goes to the server only: nobody else gets it (WireEvent.yours). */
 export const CLIENT_ID_HEADER = "x-client-id"
 
+/* Live updates: GET /events */
+
+/** The last event of a stream whose time is over. Nothing is wrong: open the next one at once. */
+export const EVENTS_BYE = "bye"
+/**
+ * On every answer: the id of the last change when the server began with it. What it says is at least as new. So a page knows
+ * whether it missed anything before its stream began.
+ */
+export const LAST_EVENT_HEADER = "x-last-event"
+/** How often a page asks GET /events/last while no stream gets through. */
+export const EVENTS_ASK_MS = 30_000
+
+/**
+ * A host that sends the page and passes /api on adds this header with a secret, so that the server knows that a request came
+ * through it (ORIGIN_SECRET). It replaces whatever a visitor sends under this name.
+ */
+export const ORIGIN_SECRET_HEADER = "x-origin-secret"
+
 /* Lossify AI */
 
 /** Raise when the consent text (frontend/src/texts/<language>/ai/consent.ts) changes in either language: everyone is asked again. */

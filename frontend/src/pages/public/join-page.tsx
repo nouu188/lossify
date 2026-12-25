@@ -10,6 +10,7 @@ import {
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSamePerson } from "@/app/session/use-same-person"
 import { PendingButton } from "@/components/shared/pending-button"
+import { StartingNote } from "@/components/states/starting-note"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -151,7 +152,12 @@ export default function JoinPage() {
   )
 }
 
-const Waiting = () => <Skeleton className="h-12 w-full rounded-full" />
+const Waiting = () => (
+  <>
+    <Skeleton className="h-12 w-full rounded-full" />
+    <StartingNote />
+  </>
+)
 
 /** Somebody who may join at once: they have the link for the closed chat, or a club admin added their address. */
 function InvitePage({

@@ -1,12 +1,8 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService } from '../../common/access.service';
 import { notFound } from '../../common/app-error';
+import { BackgroundJobs } from '../../common/background-jobs';
 import { AI_LIMITS, AI_OUTCOMES, AI_TOOLS } from '../../contracts/ai';
 import type {
   AiConversationDto,
@@ -22,7 +18,6 @@ import { PrismaService } from '../../database/prisma.service';
 import type { AiConversation, AiProposal } from '../../generated/prisma/client';
 import { RealtimeHub } from '../realtime/realtime.hub';
 import { AiActiveRuns } from './ai-active-runs';
-import { describeError } from './ai-client';
 import { toProposalDto } from './ai-proposals.service';
 
 const messagesSchema = z.array(
@@ -55,15 +50,13 @@ const WITH_PROPOSALS = {
 
 /** The stored chats of one person, what they reported, and how long all of it is kept. */
 @Injectable()
-export class AiChatsService implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly log = new Logger('Ai');
-  private purgeTimer?: NodeJS.Timeout;
-
+export class AiChatsService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
     private readonly activeRuns: AiActiveRuns,
     private readonly hub: RealtimeHub,
+    private readonly jobs: BackgroundJobs,
   ) {}
 
   async latest(
@@ -148,17 +141,7 @@ export class AiChatsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   onApplicationBootstrap(): void {
-    const purge = () => {
-      this.purge().catch((error: unknown) =>
-        this.log.error(`Purge failed: ${describeError(error)}`),
-      );
-    };
-    purge();
-    this.purgeTimer = setInterval(purge, DAY).unref();
-  }
-
-  onModuleDestroy(): void {
-    clearInterval(this.purgeTimer);
+    this.jobs.every(DAY, 'Deleting old AI chats', () => this.purge());
   }
 
   /** Suggestions of a chat go with it. */

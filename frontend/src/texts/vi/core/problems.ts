@@ -39,9 +39,17 @@ export const problems: ProblemWords = {
   "check-fields": "Kiểm tra lại các ô báo lỗi.",
   "changed-meanwhile": "Có người vừa sửa nội dung này.",
   "already-exists": "Nội dung này đã có rồi.",
-  "too-late-to-undo": "Đã quá lâu, không hoàn tác được nữa.",
+  "too-late-to-undo": "Không hoàn tác được nữa.",
   internal: "Lossify đang gặp lỗi. Thử lại sau ít phút.",
   "database-down": "Lossify đang tạm ngừng. Thử lại sau ít phút.",
+  "server-waking":
+    "Lossify đang khởi động sau một lúc không có người dùng, thường mất khoảng một phút.",
+  "database-away": ({ maybeSaved }) =>
+    maybeSaved
+      ? "Mất kết nối trong lúc lưu. Xem lại thay đổi đã có chưa, rồi mới thử lại."
+      : "Lossify chưa kết nối được với dữ liệu. Thử lại sau ít phút.",
+  "database-full":
+    "Hiện chưa lưu được thay đổi vì đã hết hạn mức miễn phí của cơ sở dữ liệu. Bạn vẫn xem được mọi nội dung. Báo cho người quản lý máy chủ Lossify.",
   "too-many-requests": "Thao tác quá nhanh. Đợi 1 phút rồi thử lại.",
   "too-many-tries": ({ wait }) =>
     `Đã thử quá nhiều lần. Đợi ${number(wait)} phút rồi thử lại.`,
@@ -148,6 +156,10 @@ export const problems: ProblemWords = {
     "Các ảnh khác đã tự xóa, nên không bỏ được “Đã giữ lại” nữa. Không cần ảnh này thì xóa ảnh.",
   "backstage/no-room":
     "Hiện không còn chỗ cho ảnh mới. Báo cho người quản lý máy chủ Lossify.",
+  "pictures/large-paused": ({ from }) =>
+    `Lossify đã gửi gần hết lượng ảnh của tháng này. Ảnh lớn xem lại được từ ngày ${dayAndMonth(from)}.`,
+  "pictures/paused": ({ from }) =>
+    `Lossify đã gửi hết lượng ảnh của tháng này. Ảnh xem lại được từ ngày ${dayAndMonth(from)}.`,
 
   "picture/known": "Ảnh này đã có ở đây rồi.",
   "picture/gone": "Ảnh này không còn ở đây nữa.",

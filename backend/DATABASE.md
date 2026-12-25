@@ -1,6 +1,8 @@
 # Database
 
-The schema is `prisma/schema.prisma` (28 tables, provider SQLite). Migrations live in `prisma/migrations`. Apply with `yarn db:migrate` (dev) or `yarn db:deploy` (prod).
+The schema is `prisma/schema.prisma` (28 tables, provider SQLite). Migrations live in `prisma/migrations`. Apply with `yarn db:migrate` (dev) or `yarn db:deploy` (prod). A database online gets them from the server at its start.
+
+Online there are three tables more, which are not in the schema and not in the copy of the server (`src/database/online/own-tables.ts`): `_lossify_writer` (one row: which process saves, and the number of the last save), `_lossify_pictures` (the bytes of the backstage pictures) and `_lossify_sent` (how many of them were sent in which month).
 
 | Table | Purpose |
 |---|---|

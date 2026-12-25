@@ -9,12 +9,21 @@ import {
   validation,
 } from './app-error';
 import { ProblemDetailsFilter } from './problem-details.filter';
+import { envSchema } from '../config/env';
+import type { Env } from '../config/env';
 import { LogicError } from '../contracts/logic';
 import { because } from '../contracts/problems';
 import type { ProblemReason } from '../contracts/problems';
+import { away, full, waking } from '../database/online/unavailable';
 import { Prisma } from '../generated/prisma/client';
 
-function run(exception: unknown, url = '/api/x?y=1') {
+const ONLINE = envSchema.parse({ DATABASE_URL: 'libsql://club.example' });
+
+function run(
+  exception: unknown,
+  url = '/api/x?y=1',
+  { method = 'POST', env }: { method?: string; env?: Env } = {},
+) {
   const res = {
     headersSent: false,
     writableEnded: false,
@@ -42,11 +51,11 @@ function run(exception: unknown, url = '/api/x?y=1') {
       this.writableEnded = true;
     },
   };
-  const req = { originalUrl: url, traceId: 'trace-1' };
+  const req = { originalUrl: url, traceId: 'trace-1', method };
   const host = {
     switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
   } as unknown as ArgumentsHost;
-  new ProblemDetailsFilter().catch(exception, host);
+  new ProblemDetailsFilter(env).catch(exception, host);
   return res;
 }
 
@@ -177,6 +186,54 @@ describe('ProblemDetailsFilter', () => {
       code: 'internal',
       detail: 'Something went wrong. Try again in a moment.',
     });
+  });
+
+  it('says of a database that is away whether a change is saved, and when to ask again', () => {
+    for (const [error, reason, saved] of [
+      [waking(), 'server-waking', 'no'],
+      [waking(true), 'server-waking', 'unknown'],
+      [away(), 'database-away', 'no'],
+      [away(true), 'database-away', 'unknown'],
+      [full(), 'database-full', 'no'],
+    ] as const) {
+      const res = run(error);
+      expect(res.headers['Retry-After']).toBe(3);
+      expect(res.body).toMatchObject({
+        status: 503,
+        code: 'unavailable',
+        reason,
+        saved,
+      });
+      const read = run(error, '/api/x', { method: 'GET' }).body;
+      expect(read).toMatchObject({ reason });
+      expect((read as { saved?: string }).saved).toBeUndefined();
+    }
+    const longer = new AppError(503, 'unavailable', because('server-waking'), {
+      retryAfter: 86_400,
+    });
+    expect(run(longer).headers['Retry-After']).toBe(86_400);
+  });
+
+  it('takes a transaction without time left for a database that is away, but only online', () => {
+    const late = (message: string) =>
+      new Prisma.PrismaClientKnownRequestError(message, {
+        code: 'P2028',
+        clientVersion: '7',
+      });
+    const neverBegan = late(
+      'Transaction API error: Unable to start a transaction in the given time.',
+    );
+    const expired = late('Transaction API error: Transaction already closed.');
+    expect(run(neverBegan, '/api/x', { env: ONLINE }).body).toMatchObject({
+      reason: 'database-away',
+      saved: 'no',
+    });
+    expect(run(expired, '/api/x', { env: ONLINE }).body).toMatchObject({
+      reason: 'database-away',
+      saved: 'unknown',
+    });
+    for (const env of [undefined, envSchema.parse({})])
+      expect(run(neverBegan, '/api/x', { env }).statusCode).toBe(500);
   });
 
   it('keeps AppError extras empty when none are given', () => {

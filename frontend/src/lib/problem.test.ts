@@ -127,6 +127,7 @@ type WithValues = {
 const max = 1200
 const VALUES: WithValues = {
   "too-many-tries": { wait: 59 },
+  "database-away": { maybeSaved: true },
   "club/max-people": { max },
   "club/max-invited": { max },
   "club/max-shows": { max },
@@ -143,6 +144,8 @@ const VALUES: WithValues = {
   "backstage/max": { max },
   "backstage/max-kept": { max },
   "backstage/max-deleted": { max },
+  "pictures/large-paused": { from: "2027-01-01" },
+  "pictures/paused": { from: "2027-01-01" },
   "picture/max": { max },
   "album/max": { max },
   "picture/many-hidden": { max },
@@ -346,6 +349,17 @@ describe("problem predicates", () => {
       expect(mayWorkLater(error)).toBe(true)
     for (const status of [400, 403, 404, 409, 422])
       expect(mayWorkLater(apiError(status, {})), `${status}`).toBe(false)
+  })
+
+  it("offers no second try for what stays so for days", () => {
+    const away = because("database-away", { maybeSaved: false })
+    expect(mayWorkLater(apiError(503, { ...away }))).toBe(true)
+    for (const why of [
+      because("database-full"),
+      because("pictures/large-paused", { from: "2027-01-01" }),
+      because("pictures/paused", { from: "2027-01-01" }),
+    ])
+      expect(mayWorkLater(apiError(503, { ...why })), why.reason).toBe(false)
   })
 
   it("lets the server say how long a limit lasts", () => {

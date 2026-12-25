@@ -1699,6 +1699,8 @@ export interface HomeBackstageDto {
   count: number
   /** The newest hundred, oldest first, for the row. `addedAt` says which are new on this device. */
   pictures: { id: string; addedAt: string; isOwn: boolean }[]
+  /** As in BackstageDto. */
+  paused: PicturesPausedDto | null
 }
 
 export interface HomeDto {
@@ -2065,6 +2067,11 @@ export interface ProblemDto extends Partial<Because> {
   current?: unknown
   /** song/duplicate: DuplicateSongDto; rehearsal/duplicate: RehearsalDto. */
   existing?: unknown
+  /**
+   * Only for a change that got a 503. "no": nothing was saved, so the same request can be sent again as it is. "unknown": the
+   * line broke while it was being saved, or a part of it is saved. Load what is there first.
+   */
+  saved?: "no" | "unknown"
 }
 
 /* ------------------------------------------------------------------------- */
@@ -2102,6 +2109,15 @@ export interface BackstageDto {
   keptUntil: string
   /** For admins of a show that is not over: what was kept of the last show before it at the same place, once that has begun. */
   before: { show: string; cover: Cover; pictures: BackstagePictureDto[] } | null
+  paused: PicturesPausedDto | null
+}
+
+/** The server may send only so much in a month (SENT_MAX_MB). An <img> that gets a 503 can't say why. */
+export interface PicturesPausedDto {
+  /** "large": only the small ones are sent. "all": none is. */
+  what: "large" | "all"
+  /** The day it is over, YYYY-MM-DD. */
+  until: string
 }
 
 /**
@@ -2140,6 +2156,13 @@ export const eventsQuerySchema = z.object({
   tab: z.string().max(64).optional(),
 })
 export type EventsQuery = z.infer<typeof eventsQuerySchema>
+/**
+ * GET /events/last, for a page whose stream stays quiet: where the changes of this server stand. The same id as in the last
+ * event of a stream (`hello`, `ping`, `change`, EVENTS_BYE): nothing was missed. Any other id: load again.
+ */
+export interface LastEventDto {
+  id: string
+}
 
 /** What changed. The client maps each entity to RTK Query tags (frontend/src/app/api/tags.ts). */
 export const CHANGE_ENTITIES = [

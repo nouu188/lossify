@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { PrismaService } from '../../database/prisma.service';
 import { RealtimeController } from './realtime.controller';
 import { RealtimeHub } from './realtime.hub';
 
@@ -8,4 +9,12 @@ import { RealtimeHub } from './realtime.hub';
   providers: [RealtimeHub],
   exports: [RealtimeHub],
 })
-export class RealtimeModule {}
+export class RealtimeModule {
+  constructor(hub: RealtimeHub, prisma: PrismaService) {
+    prisma.online?.watch({
+      isInUse: () => hub.connectionCount > 0,
+      onTaken: () => hub.disconnectAll(),
+      onNews: () => hub.startOver(),
+    });
+  }
+}

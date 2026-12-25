@@ -31,6 +31,8 @@ export interface SecurityFacts {
 
 /** Of one kind of event. */
 const LINES_PER_MINUTE = 60;
+/** Ours are shorter. */
+const LONGEST_PATH = 200;
 const logger = new Logger('Security');
 let minute = 0;
 const lines = new Map<SecurityEvent, number>();
@@ -67,5 +69,6 @@ export function requestFacts(req: Request): SecurityFacts {
 export function withoutSecrets(url: string): string {
   return url
     .split('?')[0]
+    .slice(0, LONGEST_PATH)
     .replace(/\/(calendar|join)\/[^/]+/gi, '/$1/[secret]');
 }

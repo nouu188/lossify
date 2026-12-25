@@ -65,6 +65,77 @@ it('names whom to ask about personal data only when somebody was named', () => {
     expect(contact(nobody)).toBeNull();
 });
 
+describe('a database online', () => {
+  it('has an address without a secret in it, and a way there that nobody can read', () => {
+    for (const DATABASE_URL of [
+      'file:./dev.db',
+      'libsql://club.example.turso.io',
+      'https://club.example.turso.io',
+      'http://127.0.0.1:5599',
+    ])
+      expect(refused({ DATABASE_URL })).toEqual([]);
+    for (const DATABASE_URL of [
+      'http://club.example.turso.io',
+      'libsql://club.example.turso.io?authToken=a-token',
+      'https://user:a-token@club.example.turso.io',
+      'postgres://club.example/db',
+      './dev.db',
+      '',
+    ]) {
+      expect(refused({ DATABASE_URL })).toEqual(['DATABASE_URL']);
+      const said = envSchema.safeParse({ DATABASE_URL }).error?.message;
+      expect(said).not.toContain('a-token');
+    }
+    expect(refused({ DATABASE_TOKEN: 'two\nlines' })).toEqual([
+      'DATABASE_TOKEN',
+    ]);
+    const env = envSchema.parse({ DATABASE_TOKEN: ' a-token\n' });
+    expect(env.DATABASE_TOKEN).toBe('a-token');
+    expect(envSchema.parse({ DATABASE_TOKEN: '' }).DATABASE_TOKEN).toBeNull();
+  });
+
+  it('changes nothing for a server of your own unless told so', () => {
+    expect(envSchema.parse({})).toMatchObject({
+      DATABASE_URL: 'file:./dev.db',
+      ORIGIN_SECRET: null,
+      STREAM_SECONDS: 1_800,
+      COMPRESS: false,
+      SENT_MAX_MB: 0,
+      FIRST_CLUB_NAME: null,
+      FIRST_ADMIN_EMAIL: null,
+    });
+  });
+
+  it('is behind a secret that nobody guesses', () => {
+    expect(refused({ ORIGIN_SECRET: 'x'.repeat(31) })).toEqual([
+      'ORIGIN_SECRET',
+    ]);
+    expect(refused({ ORIGIN_SECRET: `${'x'.repeat(31)} x` })).toEqual([
+      'ORIGIN_SECRET',
+    ]);
+    expect(refused({ ORIGIN_SECRET: 'x'.repeat(32) })).toEqual([]);
+  });
+
+  it('takes no key that costs money behind that secret, unless somebody says that it may', () => {
+    const ANTHROPIC_API_KEY = 'a-key';
+    const online = { ORIGIN_SECRET: 'x'.repeat(32) };
+    expect(refused({ ANTHROPIC_API_KEY })).toEqual([]);
+    expect(refused({ ...online, ANTHROPIC_API_KEY })).toEqual([
+      'ANTHROPIC_API_KEY',
+    ]);
+    const mayCost = { ...online, ANTHROPIC_API_KEY, AI_MAY_COST_MONEY: 'true' };
+    expect(refused(mayCost)).toEqual([]);
+  });
+
+  it('begins with a club and its admin, not with half of that', () => {
+    const FIRST_CLUB_NAME = 'CLB Âm nhạc';
+    const FIRST_ADMIN_EMAIL = 'boss@club.example';
+    expect(refused({ FIRST_CLUB_NAME, FIRST_ADMIN_EMAIL })).toEqual([]);
+    expect(refused({ FIRST_CLUB_NAME })).toEqual(['FIRST_ADMIN_EMAIL']);
+    expect(refused({ FIRST_ADMIN_EMAIL })).toEqual(['FIRST_CLUB_NAME']);
+  });
+});
+
 describe('developer sign-in', () => {
   it.each([{}, { NODE_ENV: 'development' }, { NODE_ENV: 'test' }])(
     'works on this machine with %j',
@@ -96,6 +167,18 @@ describe('developer sign-in', () => {
         ]);
     },
   );
+
+  it('is refused with a database online, but not with a stand-in here', () => {
+    for (const DATABASE_URL of ['libsql://a.turso.io', 'https://a.turso.io'])
+      expect(refused({ ...devLogin, DATABASE_URL })).toEqual([
+        'DEV_LOGIN_ENABLED',
+      ]);
+    const here = { DATABASE_URL: 'http://127.0.0.1:5599' };
+    expect(refused({ ...devLogin, ...here })).toEqual([]);
+    expect(refused({ ...devLogin, DATABASE_URL: 'nothing' })).toEqual([
+      'DATABASE_URL',
+    ]);
+  });
 
   it('is refused in production, also on this machine', () => {
     expect(

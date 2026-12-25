@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createTestApp } from './helpers/test-app';
+import { everybodyLooks } from './helpers/turns';
 import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
 import { http } from './helpers/http';
@@ -1405,10 +1406,12 @@ describe('club & shows (e2e)', () => {
       const options = {
         env: { ...process.env, DOTENV_CONFIG_PATH: '/dev/null', ...env },
       };
-      return promisify(execFile)('npx', ['tsx', script, ...args], options).then(
-        ({ stdout }) => ({ ok: true, output: stdout }),
-        (e: { stderr: string }) => ({ ok: false, output: e.stderr }),
-      );
+      return promisify(execFile)('npx', ['tsx', script, ...args], options)
+        .then(
+          ({ stdout }) => ({ ok: true, output: stdout }),
+          (e: { stderr: string }) => ({ ok: false, output: e.stderr }),
+        )
+        .finally(everybodyLooks);
     }
 
     it('club:create starts a club whose admin takes their place after signing in with Google', async () => {
@@ -1454,7 +1457,9 @@ describe('club & shows (e2e)', () => {
         SEED_FORCE: '1',
       });
       expect(production.ok).toBe(false);
-      expect(production.output).toContain('NODE_ENV is production');
+      // One that is online is always somebody's real club.
+      const online = prisma.online && 'DATABASE_URL is not a file';
+      expect(production.output).toContain(online ?? 'NODE_ENV is production');
 
       await prisma.user.update({
         where: { id: admin.user.id },
@@ -1462,7 +1467,9 @@ describe('club & shows (e2e)', () => {
       });
       const real = await run('prisma/seed.ts');
       expect(real.ok).toBe(false);
-      expect(real.output).toContain('signed in to this database with Google');
+      expect(real.output).toContain(
+        online ?? 'signed in to this database with Google',
+      );
       expect(await prisma.member.count({ where: { workspaceId: ws.id } })).toBe(
         4,
       );

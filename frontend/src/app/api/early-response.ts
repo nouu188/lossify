@@ -21,7 +21,17 @@ export function takeEarlyResponse(
   const { pathname, search } = new URL(input.url)
   const response = window.__early[pathname + search]
   delete window.__early[pathname + search]
-  return performance.now() < VALID_MS ? response : undefined
+  if (!response || performance.now() >= VALID_MS) return undefined
+  const { signal } = input
+  // It was asked without knowing how long somebody would wait for it.
+  return Promise.race([
+    response,
+    new Promise<never>((_, reject) => {
+      const give = () => reject(signal.reason as Error)
+      if (signal.aborted) give()
+      else signal.addEventListener("abort", give)
+    }),
+  ])
 }
 
 /** After a sign-in or a log-out: what was asked for before belongs to another session, or to none. */

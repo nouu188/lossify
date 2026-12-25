@@ -39,13 +39,18 @@ export function cacheControl(value: string): RequestHandler {
   };
 }
 
-/** Rejects unsafe methods unless the request is same-origin or comes from an allowed origin. */
+/**
+ * Rejects unsafe methods unless the request is same-origin or comes from an allowed origin. Behind ORIGIN_SECRET "same" is not
+ * enough: the host in front has the page under more addresses, one for each version that it ever built.
+ */
 export function originCheck(env: Env): RequestHandler {
   return (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) return next();
+    const origin = req.header('origin');
+    const isSame = req.header('sec-fetch-site') === 'same-origin';
     if (
-      req.header('sec-fetch-site') === 'same-origin' ||
-      isAllowedOrigin(env, req.header('origin'))
+      isAllowedOrigin(env, origin) ||
+      (isSame && !(origin && env.ORIGIN_SECRET))
     )
       return next();
     logSecurity('origin-refused', requestFacts(req));

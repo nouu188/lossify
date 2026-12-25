@@ -246,7 +246,7 @@ describe("removing somebody", () => {
     press("Undo", sheet)
     expect(
       await within(sheet).findByText(
-        "It's too late to undo this. You can still add them again with “Add people”."
+        "This can no longer be undone. You can still add them again with “Add people”."
       )
     ).toBeVisible()
   })

@@ -28,6 +28,7 @@ export const backstageAlbum: PicturesTexts["backstageAlbum"] = {
   show: (d) => `Buổi diễn ${dayInside(d)}`,
   zip: (n) => (n === 1 ? "Tải ảnh về" : `Tải về cả ${many(n)}`),
   zipped: "Đang tải ảnh về.",
+  tookSmall: "Đây là ảnh cỡ nhỏ. Sang tháng sau mới tải được ảnh cỡ lớn.",
 
   by: ({ who, time }) => `${who}, ${time}`,
   you: "Bạn",

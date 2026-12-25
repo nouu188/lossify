@@ -792,7 +792,7 @@ describe('sorting the pictures of a show together (e2e)', () => {
     const one = await portion(outside.cookie);
     const other = await portion(ha.cookie);
     publish.mockClear();
-    const from = Date.now();
+    const began = Date.now();
     // Every answer on its own, as a script would send them.
     for (let i = 0; i < 100; i++) {
       const answers = [{ at: i % 40, answer: 'choose' as const }];
@@ -804,7 +804,7 @@ describe('sorting the pictures of a show together (e2e)', () => {
       .map(([event]) => event)
       .filter((event) => event.spaceId === show.id);
     // Ten seconds of rest after each. On a busy computer the answers take longer than that.
-    const rests = Math.floor((Date.now() - from) / 10_000);
+    const rests = Math.floor((Date.now() - began) / 10_000);
     expect(events.slice(1 + rests)).toEqual([]);
     await edit({ isStopped: true });
     app.get(RealtimeHub).publish({

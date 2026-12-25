@@ -270,10 +270,10 @@ export const people = {
     done: ({ names, show }: { names: string[]; show: string }) =>
       `Added ${nameOrNumber(names)} to ${show}`,
     sayHello: "Lossify doesn't notify them, so send them a message.",
-    /** They were taken out before, and it is too late to undo that. */
+    /** They were taken out before, and that can no longer be undone. */
     withoutSongs: (names: string[]) =>
       `Added ${first(names, NAMES)} again, but without songs`,
-    withoutSongsWhy: "It was too late to restore their songs.",
+    withoutSongsWhy: "Their songs can no longer be restored.",
     /** Undo did not take someone out again. */
     stillIn: ({ names, show }: { names: string[]; show: string }) =>
       `${nameOrNumber(names)} ${isOrAre(names)} still in ${show}`,
@@ -391,7 +391,7 @@ export const people = {
         .join(" ")
     },
     undoTooLate:
-      "It's too late to undo this. You can still add them again with “Add people”.",
+      "This can no longer be undone. You can still add them again with “Add people”.",
     undoFailed: ({ name }: { name: string }) =>
       `Couldn't bring ${name} back. Try again.`,
   },

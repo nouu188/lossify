@@ -1,27 +1,27 @@
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import { loadEnv } from '../src/config/env';
 import type { Env } from '../src/config/env';
 import { cleanName, sameName } from '../src/contracts/logic';
+import { clientFor } from '../src/database/client-for';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { say } from './say';
 
-/** Runs a club:* command on the database of .env: prints what it answers, or why it could not do it. */
+/**
+ * Runs a club:* command on the database of .env. One that is online belongs to this command from its first change to its end:
+ * then the server takes it over again by itself and reads it anew.
+ */
 export function run(
   command: (prisma: PrismaClient, env: Env, args: string[]) => Promise<string>,
 ): void {
-  const work = async () => {
+  say(async () => {
     const env = loadEnv();
-    const prisma = new PrismaClient({
-      adapter: new PrismaBetterSqlite3({ url: env.DATABASE_URL }),
-    });
+    const prisma = new PrismaClient(
+      clientFor(env, { claims: 'change' }).options,
+    );
     try {
-      console.log(await command(prisma, env, process.argv.slice(2)));
+      return await command(prisma, env, process.argv.slice(2));
     } finally {
       await prisma.$disconnect();
     }
-  };
-  work().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : error);
-    process.exitCode = 1;
   });
 }
 

@@ -73,11 +73,13 @@ export function toProblem(init: ProblemInit): ProblemDto {
     detail: inEnglish(init.because),
     reason: init.because.reason,
     values: init.because.values,
-    instance: init.instance,
+    // Whoever asks for something endless does not get it back.
+    instance: init.instance?.slice(0, 200),
     traceId: init.traceId,
     errors: init.extras?.errors,
     current: init.extras?.current,
     existing: init.extras?.existing,
+    saved: init.extras?.saved,
   };
 }
 

@@ -26,7 +26,7 @@ Shared code lives in `src/common` (global `CommonModule`): `AccessService` (ever
 
 ## Request flow
 
-1. Express middleware (`app.setup.ts`): trace id, security headers, `no-store` for API answers, the built page when `WEB_DIR` is set (`page.ts`, which sends the packed copy `name.js.br` of a file where there is one, and writes the name of the club into the page of a link that works, for the preview in a chat: `common/page-card.ts`), cookies, CORS allow-list, origin check for POST/PUT/PATCH/DELETE, JSON body of at most 100 kB.
+1. Express middleware (`app.setup.ts`): trace id, security headers, `no-store` for API answers, with `ORIGIN_SECRET` the way in (`common/way-in.ts`), four reads of everybody at a time while saves pass them (`common/reads-in-turn.ts`), the built page when `WEB_DIR` is set (`page.ts`, which sends the packed copy `name.js.br` of a file where there is one, and writes the name of the club into the page of a link that works, for the preview in a chat: `common/page-card.ts`), cookies, CORS allow-list, origin check for POST/PUT/PATCH/DELETE, JSON body of at most 100 kB.
 2. Global guards: `SessionGuard` resolves the cookie into `req.viewer` and enforces sign-in unless the route is `@Public()`. `UserThrottlerGuard` limits requests per person, or per address without a session (`common/rate-limits.ts`): per route, for everything together, and for writes. `FairShareInterceptor` then lets four requests of one person run at a time.
 3. Pipes: `Body$(schema)` / `Query$(schema)` validate with the contract zod schemas (422 with field paths). `IdParam` answers 404 for malformed ids.
 4. The service asks `AccessService` for permission, then does every read-modify-write in one `prisma.$transaction(async (tx) => …)`. Never await a timer, a network call or a file inside it: all queries share one connection.
@@ -96,6 +96,26 @@ A `RehearsalPoll` is a rehearsal without a time, or other times for one that is 
 - An undo that the database cannot answer: `undo.keep(…)` after the commit, `undo.use(…)` around the transaction that brings it back, `undo.forget(…)` wherever the person (also from one show, by themselves), the show or the club goes, and `undo.outdate(…)` when the person has changed their own word since: bringing the old one back is then a 409. When an undo belongs to one person and holds words of others, as for things to bring and for a time that was set, `keep` takes their ids as well (`about`), so that `forget` finds them. `undo.outdateParts(…)` ends those of a club whose parts got other names, because they would bring back a part or a thing under its old one. Any other answer inside `use` ends the undo as well, except `limit/reached` and `rehearsal/duplicate`: somebody can make room. `forget` has an exception for an admin who removes somebody (`set-time` stays, it has the words of others too), and `undo.removeNote(…)` takes a deleted reason out of it. It leaves alone what the person changed about themselves, so their own undo still works. Full means full for the one who made the changes: their own oldest undo goes. One process only, like the live updates.
 - One song is saved whole, with its version (`PUT …/songs/:songId`). A part goes from several songs in one step (`POST …/parts/remove`, `song-parts.service.ts`): the request says which parts in which songs and who was on them on the screen. If any of it is not true any more nothing is removed (409), so nobody loses a place that the admin did not see. An answer can get lost on a bad network, so the same request again from the same person is answered the same while its undo is kept, and changes nothing. What people have said about these songs is not touched, and counts again after `POST …/parts/restore`.
 - A new route needs a row in `test/access.e2e-spec.ts`. The test fails when a route has none.
+
+## Database online
+
+With `DATABASE_URL=libsql://…` the server has no file of its own that stays. `database/online/` stands in the place of the adapter for a file; nothing else in the code knows, except what is named at the end.
+
+- **Everything is copied at the start** into a temporary file (`copy.ts`), and every read uses that. Turso is asked for one thing only: saving. `hrana.ts` speaks its HTTP protocol, without a package.
+- **A transaction runs in the copy first.** Before it ends there, all statements that changed something go to Turso in one request, as one transaction. If that is refused, the copy goes back too, and the person hears that nothing was saved. If the line breaks, the request is sent again: each save carries a number, so it counts once.
+- **One process saves.** The table `_lossify_writer` says which, and how often was saved. Each save checks both. A process takes a new name each time it takes over, so nothing it sent before can count afterwards, however late it arrives. A process that was overtaken saves nothing and shows nothing any more (503 `server-waking`), and takes over by itself after a minute at the earliest. A process that only starts takes nothing over: the first request does.
+- **Whenever the copy could be wrong it is thrown away**: after an answer that never came, after a save by somebody else, after a COMMIT that failed here. That costs one trip and a moment.
+- `reader.ts` keeps every answer of SQLite until the next save. After a change all open pages ask for the same.
+- **A start that finds no database tries again**, with longer and longer pauses (`PrismaService`). It ends only where waiting can't help: a refused token, a migration that does not fit.
+- **Migrations** run at the start, each in one request (`migrations.ts`). It refuses kinds of statements that could lose rows there.
+- What people hear: `unavailable.ts`. 503 with `Retry-After`, and for a change `saved: "no"` or `"unknown"`. `ProblemDetailsFilter` writes it.
+- **Background jobs** go through `BackgroundJobs.every(…)`, never through a timer of their own: online they wait until somebody has used the server for a minute, or a check of `/health` would take the database over.
+- **Pictures** are rows of `_lossify_pictures`, written and read online and never copied (`picture-table.ts`; `picture-files.ts` for a file). `picture-budget.ts` counts every byte that leaves the process in a month (`common/bytes-sent.ts`), and stops the pictures before the plan of the host does.
+- Who else knows: `PrismaService.online`, `realtime.module.ts` (ends the streams when another process saves), `system.controller.ts` (`/health` asks nobody), `client-for.ts` for the scripts.
+
+With 512 MB and a tenth of a processor, as on the free plan of Render, a club of 65 needs about 200 MB, and a busy hour about 1 % of a processor (measured here, with the stand-in 70 ms away). The processor is what runs out: one request costs 3 to 10 ms of it. When 65 open pages follow a change, the last one shows it after several seconds.
+
+A new statement in raw SQL works as long as it gives the same result twice: `random()`, `CURRENT_TIMESTAMP` and the like would be different online. Prisma writes none.
 
 ## Backstage pictures
 

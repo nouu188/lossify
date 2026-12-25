@@ -5,11 +5,11 @@ import { api } from "@/app/api/base-api"
 import { useGetMeQuery } from "@/app/api/endpoints/auth"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSamePerson } from "@/app/session/use-same-person"
+import { FirstWait } from "@/components/states/first-wait"
 import { PageState } from "@/components/states/page-state"
-import { LossifyLogo } from "@/components/shared/lossify-logo"
-import { Skeleton } from "@/components/ui/skeleton"
-import { useDelayedPending } from "@/hooks/use-delayed-pending"
+import { isBecause, problemMessage } from "@/lib/problem"
 import { savedLineup } from "@/lib/stage-memory"
+import { useTexts } from "@/texts"
 
 function ToLogin() {
   const { pathname, search } = useLocation()
@@ -43,7 +43,7 @@ export function RequireAuth({
   const location = useLocation()
   const { data: me, error, isLoading, isError, refetch } = useGetMeQuery()
   const ended = useAppSelector((state) => state.appState.session === "ended")
-  const showSkeleton = useDelayedPending(isLoading, 400, 200)
+  const t = useTexts()
   useSamePerson(me?.user.id)
 
   if (ended) return <SessionEnded />
@@ -60,20 +60,21 @@ export function RequireAuth({
   )
     return children
 
-  if (isLoading) {
-    return showSkeleton ? (
-      <div className="flex min-h-svh flex-col items-center justify-center gap-6 p-6">
-        <LossifyLogo className="size-10" />
-        <Skeleton className="h-2 w-40" />
-      </div>
-    ) : null
-  }
+  if (isLoading) return <FirstWait />
 
   if (isError) {
     if (refused) return <ToLogin />
     return (
       <div className="flex min-h-svh items-center justify-center p-6">
-        <PageState kind="unavailable" onRetry={() => void refetch()} />
+        <PageState
+          kind="unavailable"
+          description={
+            isBecause(error, "database-away", "database-full", "server-waking")
+              ? problemMessage(error, t.shared.state.unavailableWhy)
+              : undefined
+          }
+          onRetry={() => void refetch()}
+        />
       </div>
     )
   }

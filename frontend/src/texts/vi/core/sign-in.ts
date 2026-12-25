@@ -19,6 +19,7 @@ export const signIn: CoreTexts["signIn"] = {
   signingIn: "Đang đăng nhập…",
   cancelled: "Chưa đăng nhập xong. Thử lại.",
   failed: "Chưa đăng nhập được. Thử lại.",
+  full: "Hiện chưa đăng nhập được vì đã hết hạn mức miễn phí của cơ sở dữ liệu. Báo cho người quản lý máy chủ Lossify.",
   notSetUp: "Máy chủ này chưa bật đăng nhập.",
   unreachable: "Chưa kết nối được với Lossify. Kiểm tra mạng rồi thử lại.",
   clubIsHere:

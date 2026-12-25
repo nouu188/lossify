@@ -12,9 +12,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { BackstageDto, SpaceDto } from "@/contracts/api"
+import { inWords } from "@/contracts/problems"
 import { cameraWayHere } from "@/features/backstage/camera-way"
 import { markSeen } from "@/features/backstage/seen"
+import { whyPaused } from "@/features/backstage/use-backstage"
 import { usePicturesToCamera } from "@/features/backstage/use-file-choice"
+import { useLearnWhyLost } from "@/features/backstage/use-learn-why-lost"
 import { useFormat } from "@/hooks/use-format"
 import { useViewParams } from "@/hooks/use-view-params"
 import { chatLinks } from "@/lib/chat-links"
@@ -52,6 +55,7 @@ export function BackstageAlbum({
   const { view, setView } = useViewParams()
   const { canManage, id: spaceId } = space
   const { pictures } = useBackstageAlbum(spaceId)
+  const { paused } = dto
   const kept = pictures.filter(({ isKept }) => isKept).length
   const hasSwitch = pictures.length > MANY && kept > 0
   const only: BackstageOnly =
@@ -60,6 +64,7 @@ export function BackstageAlbum({
   useSeenOnLeaving(spaceId, dto)
 
   const { round, failed, onLoaded, retry } = useFailedPictures()
+  useLearnWhyLost(failed > 0)
   /** The day after which only the kept ones are left. */
   const [isOver] = useState(() => Date.parse(dto.endsAt) <= Date.now())
   const about =
@@ -70,7 +75,7 @@ export function BackstageAlbum({
         ]
       : [words.ends(format.dayOf(dto.endsAt)), words.yours]
 
-  if (pictures.length === 0)
+  if (pictures.length === 0 && !paused)
     return (
       <EmptyState
         kind={dto.mayAdd ? "first-run" : "waiting"}
@@ -92,6 +97,11 @@ export function BackstageAlbum({
         </p>
         <AlbumMenu space={space} dto={dto} count={dto.pictures.length} />
       </div>
+      {paused && (
+        <p role="status" className="max-w-prose text-pretty">
+          {inWords(t.problems, whyPaused(paused))}
+        </p>
+      )}
       {hasSwitch && (
         <ToggleGroup
           variant="segmented"
@@ -251,7 +261,8 @@ function AlbumMenu({
               {sendLabel(t.shared.send.pictures)}
             </DropdownMenuItem>
           )}
-          {canManage && count > 0 && (
+          {/* The file has the large ones. */}
+          {canManage && count > 0 && !dto.paused && (
             <DropdownMenuItem
               onClick={() => notify.success(t.backstageAlbum.zipped)}
               render={<a href={backstageZip(id)} download />}

@@ -9,9 +9,10 @@ import { http, loginAs, TEST_ORIGIN } from './helpers/http';
 import { DAY } from '../src/contracts/logic';
 import type { PrismaService } from '../src/database/prisma.service';
 import type { RealtimeHub } from '../src/modules/realtime/realtime.hub';
-import type { MeDto } from '../src/contracts/api';
+import type { LastEventDto, MeDto } from '../src/contracts/api';
+import { AccessService } from '../src/common/access.service';
 
-// Dev-login is rate limited to 10/min per IP: this file makes at most 9 dev-login calls in total.
+// Dev-login is rate limited to 10/min per IP: this file makes at most 10 dev-login calls in total.
 describe('core (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
@@ -287,6 +288,49 @@ describe('core (e2e)', () => {
     );
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+  });
+
+  it('SSE refuses before the stream opens, however long it takes to find out', async () => {
+    const club = await createClub(prisma);
+    const cookie = await loginAs(app, 'outsider@lossify.local');
+    const access = app.get(AccessService);
+    const workspace = access.workspace.bind(access);
+    const slow = jest
+      .spyOn(access, 'workspace')
+      .mockImplementation(async (...args) => {
+        await new Promise((r) => setTimeout(r, 30));
+        return workspace(...args);
+      });
+    try {
+      for (const [path, status] of [
+        [`?workspaceId=${club.id}`, 404],
+        ['?workspaceId=', 422],
+        [`/last?workspaceId=${club.id}`, 404],
+      ] as const) {
+        const res = await http(app, cookie).get(`/api/events${path}`);
+        expect(res.status).toBe(status);
+        expect(res.headers['content-type']).toMatch(/problem\+json/);
+      }
+    } finally {
+      slow.mockRestore();
+    }
+    expect((await http(app).get('/api/events')).status).toBe(401);
+  });
+
+  it('tells a page without a stream whether anything has happened', async () => {
+    const club = await createClub(prisma);
+    await addPerson(prisma, club.id, { email: 'asks@lossify.local' });
+    const cookie = await loginAs(app, 'asks@lossify.local');
+    const last = async () => {
+      const path = `/api/events/last?workspaceId=${club.id}`;
+      const res = await http(app, cookie).get(path).expect(200);
+      return (res.body as LastEventDto).id;
+    };
+    const before = await last();
+    expect(before).toMatch(/^[0-9a-f]{8}-\d+$/);
+    expect(await last()).toBe(before);
+    hub.publish({ workspaceId: club.id, entity: 'songs', action: 'created' });
+    expect(await last()).not.toBe(before);
   });
 
   it('CORS: a dev port origin is allowed with credentials', async () => {

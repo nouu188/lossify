@@ -1,0 +1,71 @@
+# What Render sets up for "Lossify online for free" (deploy/ONLINE.md): one web service on the free plan, and nothing else.
+#
+# NOTHING IN HERE MAY COST MONEY. Render takes a paid plan where `plan` is left out, so it stands here. No disk, no database, no
+# cron job, no worker, no second service, no previews: each of them has a price. backend/src/render.spec.ts fails when a line
+# is added or changed that it does not know.
+#
+# `sync: false`: Render asks for the value when the service is made for the first time. Later it is changed by hand in the
+# dashboard, under Environment. None of these values belongs into this file: the repository is public.
+previews:
+  generation: "off"
+services:
+  - type: web
+    name: lossify
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    # A build uses up minutes of the free plan, so somebody starts it by hand.
+    autoDeployTrigger: "off"
+    # Answered from memory: it neither asks the database nor keeps it busy.
+    healthCheckPath: /api/health
+    # The last step starts the server once with an empty file, so that the real start finds its code compiled already.
+    buildCommand: yarn install --frozen-lockfile --production=false && yarn build && node dist/warm-up
+    # The free plan has 512 MB for everything: the memory of JavaScript is only one part of it.
+    startCommand: node --max-old-space-size=256 --max-semi-space-size=8 dist/main
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: NODE_COMPILE_CACHE
+        value: dist/compiled
+      - key: HOST
+        value: 0.0.0.0
+      # Vercel passes everything on and ends a request after 120 seconds.
+      - key: STREAM_SECONDS
+        value: "100"
+      # Render counts every byte that leaves: 5 GB a month.
+      - key: COMPRESS
+        value: "true"
+      - key: PICTURES_MAX_MB
+        value: "1000"
+      # What the plan lets it send in a month. The pictures stop before that, so that the rest goes on.
+      - key: SENT_MAX_MB
+        value: "5000"
+      # Only the club of FIRST_CLUB_NAME. "open" lets everybody start one here.
+      - key: CLUB_SIGN_UP
+        value: closed
+      # The address of the page at Vercel, with https:// and without a slash at the end.
+      - key: APP_ORIGIN
+        sync: false
+      # libsql://…
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_TOKEN
+        sync: false
+      # The same as ORIGIN_SECRET at Vercel.
+      - key: ORIGIN_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: FIRST_CLUB_NAME
+        sync: false
+      - key: FIRST_ADMIN_EMAIL
+        sync: false
+      # May stay empty.
+      - key: PRIVACY_CONTACT
+        sync: false
+      # May stay empty.
+      - key: GOOGLE_DRIVE_API_KEY
+        sync: false

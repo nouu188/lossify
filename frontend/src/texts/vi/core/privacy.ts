@@ -1,4 +1,16 @@
+import type { Place } from "@/lib/hosting"
 import type { CoreTexts } from "@/texts/en/core"
+
+const PLACES: Record<Place, string> = {
+  singapore: "Singapore",
+  tokyo: "Tokyo, Nhật Bản",
+  mumbai: "Mumbai, Ấn Độ",
+  ireland: "Ireland",
+  frankfurt: "Frankfurt, Đức",
+  virginia: "bang Virginia, Mỹ",
+  ohio: "bang Ohio, Mỹ",
+  oregon: "bang Oregon, Mỹ",
+}
 
 export const privacy: CoreTexts["privacy"] = {
   lead: "Lossify lưu gì về bạn, ai xem được và giữ trong bao lâu.",
@@ -56,6 +68,12 @@ export const privacy: CoreTexts["privacy"] = {
       "Anthropic, công ty AI ở Mỹ: tin nhắn của bạn, chỉ sau khi bạn đồng ý dùng Lossify AI. Khi người khác trong câu lạc bộ dùng, thông tin về bạn có thể được gửi đi kèm một mã thay cho tên. Bạn có thể chọn ẩn ở mục Cá nhân.",
     ],
   },
+  online: ({ server, data }) => [
+    "Vercel gửi trang đến máy bạn. Mọi thứ bạn gửi và nhận trên Lossify đều đi qua Vercel, nên công ty này có thể thấy dữ liệu đó và IP của bạn.",
+    `Render chạy máy chủ${server ? ` ở ${PLACES[server]}` : ""}. Công ty này có thể thấy mọi dữ liệu đi qua máy chủ.`,
+    `Turso giữ cơ sở dữ liệu${data ? ` ở ${PLACES[data]}` : ""}. Mọi dữ liệu Lossify lưu đều nằm ở đó, kể cả ảnh hậu trường.`,
+    "Vercel và Render có thể giữ nhật ký truy cập một thời gian, gồm IP và link đã mở. Ai có link lịch riêng hoặc link mời đều mở được.",
+  ],
   rights: {
     title: "Quyền của bạn",
     list: [

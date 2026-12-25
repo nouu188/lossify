@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 
+import { useStarting } from "@/app/api/server-watch"
 import { useOnline } from "@/hooks/use-online"
 import { useTexts } from "@/texts"
 
 /**
- * Shown under the header while offline. Shows "Back online." for three
+ * Shown under the header while offline, and while the server is still starting. Shows "Back online." for three
  * seconds after reconnecting. Role status so screen readers hear it once.
  */
 export function OfflineBanner() {
   const t = useTexts()
   const online = useOnline()
+  const starting = useStarting()
   const wasOffline = useRef(false)
   const [backOnline, setBackOnline] = useState(false)
 
@@ -36,6 +38,18 @@ export function OfflineBanner() {
         className="border-b border-warning/40 bg-warning/15 px-4 py-2 text-sm text-warning-text md:px-6"
       >
         {t.shared.state.offline}
+      </div>
+    )
+  }
+
+  if (starting === "said" || starting === "long") {
+    const { startingHere, startingLong } = t.shared.state
+    return (
+      <div
+        role="status"
+        className="border-b bg-muted px-4 py-2 text-sm text-pretty md:px-6"
+      >
+        {starting === "said" ? startingHere : startingLong}
       </div>
     )
   }

@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { useLearnWhyLost } from "@/features/backstage/use-learn-why-lost"
 import { useOnline } from "@/hooks/use-online"
 import { cn } from "@/lib/utils"
 import { useTexts } from "@/texts"
@@ -18,6 +19,7 @@ export function LostPicture({
 }) {
   const t = useTexts("pictures")
   const isOnline = useOnline()
+  useLearnWhyLost(!link)
   return (
     <div
       role="alert"

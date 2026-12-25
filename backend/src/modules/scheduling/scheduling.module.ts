@@ -4,6 +4,7 @@ import {
   SpaceAvailabilityController,
 } from './availability.controller';
 import { BackstageHome } from '../backstage/backstage-home';
+import { BackstageModule } from '../backstage/backstage.module';
 import { AvailabilityService } from './availability.service';
 import {
   CalendarFeedController,
@@ -18,6 +19,7 @@ import { RehearsalsController } from './rehearsals.controller';
 import { RehearsalsService } from './rehearsals.service';
 
 @Module({
+  imports: [BackstageModule],
   controllers: [
     RehearsalsController,
     RehearsalPollsController,

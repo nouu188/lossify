@@ -8,6 +8,7 @@ import { SessionEnded } from "@/app/session/require-auth"
 import { useSamePerson } from "@/app/session/use-same-person"
 import { useSession } from "@/app/session/use-session"
 import { Button } from "@/components/ui/button"
+import { StartingNote } from "@/components/states/starting-note"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { isApiError } from "@/lib/problem"
@@ -41,6 +42,7 @@ export default function StartPage() {
         <Skeleton className="h-10 w-56" />
         <Skeleton className="h-11 w-full rounded-lg" />
         <Skeleton className="h-12 w-full rounded-full" />
+        <StartingNote />
       </div>
     ) : null
 

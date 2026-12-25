@@ -1,4 +1,10 @@
 import { TAB_ID } from "@/app/api/base-api"
+import {
+  heard,
+  isFromProxy,
+  readyForChange,
+  starts,
+} from "@/app/api/server-watch"
 import type { AddedBackstageDto } from "@/contracts/api"
 import { CLIENT_ID_HEADER } from "@/contracts/constants"
 import type { Because } from "@/contracts/problems"
@@ -16,9 +22,10 @@ const DAY = 86_400_000
 export const WAITS_MS = 7 * DAY
 /** An answer that takes longer counts as "no connection". */
 const ANSWER_MS = 60_000
-/** The day is full: the same picture is not sent again every half minute until tomorrow. */
+/** The day is full, the database, or the month: the same picture is not sent again every half minute until there is room. */
 const FULL_MS = 3_600_000
 const FULL = "backstage/max-day"
+const NO_ROOM = new Set(["database-full", "pictures/paused"])
 
 interface Mark {
   id: string
@@ -188,13 +195,27 @@ async function ask(
   { spaceId, id }: Pick<Mark, "spaceId" | "id">,
   init: RequestInit
 ) {
+  const later = {
+    means: "later" as const,
+    because: undefined,
+    isThere: false,
+    isFull: false,
+  }
   try {
+    // The bytes of a picture are not sent to a server that is still starting.
+    if ((await readyForChange({ isQuiet: true })) !== "awake") return later
     const response = await fetch(`/api/spaces/${spaceId}/backstage/${id}`, {
       ...init,
       credentials: "same-origin",
       headers: { [CLIENT_ID_HEADER]: TAB_ID },
       signal: AbortSignal.timeout(ANSWER_MS),
     })
+    // The page of a proxy may say "OK", and the picture would be taken for sent and go from here.
+    if (isFromProxy(response)) {
+      starts()
+      return later
+    }
+    heard()
     const body: unknown = await response.json().catch(() => null)
     const { reason, values } = whyOf(body)
     const means = meaning(response.status, reason)
@@ -206,9 +227,10 @@ async function ask(
           ? { reason, values }
           : undefined,
       isThere: (body as AddedBackstageDto | null)?.isThere === true,
+      isFull: reason === FULL || NO_ROOM.has(reason ?? ""),
     }
   } catch {
-    return { means: "later" as const, because: undefined, isThere: false }
+    return later
   }
 }
 
@@ -332,7 +354,8 @@ async function send(userId: string) {
       continue
     }
     await change(next.id, (now) => now && { ...now, wasTried: true })
-    const now = became(await add(next))
+    const answered = await add(next)
+    const now = became(answered)
     const { is } = now
     const because = "because" in now ? now.because : undefined
     if (is === "there") arrivedAt.set(next.id, Date.now())
@@ -343,7 +366,7 @@ async function send(userId: string) {
       return {
         ...entry,
         because,
-        notBefore: because && Date.now() + FULL_MS,
+        notBefore: answered.isFull ? Date.now() + FULL_MS : undefined,
       }
     })
     tell(next.id, next.spaceId, now)
