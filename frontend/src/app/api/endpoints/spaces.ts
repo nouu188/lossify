@@ -2,6 +2,7 @@ import type {
   AddSpaceMembersInput,
   AddSpaceMembersResultDto,
   CreateSpaceInput,
+  LineupSection,
   MemberImpactDto,
   RemoveSpaceMemberResultDto,
   RestoreSpaceMemberResultDto,
@@ -15,6 +16,8 @@ import type {
 } from "@/contracts/api"
 import type { InvalidateTag } from "@/app/api/tags"
 import { api } from "@/app/api/base-api"
+import { waitingLines } from "@/app/api/waiting-lines"
+import type { RootState } from "@/app/store"
 import { forgetLineups } from "@/lib/stage-memory"
 import { languageNow } from "@/texts"
 
@@ -33,6 +36,17 @@ const membershipTags = (sid: string): InvalidateTag[] => [
   // It lists the free time of everybody in the show.
   { type: "SpaceAvailability", id: sid },
 ]
+
+/** Running orders. A move is on the screen before the server has it (`changeLineup` in songs.ts). */
+export const lineups = waitingLines<LineupSection[]>()
+
+const withWaitingMoves = (
+  space: SpaceDto,
+  meta?: { askedAt: number }
+): SpaceDto => ({
+  ...space,
+  lineup: lineups.shown(space.id, space.lineup, meta?.askedAt ?? null),
+})
 
 export const spacesApi = api.injectEndpoints({
   endpoints: (build) => ({
@@ -63,6 +77,7 @@ export const spacesApi = api.injectEndpoints({
     }),
     getSpace: build.query<SpaceDto, string>({
       query: (sid) => ({ url: `spaces/${sid}` }),
+      transformResponse: withWaitingMoves,
       providesTags: (_result, _error, sid) => [{ type: "Space", id: sid }],
     }),
     updateSpace: build.mutation<
@@ -74,6 +89,34 @@ export const spacesApi = api.injectEndpoints({
         method: "PATCH",
         body,
       }),
+      transformResponse: withWaitingMoves,
+      // Before the form closes: else the page behind it would still have the old name.
+      async onQueryStarted({ sid }, { dispatch, getState, queryFulfilled }) {
+        const space = (await queryFulfilled.catch(() => null))?.data
+        if (!space) return
+        dispatch(spacesApi.util.updateQueryData("getSpace", sid, () => space))
+        const { workspaceId } = space
+        if (
+          spacesApi.endpoints.listSpaces.select(workspaceId)(
+            getState() as RootState
+          ).data
+        )
+          dispatch(
+            spacesApi.util.updateQueryData("listSpaces", workspaceId, (shows) =>
+              shows.map((show) =>
+                show.id === sid
+                  ? {
+                      ...show,
+                      name: space.name,
+                      eventAt: space.eventAt,
+                      venue: space.venue,
+                      cover: space.cover,
+                    }
+                  : show
+              )
+            )
+          )
+      },
       invalidatesTags: (_result, _error, { sid }) => [
         { type: "Space", id: sid },
         // Of every show: they end by its date, and the next show at the same place shows what was kept.

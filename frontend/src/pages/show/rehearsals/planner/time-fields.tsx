@@ -103,7 +103,9 @@ export function DayField({
   const t = useTexts("show")
   const format = useFormat()
   const marks = plannedDays(t.rehearsals.calendar, data)
+  // Not under an error. That goes a moment after the day is there: with both, the page would move down and up again.
   const daysAway =
+    !error &&
     value &&
     format.daysUntil(
       zonedToInstant(value, "12:00", format.timeZone).toISOString(),
@@ -117,7 +119,9 @@ export function DayField({
         value={value}
         onChange={onChange}
         error={error}
-        aria-describedby={value ? "date-away" : undefined}
+        aria-describedby={
+          typeof daysAway === "number" ? "date-away" : undefined
+        }
         marks={marks}
         legend={
           <>
@@ -128,7 +132,7 @@ export function DayField({
           </>
         }
       />
-      {daysAway !== "" && (
+      {typeof daysAway === "number" && (
         <p
           id="date-away"
           className={cn(

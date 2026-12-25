@@ -23,6 +23,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import type { SheetProps } from "@/components/shared/responsive-dialog"
+import { SteadyBox } from "@/components/shared/steady-box"
 import { cn } from "@/lib/utils"
 
 /** ResponsiveDialog, once it is wanted. The focus is its business: it knows what had it before. */
@@ -33,6 +34,7 @@ export function ResponsiveDialogFull({
   description,
   children,
   step,
+  isSearching,
   footer,
   wide = false,
   disablePointerDismissal,
@@ -62,7 +64,7 @@ export function ResponsiveDialogFull({
             )}
           </DrawerHeader>
           {children && (
-            <Middle step={step} className="px-5">
+            <Middle step={step} isSearching={isSearching} className="px-5">
               {children}
             </Middle>
           )}
@@ -92,7 +94,7 @@ export function ResponsiveDialogFull({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {children && (
-          <Middle step={step} className="px-6">
+          <Middle step={step} isSearching={isSearching} className="px-6">
             {children}
           </Middle>
         )}
@@ -110,10 +112,12 @@ const FOOTER = "border-t border-transparent pt-3 peer-data-more:border-border"
 /** The part that scrolls. */
 function Middle({
   step,
+  isSearching,
   className,
   children,
 }: {
   step: string | undefined
+  isSearching: boolean | undefined
   className: string
   children: ReactNode
 }) {
@@ -137,16 +141,22 @@ function Middle({
     observer.observe(end.current)
     return () => observer.disconnect()
   }, [])
-  return (
-    <div
-      data-more={more || undefined}
-      className={cn(
-        "peer min-h-0 flex-1 overflow-y-auto pt-1 pb-2 tight:flex-none",
-        className
-      )}
-    >
-      {children}
-      <div ref={end} className="-mt-px h-px" />
-    </div>
+  const props = {
+    "data-more": more || undefined,
+    className: cn(
+      "peer min-h-0 flex-1 overflow-y-auto pt-1 pb-2 tight:flex-none",
+      className
+    ),
+    children: (
+      <>
+        {children}
+        <div ref={end} className="-mt-px h-px" />
+      </>
+    ),
+  }
+  return isSearching === undefined ? (
+    <div {...props} />
+  ) : (
+    <SteadyBox isHeld={isSearching} {...props} />
   )
 }

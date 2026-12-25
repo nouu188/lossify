@@ -1,4 +1,7 @@
-import { useGetAlbumFilesQuery } from "@/app/api/endpoints/pictures"
+import {
+  picturesApi,
+  useGetAlbumFilesQuery,
+} from "@/app/api/endpoints/pictures"
 import type {
   DriveFileType,
   DriveFolderDto,
@@ -37,24 +40,29 @@ export function useAlbumPictures(
   { listsFolders, skip = false }: { listsFolders: boolean; skip?: boolean }
 ) {
   const asks = listsFolders && album?.folder != null && !skip
-  const query = useGetAlbumFilesQuery(
-    {
-      sid: spaceId,
-      albumId: album?.id ?? "",
-      resourceKey: album?.folder?.resourceKey ?? null,
-    },
-    { skip: !asks, refetchOnMountOrArgChange: FRESH_SEC }
-  )
-  const { data, error, fulfilledTimeStamp = 0 } = query
-  const seen = asks && data?.show === "pictures" ? data : null
+  const what = {
+    sid: spaceId,
+    albumId: album?.id ?? "",
+    resourceKey: album?.folder?.resourceKey ?? null,
+  }
+  const query = useGetAlbumFilesQuery(what, {
+    skip: !asks,
+    refetchOnMountOrArgChange: FRESH_SEC,
+  })
+  // Also while it waits for its turn: what is known from before is there at once, with its name.
+  const { data, error, fulfilledTimeStamp } =
+    picturesApi.endpoints.getAlbumFiles.useQueryState(what, {
+      skip: !listsFolders || !album?.folder,
+    })
+  const seen = data?.show === "pictures" ? data : null
 
   const status = (): AlbumStatus => {
     if (!album) return "looking"
     if (!album.folder) return "pictures"
     if (!listsFolders) return "google"
-    if (!asks) return "looking"
     // What was there stays while Google is asked again.
     if (data) return data.show
+    if (!asks) return "looking"
     if (isApiError(error)) return error.offline ? "offline" : "google"
     return "looking"
   }
@@ -71,7 +79,7 @@ export function useAlbumPictures(
     /** `onlyOld`: an answer of the last minute is good enough. */
     lookAgain: ({ onlyOld }: { onlyOld: boolean }) => {
       if (!asks || query.isFetching || query.isUninitialized) return
-      const isOld = Date.now() - fulfilledTimeStamp > FRESH_SEC * 1000
+      const isOld = Date.now() - (fulfilledTimeStamp ?? 0) > FRESH_SEC * 1000
       if (!onlyOld || isOld || data?.show !== "pictures") void query.refetch()
     },
   }

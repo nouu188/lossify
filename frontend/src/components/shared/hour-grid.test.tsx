@@ -232,6 +232,35 @@ describe("the hour at the left", () => {
     expect(onHalves.mock.calls).toEqual([[17], [17]])
   })
 
+  it("grows and shrinks from the height it had, also at noon, which is higher than an hour", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }))
+    // What jsdom does not measure: 34 px for a part of the day, 26 for an hour.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      function (this: HTMLElement) {
+        return this.outerHTML.includes("h-(--part)") ? 34 : 26
+      }
+    )
+    const started: string[] = []
+    Element.prototype.animate = function (
+      this: Element,
+      [{ height }]: Keyframe[]
+    ) {
+      if (this.matches('[role="gridcell"]')) started.push(String(height))
+      return {} as Animation
+    } as Element["animate"]
+    render(<Halves open={[]} />)
+    fireEvent.click(cell("Noon 12–13, half hours"))
+    // The upper half took 26 of the 34 px at once.
+    expect(new Set(started.splice(0))).toEqual(new Set(["8px"]))
+    fireEvent.click(cell("12:30–13, half hours"))
+    expect(new Set(started.splice(0))).toEqual(new Set(["52px"]))
+    fireEvent.click(cell("17–18, half hours"))
+    expect(new Set(started)).toEqual(new Set(["0px"]))
+    delete (Element.prototype as Partial<Element>).animate
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
   it("does not lend its name to the cells of its row", () => {
     render(<Halves />)
     expect(screen.getByRole("rowheader", { name: "17–17:30" })).toBeVisible()

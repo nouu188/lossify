@@ -162,11 +162,21 @@ async function sendOnce(
   }
 }
 
-const withErrors: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
-  args,
-  api,
-  extra
-) => {
+/** When something was asked for. What the server has confirmed since then is newer (waiting-lines.ts). */
+interface Meta {
+  askedAt: number
+}
+
+type BaseQuery = BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  ApiError,
+  object,
+  Meta
+>
+
+const withErrors: BaseQuery = async (args, api, extra) => {
+  const meta: Meta = { askedAt: performance.now() }
   const request = typeof args === "string" ? { url: args } : args
   const res = await (api.type === "query" ? askUntilHeard : sendOnce)(
     request,
@@ -176,7 +186,7 @@ const withErrors: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
   if (!res.error) {
     if (!(api.getState() as RootState).appState.online)
       api.dispatch(onlineChanged(true))
-    return { data: res.data, meta: res.meta }
+    return { data: res.data, meta }
   }
 
   const e = res.error
@@ -185,7 +195,8 @@ const withErrors: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
   const retryAfterHeader = res.meta?.response?.headers.get("Retry-After")
   const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined
 
-  if (offline) api.dispatch(onlineChanged(false))
+  if (offline && !(api.getState() as RootState).appState.hasStream)
+    api.dispatch(onlineChanged(false))
   if (e.status === 401 && !NO_SESSION_REDIRECT.has(api.endpoint))
     api.dispatch(sessionEnded())
 
@@ -197,7 +208,7 @@ const withErrors: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
       ? { retryAfter }
       : {}),
   }
-  return { error }
+  return { error, meta }
 }
 
 /** Every few seconds while somebody sorts pictures. No number of the club follows from them. */
@@ -207,7 +218,7 @@ const NOT_IN_OVERVIEW = new Set(["nextPortion", "savePortion"])
  * What needs somebody follows from everything, and this tab hears nothing of its own changes from the server.
  * A refusal means that the page missed something: the reader's role, or that a show is gone.
  */
-const withFreshPages: typeof withErrors = async (args, baseApi, extra) => {
+const withFreshPages: BaseQuery = async (args, baseApi, extra) => {
   const res = await withErrors(args, baseApi, extra)
   if (baseApi.type !== "mutation") return res
   if (isRefusal(res.error)) baseApi.dispatch(catchUp())
@@ -233,7 +244,8 @@ export const api = createApi({
   tagTypes: TAG_TYPES,
   refetchOnFocus: false,
   refetchOnReconnect: false, // the realtime `hello` resync replaces both
-  keepUnusedDataFor: 60,
+  // Somebody who comes back finds the page as it was (keep-known.ts).
+  keepUnusedDataFor: 60 * 60,
   endpoints: () => ({}),
 })
 

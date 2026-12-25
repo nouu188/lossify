@@ -65,6 +65,8 @@ export function SortedPictures({
       <div role="status">
         <span className="sr-only">{t.pictures.album.loading}</span>
         <GreySquares count={Math.min(size, isWhole ? FIRST : first)} />
+        {/* The room of the button that will stand under them. */}
+        {!isWhole && size > first && <div className="mt-3 h-8" />}
       </div>
     )
 

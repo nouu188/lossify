@@ -1,7 +1,10 @@
 import { Pencil } from "lucide-react"
 import { useState } from "react"
 
-import { useGetWorkspaceQuery } from "@/app/api/endpoints/workspace"
+import {
+  useGetWorkspaceQuery,
+  useListMembersQuery,
+} from "@/app/api/endpoints/workspace"
 import { useSession } from "@/app/session/use-session"
 import { QueryState } from "@/components/states/query-state"
 import { Button } from "@/components/ui/button"
@@ -9,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import type { WorkspaceDto } from "@/contracts/api"
 import { ClubAiSettings } from "@/features/ai/ai-settings"
 import { useHashTarget } from "@/hooks/use-hash-target"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { PartsEditor } from "@/pages/club/settings/parts-editor"
 import { RenameClubDialog } from "@/pages/club/settings/rename-club-dialog"
 import { WhoAddsPictures } from "@/pages/club/settings/who-adds-pictures"
@@ -21,12 +25,14 @@ export default function SettingsPage() {
   const { settings: t } = useTexts("club")
   const { workspaceId } = useSession()
   const query = useGetWorkspaceQuery(workspaceId ?? "", { skip: !workspaceId })
-  const club = query.data
-  useHashTarget(club !== undefined)
+  // Each part says how many play it: together with the list, never "nobody" first.
+  const members = useListMembersQuery(workspaceId ?? "", { skip: !workspaceId })
+  const { waits } = useShortWait(members.isLoading)
+  const club = waits ? undefined : query.data
 
   return (
     <QueryState
-      isLoading={query.isLoading}
+      isLoading={query.isLoading || waits}
       isError={query.isError}
       hasData={club !== undefined}
       what={t.what}
@@ -38,20 +44,26 @@ export default function SettingsPage() {
         </div>
       }
     >
-      {club && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-2 lg:grid-rows-[auto_auto_auto_1fr]">
-          <NameAndTime club={club} />
-          <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
-            <PartsEditor wid={club.id} saved={club.parts} />
-          </div>
-          <WhoInvites club={club} />
-          <WhoAddsPictures club={club} />
-          <div id="ai" tabIndex={-1} className="outline-none">
-            <ClubAiSettings />
-          </div>
-        </div>
-      )}
+      {club && <ClubSettings club={club} />}
     </QueryState>
+  )
+}
+
+/** All of them at once: a link to one of them (`#ai`) lands when they are drawn. */
+function ClubSettings({ club }: { club: WorkspaceDto }) {
+  useHashTarget(true)
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-12 lg:grid-cols-2 lg:grid-rows-[auto_auto_auto_1fr]">
+      <NameAndTime club={club} />
+      <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">
+        <PartsEditor wid={club.id} saved={club.parts} />
+      </div>
+      <WhoInvites club={club} />
+      <WhoAddsPictures club={club} />
+      <div id="ai" tabIndex={-1} className="outline-none">
+        <ClubAiSettings />
+      </div>
+    </div>
   )
 }
 

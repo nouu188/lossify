@@ -5,7 +5,8 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { InkContext } from "@/components/ui/ink"
+import { InkContext, OverPageContext } from "@/components/ui/ink"
+import { Leaving } from "@/components/ui/leaving"
 import { keepBehindList } from "@/components/ui/press-beside"
 import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
@@ -119,6 +120,7 @@ function DrawerContent({
 
   return (
     <DrawerPortal data-slot="drawer-portal">
+      <Leaving />
       {modal === true && (
         <DrawerOverlay data-snap-points={hasSnapPoints ? "" : undefined} />
       )}
@@ -169,7 +171,7 @@ function DrawerContent({
               "flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain rounded-[inherit] transition-opacity duration-300 ease-[cubic-bezier(0.45,1.005,0,1.005)] select-text group-data-nested-drawer-open/drawer-popup:opacity-0 group-data-nested-drawer-swiping/drawer-popup:opacity-100 group-data-swiping/drawer-popup:select-none tight:overflow-y-auto"
             )}
           >
-            {children}
+            <OverPageContext value>{children}</OverPageContext>
           </DrawerPrimitive.Content>
         </DrawerPrimitive.Popup>
       </DrawerPrimitive.Viewport>

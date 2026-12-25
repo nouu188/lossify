@@ -12,6 +12,7 @@ import {
 import { Link, useNavigationType } from "react-router-dom"
 
 import {
+  sortedSince,
   useEditSortMutation,
   useGetSortQuery,
 } from "@/app/api/endpoints/picture-sort"
@@ -102,7 +103,11 @@ export default function PicturesPage() {
   const sort = sorting.data?.sort ?? null
   if (asksGoogle !== isStuckAtGoogle(sort)) setAsksGoogle(!asksGoogle)
   // Whom to ask and the sorting stand over the albums and would push them down.
-  const { waits } = useShortWait(people.isLoading || sorting.isLoading)
+  const [mustBeSince] = useState(() => sortedSince(spaceId))
+  const isFromBefore = (sorting.fulfilledTimeStamp ?? 0) < mustBeSince
+  const { waits } = useShortWait(
+    people.isLoading || sorting.isLoading || isFromBefore
+  )
   const isOver = useShowOver(space)
   const albums = shelf.data?.albums ?? []
   const { view, setView } = useViewParams()

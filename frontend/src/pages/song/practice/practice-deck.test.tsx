@@ -29,18 +29,21 @@ const player = {
   destroy: vi.fn(),
 }
 
+let isOffline = false
 vi.mock("@/pages/song/practice/youtube-api", async (original) => ({
   ...(await original<object>()),
   loadYouTubeApi: () =>
-    Promise.resolve({
-      Player: function (
-        _slot: HTMLElement,
-        options: { events: typeof events }
-      ) {
-        events = options.events
-        return player
-      },
-    }),
+    isOffline
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve({
+          Player: function (
+            _slot: HTMLElement,
+            options: { events: typeof events }
+          ) {
+            events = options.events
+            return player
+          },
+        }),
 }))
 
 beforeEach(() => {
@@ -68,6 +71,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  isOffline = false
   cleanup()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -143,6 +147,30 @@ describe("PracticeDeck", () => {
     expect(
       screen.getByRole("button", { name: "Try again" })
     ).toBeInTheDocument()
+  })
+
+  it("stands still while another try fails, and says for a moment that it loads", async () => {
+    vi.useFakeTimers()
+    isOffline = true
+    show()
+    await start()
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    await wait(400)
+    const again = screen.getByRole("button", { name: "Try again" })
+    await act(async () => fireEvent.click(again))
+    await wait(350)
+    expect(screen.getByText("Loading the recording…")).toBeInTheDocument()
+    // They would push the page down and go again with the failure.
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument()
+    await wait(50)
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+
+    isOffline = false
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await wait(0)
+    ready()
+    expect(screen.getByRole("slider")).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it("says why it stopped when the video left the screen", async () => {

@@ -65,6 +65,8 @@ function SelectContent({
         align={align}
         alignItemWithTrigger={alignItemWithTrigger}
         sideOffset={sideOffset}
+        // As part of the page, the End key would bring it into view and move the page behind it.
+        positionMethod="fixed"
         className="z-50 outline-none"
       >
         <SelectPrimitive.Popup

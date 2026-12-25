@@ -11,6 +11,8 @@ import {
 import { languageNow, useTexts } from "@/texts"
 
 const GIVE_UP_MS = 20_000
+/** Without a connection it fails at once. "Loading" stands there for so long, or a second try would only be a flash. */
+const SHORTEST_TRY_MS = 400
 
 /** YouTube's own player, with its own controls and branding untouched. Plays as soon as it is ready. */
 export function YouTubeFrame({
@@ -57,6 +59,7 @@ export function YouTubeFrame({
   useEffect(() => {
     let player: YouTubePlayer | undefined
     let gone = false
+    const since = performance.now()
     // The player's page can fail without telling anyone.
     const timer = window.setTimeout(() => failed("unreachable"), GIVE_UP_MS)
     // The API replaces this element with its iframe, so it must not be one React manages.
@@ -89,7 +92,10 @@ export function YouTubeFrame({
           },
         })
       },
-      () => !gone && failed("unreachable")
+      () => {
+        const rest = SHORTEST_TRY_MS - (performance.now() - since)
+        setTimeout(() => !gone && failed("unreachable"), rest)
+      }
     )
     const element = host.current
     return () => {

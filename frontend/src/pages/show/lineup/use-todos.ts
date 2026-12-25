@@ -1,35 +1,39 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 
 import { useGetSpaceAvailabilityQuery } from "@/app/api/endpoints/availability"
 import { useGetGearQuery } from "@/app/api/endpoints/gear"
 import { useListPollsQuery } from "@/app/api/endpoints/rehearsal-polls"
 import { useListRehearsalsQuery } from "@/app/api/endpoints/rehearsals"
+import { useSession } from "@/app/session/use-session"
 import type { SongDto, SpaceDto, SpaceMemberDto } from "@/contracts/api"
 import { FREE_DAYS_AHEAD } from "@/contracts/constants"
 import { DAY, showNeeds } from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
+import { freeWeeks } from "@/lib/free-weeks"
 import { memberName } from "@/lib/names"
-import { plannedWith } from "@/lib/polls"
+import { plannedWith, spanOfTime } from "@/lib/polls"
 import { buildTodos } from "@/pages/show/lineup/todos"
 import { useTexts } from "@/texts"
-
-const isoSeconds = (ms: number) =>
-  new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z")
 
 /** Once the show has begun nothing is left to do, and a day later its admins may not read free time any more. */
 const hasNoTodos = (space: SpaceDto, now: number) =>
   !space.canManage || Date.parse(space.eventAt) <= now
 
-/** Whether what the list cannot do without is still on its way. */
+/** Whether something that the list is made of is still on its way. */
 export function useTodosLoading(space: SpaceDto | undefined) {
   const now = useNow()
+  const { timezone } = useSession()
   const sid = space?.id ?? ""
   const skip = !space || hasNoTodos(space, now)
   const rehearsals = useListRehearsalsQuery(sid, { skip })
   const polls = useListPollsQuery(sid, { skip })
   const gear = useGetGearQuery(sid, { skip })
-  return rehearsals.isLoading || polls.isLoading || gear.isLoading
+  const freeTime = useGetSpaceAvailabilityQuery(
+    { sid, ...freeWeeks(timezone, now) },
+    { skip }
+  )
+  return [rehearsals, polls, gear, freeTime].some((query) => query.isLoading)
 }
 
 /** The to-do list needs rehearsals and free time, which only show admins may read, and what nobody brings yet. */
@@ -42,15 +46,11 @@ export function useTodos(
   const skip = hasNoTodos(space, now)
   const t = useTexts()
   const format = useFormat()
-  // One fixed window per visit: a moving one would refetch every minute.
-  const [range] = useState(() => ({
-    from: isoSeconds(Date.now()),
-    to: isoSeconds(Date.now() + FREE_DAYS_AHEAD * DAY),
-  }))
+  const { timezone } = useSession()
   const { data: rehearsals } = useListRehearsalsQuery(space.id, { skip })
   const polls = useListPollsQuery(space.id, { skip })
-  const { data: availability } = useGetSpaceAvailabilityQuery(
-    { sid: space.id, ...range },
+  const freeTime = useGetSpaceAvailabilityQuery(
+    { sid: space.id, ...freeWeeks(timezone, now) },
     { skip }
   )
   const gear = useGetGearQuery(space.id, { skip })
@@ -60,19 +60,24 @@ export function useTodos(
       skip ||
       !rehearsals ||
       (!polls.data && !polls.isError) ||
-      (!gear.data && !gear.isError)
+      (!gear.data && !gear.isError) ||
+      (!freeTime.data && !freeTime.isError)
     )
       return []
+    const isSoon = (slot: { startsAt: string; endsAt: string }) => {
+      const { start, end } = spanOfTime(slot)
+      return end > now && start < now + FREE_DAYS_AHEAD * DAY
+    }
     const planned = plannedWith(rehearsals, polls.data ?? [])
     const needs = showNeeds({
       lineup: space.lineup,
       songs,
       members,
       rehearsals: planned,
-      withFreeTime: availability
+      withFreeTime: freeTime.data
         ? new Set(
-            availability.members
-              .filter((m) => m.slots.length > 0)
+            freeTime.data.members
+              .filter((m) => m.slots.some(isSoon))
               .map((m) => m.memberId)
           )
         : null,
@@ -101,7 +106,8 @@ export function useTodos(
     rehearsals,
     polls.data,
     polls.isError,
-    availability,
+    freeTime.data,
+    freeTime.isError,
     gear.data,
     gear.isError,
     space,

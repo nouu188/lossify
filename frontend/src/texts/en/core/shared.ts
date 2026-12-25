@@ -425,7 +425,7 @@ export const shared = {
     /** `what`: "the setlist" */
     notLoaded: ({ what }: { what: string }) =>
       `Couldn't load ${what}. Check your connection and try again.`,
-    offline: "You're offline. You can keep reading; saving needs a connection.",
+    offline: "You're offline. Saving needs a connection.",
     backOnline: "Back online.",
     /** The server sleeps when nobody uses Lossify. `starting`: nothing is on the page yet. */
     starting:

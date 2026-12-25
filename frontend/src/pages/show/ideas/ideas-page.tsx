@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { LineupSection, SongDto } from "@/contracts/api"
+import type { LineupSection, SongDto, SpaceMemberDto } from "@/contracts/api"
 import { lineupSongIds, normalizeText } from "@/contracts/logic"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { useShowOver } from "@/hooks/use-show-over"
@@ -41,6 +41,7 @@ export default function IdeasPage() {
   const t = useTexts("show")
   const { spaceId, space, canManage, error, refetch } = useSpaceRoute()
   const songs = useListSongsQuery(spaceId, { skip: spaceId === "" })
+  const members = useListSpaceMembersQuery(spaceId, { skip: spaceId === "" })
   const [adding, setAdding] = useState(false)
   const isOver = useShowOver(space)
 
@@ -60,13 +61,18 @@ export default function IdeasPage() {
 
   return (
     <QueryState
-      isLoading={(!space && !error) || songs.isLoading}
-      isError={error !== undefined || songs.isError}
-      hasData={space !== undefined && songs.data !== undefined}
+      isLoading={(!space && !error) || songs.isLoading || members.isLoading}
+      isError={error !== undefined || songs.isError || members.isError}
+      hasData={
+        space !== undefined &&
+        songs.data !== undefined &&
+        members.data !== undefined
+      }
       what={t.ideas.what}
       onRetry={() => {
         void refetch()
         void songs.refetch()
+        void members.refetch()
       }}
       skeleton={
         <div className="grid gap-4" aria-busy="true">
@@ -92,6 +98,7 @@ export default function IdeasPage() {
           <IdeaList
             spaceId={spaceId}
             ideas={ideas}
+            members={members.data ?? []}
             sections={space?.lineup ?? []}
             canManage={canManage}
             isOver={isOver}
@@ -127,19 +134,20 @@ export default function IdeasPage() {
 function IdeaList({
   spaceId,
   ideas,
+  members,
   sections,
   canManage,
   isOver,
 }: {
   spaceId: string
   ideas: SongDto[]
+  members: SpaceMemberDto[]
   sections: LineupSection[]
   canManage: boolean
   isOver: boolean
 }) {
   const t = useTexts("show")
   const { memberId } = useSession()
-  const { data: members = [] } = useListSpaceMembersQuery(spaceId)
   const { remove: deleteIdea } = useDeleteSong(spaceId)
   const [sort, setSort] = useState(readIdeaSort)
   const [filter, setFilter] = useState("")

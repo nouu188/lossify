@@ -315,7 +315,7 @@ export const shared: CoreTexts["shared"] = {
     notFoundWhy: "Xem lại đường link, hoặc về Trang chủ.",
     notLoaded: ({ what }) =>
       `Chưa tải được ${what}. Kiểm tra mạng rồi thử lại.`,
-    offline: "Không có mạng. Bạn vẫn xem được, nhưng chưa lưu được thay đổi.",
+    offline: "Không có mạng. Chưa lưu được thay đổi.",
     backOnline: "Đã có mạng lại.",
     starting:
       "Lossify đang khởi động sau một lúc không có người dùng, thường mất khoảng một phút. Trang sẽ tự mở.",

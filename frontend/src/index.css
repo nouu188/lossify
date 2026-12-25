@@ -79,24 +79,42 @@
 /* Same box as the web fonts, so text does not jump when they arrive. */
 @font-face {
   font-family: "Mona Fallback";
+  font-weight: 200 500;
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
   size-adjust: 103%;
   ascent-override: 97%;
   descent-override: 25%;
 }
+/* Its bold is wider. */
+@font-face {
+  font-family: "Mona Fallback";
+  font-weight: 600 900;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 106%;
+  ascent-override: 94%;
+  descent-override: 24%;
+}
 @font-face {
   font-family: "Phudu Fallback";
   src:
     local("Arial Narrow"), local("Roboto Condensed"),
-    local("Liberation Sans Narrow"), local("Arial");
-  size-adjust: 96%;
+    local("Liberation Sans Narrow");
+  size-adjust: 91%;
+}
+/* Windows has no narrow one, most phones neither. */
+@font-face {
+  font-family: "Phudu Fallback Wide";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 77%;
 }
 
 @theme inline {
   --font-sans:
     "Mona Sans Variable", "Mona Fallback", ui-sans-serif, system-ui, sans-serif;
   /* Capitals only. Titles and big figures; never names in lists, keys ("Am" would read "AM") or paragraphs. */
-  --font-heading: "Phudu", "Phudu Fallback", "Mona Sans Variable", sans-serif;
+  --font-heading:
+    "Phudu", "Phudu Fallback", "Phudu Fallback Wide", "Mona Sans Variable",
+    sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -272,6 +290,8 @@
 :root {
   color-scheme: light;
   --radius: 0.75rem;
+  /* The page at night, and what is behind a picture on the whole screen in either theme. */
+  --night: oklch(0.175 0.035 268);
   --background: oklch(1 0 0);
   --foreground: oklch(0.215 0.05 268);
   --card: oklch(1 0 0);
@@ -298,7 +318,7 @@
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.175 0.035 268);
+  --background: var(--night);
   --foreground: oklch(0.965 0.008 265);
   --card: oklch(0.215 0.04 268);
   --popover: oklch(0.24 0.043 268);
@@ -477,6 +497,17 @@
   --dock-below: 0px;
   --dock-beside: 0px;
   --dock-lift: 0px;
+  /* How much of the lower edge the line about the connection takes (components/states/offline-banner.tsx). */
+  --offline: 0px;
+}
+:root:has([data-slot="offline-banner"]) {
+  --offline: 2.25rem;
+}
+/* A longer sentence: up to four lines on a phone. */
+@media (width < 48rem) {
+  :root:has([data-says="starting"]) {
+    --offline: 6rem;
+  }
 }
 @media (width >= 48rem) {
   :root {
@@ -507,6 +538,94 @@
 }
 
 /* ---------------------------------------------------------------------------
+   The page's own scroll bar. On Windows and Linux it takes about 15 px of the window, so it is always there: a page
+   that is short or still loading is as wide as a long one, and `vw` is the same everywhere. It also stays while a
+   dialog or a menu is open (`data-holds`, lib/hold-page.ts), because a bar that goes and comes back with every menu
+   makes the whole window blink.
+   The darkness behind a dialog or sheet cannot reach the bar, so its strip gets dark by itself, at the same pace. That
+   is a transition of the background and nothing else: a variable, or a colour that is inherited like the thumb's, would
+   restyle the whole page for every picture of it (on a slow phone 40 pictures a second instead of 60).
+   --------------------------------------------------------------------------- */
+@media screen {
+  /* Twice, to win against the colour that index.html paints first. */
+  :root:root {
+    --bar: color-mix(in oklab, var(--muted-foreground) 72%, var(--background));
+    overflow: auto scroll;
+    background-color: var(--background);
+    scrollbar-color: var(--bar) transparent;
+  }
+  /* Bars inside the page and in dialogs keep their colour. */
+  body {
+    scrollbar-color: var(--bar) transparent;
+  }
+  /* As DialogOverlay and DrawerOverlay. */
+  :root:has([data-slot="dialog-overlay"]) {
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  :root:has([data-slot="drawer-overlay"]) {
+    transition: background-color 450ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* A dialog that is open from the start is there at once (said by components/ui/leaving.tsx). */
+  :root:has([data-at-once]:not([data-ending-style])) {
+    transition: none;
+  }
+  :root:root:has(
+      :is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]):not(
+        [data-starting-style],
+        [data-ending-style]
+      )
+    ) {
+    background-color: color-mix(in srgb, var(--background), black 50%);
+    scrollbar-color: color-mix(in srgb, var(--bar), black 50%) transparent;
+  }
+  /* Something modal is open. The wheel and the keys are stopped in hold-page.ts, a finger here. */
+  :root[data-holds] {
+    overflow: auto scroll !important;
+    scrollbar-gutter: auto !important;
+
+    [data-slot="dialog-overlay"],
+    [data-slot="drawer-overlay"],
+    [data-base-ui-inert][role="presentation"] {
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    [data-slot="drawer-viewport"],
+    [data-slot="drawer-popup"],
+    [data-slot="dialog-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="popover-content"] {
+      overscroll-behavior: contain;
+    }
+  }
+  /* Pages that fill the window and never scroll: stage view, the camera, sorting. */
+  :root:has(
+    :is([data-slot="stage"], [data-slot="camera"], [data-slot="sort-page"])
+  ) {
+    overflow: hidden !important;
+  }
+  /* A picture on the whole screen. The page behind it keeps its width, and the strip of the bar is as dark as it is. */
+  :root:root:has([data-slot="picture-full"]) {
+    overflow: hidden !important;
+    scrollbar-gutter: stable !important;
+    background-color: var(--night) !important;
+  }
+}
+
+/* The picture of a dialog on its way out (components/ui/leaving.tsx): only the way out moves. */
+[data-leaving] {
+  pointer-events: none;
+
+  *:not([data-ending-style]) {
+    transition: none !important;
+  }
+  * {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    Base
    --------------------------------------------------------------------------- */
 @layer base {
@@ -527,12 +646,6 @@
        also needs `wrap-anywhere`: it takes its width from the longest word. */
     overflow-wrap: break-word;
     caret-color: var(--ink-text);
-    scrollbar-color: color-mix(
-        in oklch,
-        var(--muted-foreground) 45%,
-        transparent
-      )
-      transparent;
   }
   ::selection {
     background: var(--ink);

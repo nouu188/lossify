@@ -52,7 +52,7 @@ import {
   wayBack,
   weekBefore,
   weekdayEvenings,
-  WEEKS_BACK,
+  weeksToFill,
   within,
 } from "@/pages/availability/free-hours"
 import { HelpedNote } from "@/pages/availability/helped-note"
@@ -95,10 +95,7 @@ export function FreeTimePanel({
   const midnight = (ymd: string) => zonedToInstant(ymd, "00:00", tz)
   const monday = mondayOf(today)
   const { slots, help, isReady, error, refetch, change, status } = useSlots(
-    {
-      from: midnight(addDaysYmd(monday, -WEEKS_BACK * 7)).toISOString(),
-      to: midnight(addDaysYmd(monday, 4 * 7)).toISOString(),
-    },
+    weeksToFill(tz, now),
     person
   )
 

@@ -41,10 +41,10 @@ const FILES = [
   { name: "vendor-icons", test: /node_modules\/lucide-react\// },
   // The frame of the app: what is needed on every page. The rest of these libraries comes with the pages that use it.
   { name: "vendor-ui", tags: ["$initial" as const], test: /node_modules/ },
-  // Two little helpers. Without this line every page with a select would load the sheets as well.
+  // Three little helpers. Without this line every page with a select or a list of names would load the sheets as well.
   {
     name: "vendor-ui",
-    test: /@base-ui\/(react\/)?utils\/(clamp|scrollable)\./,
+    test: /@base-ui\/(react\/)?utils\/(clamp|scrollable)\.|\/shared\/steady-box\./,
   },
   { name: "shell", tags: ["$initial" as const] },
   {

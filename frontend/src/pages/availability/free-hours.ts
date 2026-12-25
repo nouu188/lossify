@@ -1,4 +1,4 @@
-import type { TimeRangeDto } from "@/contracts/api"
+import type { RangeQuery, TimeRangeDto } from "@/contracts/api"
 import { FREE_HOURS, LIMITS } from "@/contracts/constants"
 import {
   addDaysYmd,
@@ -19,6 +19,7 @@ import {
   rangeOf,
   type Week,
 } from "@/lib/hour-rows"
+import { mondayOf } from "@/lib/month-grid"
 
 export const toInterval = (slot: TimeRangeDto): Interval => ({
   start: Date.parse(slot.startsAt),
@@ -62,7 +63,19 @@ export const halfHours = (slots: Interval[], timeZone: string): number[] =>
 /* From week to week ----------------------------------------------------------------------------- */
 
 /** Up to so many weeks back somebody's last times are found. */
-export const WEEKS_BACK = 4
+const WEEKS_BACK = 4
+
+/** What is asked for to fill free time in: the four weeks from this one on, and those before, to copy from. */
+export function weeksToFill(timeZone: string, now: number): RangeQuery {
+  const monday = mondayOf(todayYmd(timeZone, now))
+  const midnight = (weeks: number) =>
+    zonedToInstant(
+      addDaysYmd(monday, weeks * 7),
+      "00:00",
+      timeZone
+    ).toISOString()
+  return { from: midnight(-WEEKS_BACK), to: midnight(4) }
+}
 
 /** The times that belong to these days. A late one is copied and cleared with its evening as a whole. */
 export const slotsOn = (slots: Interval[], days: string[], timeZone: string) =>

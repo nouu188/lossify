@@ -5,7 +5,6 @@ import {
   type ShownRehearsal,
 } from "@/app/api/endpoints/rehearsals"
 import { useSession } from "@/app/session/use-session"
-import { PendingButton } from "@/components/shared/pending-button"
 import { SuggestTime } from "@/components/shared/suggest-time"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -112,23 +111,30 @@ export function RehearsalReply({
   const t = useTexts()
   const words = t.shared.reply
   const { memberId } = useSession()
-  const [send, { isLoading }] = useReplyRehearsalMutation()
+  const [send] = useReplyRehearsalMutation()
   const questionId = useId()
   const saidId = useId()
   const readersId = useId()
   const { replies } = rehearsal
 
-  // What was just saved counts until the server's own list changes. Without it a note would go out with the old answer.
+  // What was just said counts from the tap on, and until the server's own list changes afterwards. Without it a note would
+  // go out with the old answer. `over` null: it is on its way.
   const [saved, setSaved] = useState<{
     reply: Reply
     note: string
     setBy: null
-    over: typeof replies
+    over: typeof replies | null
   } | null>(null)
+  const latest = useRef(replies)
+  useEffect(() => {
+    latest.current = replies
+  })
   const mine =
-    saved?.over === replies
+    saved && (saved.over === null || saved.over === replies)
       ? saved
       : replies.find((r) => r.memberId === memberId)
+  /** Counts the answers given here: a slow one must not touch what was said after it. */
+  const turn = useRef(0)
 
   /** What the person is doing here. null until they touch it, so nothing takes the focus on arrival. */
   const [step, setStep] = useState<"choosing" | "noting" | "done" | null>(null)
@@ -138,10 +144,10 @@ export function RehearsalReply({
   useEffect(() => {
     // The button or field they used is gone now.
     if (step === "done") changeButton.current?.focus()
-    // The rehearsal moved while they wrote, and the field went with their answer. Not to a button: whoever goes on
-    // typing would press it.
+    // The rehearsal moved while they wrote, and the field went with their answer, or an answer was refused. Not to a
+    // button: whoever goes on typing would press it.
     if (
-      step === "noting" &&
+      (step === "noting" || step === "choosing") &&
       isAsking &&
       document.activeElement === document.body
     )
@@ -163,14 +169,25 @@ export function RehearsalReply({
   }
 
   const save = async (reply: Reply, text: string, next: "noting" | "done") => {
-    if (isLoading) return
+    if (!memberId) return
+    const mineNow = ++turn.current
+    const before = { saved, typed, step }
+    setSaved({ reply, note: text, setBy: null, over: null })
+    // On the way to the note, what was typed before the rehearsal moved is still theirs to send.
+    if (next === "done") setTyped(null)
+    setStep(next)
     try {
-      await send({ rehearsal, reply, note: text }).unwrap()
-      setSaved({ reply, note: text, setBy: null, over: replies })
-      // On the way to the note, what was typed before the rehearsal moved is still theirs to send.
-      if (next === "done") type(null)
-      setStep(next)
+      await send({ rehearsal, memberId, reply, note: text }).unwrap()
+      if (mineNow !== turn.current) return
+      setSaved({ reply, note: text, setBy: null, over: latest.current })
+      if (next === "done") discardDraft(draftKey)
     } catch (error) {
+      if (mineNow === turn.current) {
+        setSaved(before.saved)
+        setTyped(before.typed)
+        // Asked again, the keyboard goes on from the question.
+        setStep(before.step ?? "choosing")
+      }
       notify.failed(error, words.failed, {
         retry: () => void save(reply, text, next),
       })
@@ -192,7 +209,6 @@ export function RehearsalReply({
         <ReplyButtons
           chosen={mine?.reply}
           onInk={onInk}
-          disabled={isLoading}
           className={cn(
             besideDate && "@min-[16rem]/day:@max-[26rem]/day:-ml-16"
           )}
@@ -304,13 +320,9 @@ export function RehearsalReply({
             }
             className="min-w-32 flex-1 text-foreground"
           />
-          <PendingButton
-            type="submit"
-            variant={onInk ? "ink" : "default"}
-            pending={isLoading}
-          >
+          <Button type="submit" variant={onInk ? "ink" : "default"}>
             {changed ? words.send : t.common.done}
-          </PendingButton>
+          </Button>
           <p
             id={readersId}
             className={cn(

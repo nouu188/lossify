@@ -1,5 +1,6 @@
 import { DndContext } from "@dnd-kit/core"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -126,6 +127,23 @@ describe("LineupTable", () => {
       .filter((th) => th.getAttribute("scope") === "col")
       .map((th) => th.textContent)
   }
+
+  it("brings a cell into view on the way through the table, not when its own list closes", () => {
+    const comesIntoView = vi.fn()
+    Element.prototype.scrollIntoView = comesIntoView
+    columns(false)
+    const [first, second] = screen
+      .getAllByRole("button", { name: /Về Ăn Cơm/ })
+      .filter((button) => button.closest("td"))
+    // jsdom has no :focus-visible for a focus that a script has given.
+    for (const button of [first, second])
+      vi.spyOn(button, "matches").mockReturnValue(true)
+    act(() => first.focus())
+    expect(comesIntoView).not.toHaveBeenCalled()
+    act(() => second.focus())
+    expect(comesIntoView.mock.contexts).toEqual([second])
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
 
   it("shows only the parts somebody is missing on while places are filled", () => {
     expect(columns(true)).toEqual(["Song", "Bass", "Cajon", "Change"])

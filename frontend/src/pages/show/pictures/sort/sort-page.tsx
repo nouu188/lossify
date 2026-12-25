@@ -79,7 +79,10 @@ function SortPictures({ spaceId }: { spaceId: string }) {
       : wayOn
   const title = dto ? words.title({ show: dto.showName }) : t.sort.go
 
-  const isPortion = sorting !== null && dto?.state === "portion" && !failure
+  // Where the picture will be: an empty place at first, and a grey one only when it takes long.
+  const showsPlace = useDelayedPending(!dto && !failure)
+  const isPortion =
+    sorting !== null && dto?.state === "portion" && !failure && !showsPlace
   // Everything they had in front of them is gone, also the button that had the focus.
   const heading = useRef<HTMLHeadingElement>(null)
   const hadPortion = useRef(false)
@@ -253,7 +256,9 @@ function SortPictures({ spaceId }: { spaceId: string }) {
             aria-busy="true"
             className="grid min-h-0 flex-1 place-items-center"
           >
-            <div className="aspect-3/2 w-full max-w-4xl bg-muted" />
+            {showsPlace && (
+              <div className="aspect-3/2 w-full max-w-4xl bg-muted" />
+            )}
           </div>
         </>
       )}

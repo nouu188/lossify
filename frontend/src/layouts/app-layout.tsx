@@ -122,7 +122,6 @@ export function AppLayout() {
           <AppSidebar onSearch={openSearch} {...ask} />
           <div className="flex min-w-0 flex-1 flex-col">
             {!focus && <AppHeader onSearch={openSearch} />}
-            <OfflineBanner />
             <main
               id="main"
               tabIndex={-1}
@@ -133,6 +132,7 @@ export function AppLayout() {
             >
               <Outlet />
             </main>
+            <OfflineBanner hasNav={!focus} />
           </div>
           {pictureDock.docked && (
             <Suspense>

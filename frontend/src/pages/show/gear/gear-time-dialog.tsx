@@ -1,7 +1,6 @@
 import { CalendarCheck } from "lucide-react"
 import { useState } from "react"
 
-import { useListRehearsalsQuery } from "@/app/api/endpoints/rehearsals"
 import { DateField } from "@/components/shared/date-field"
 import { PendingButton } from "@/components/shared/pending-button"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
@@ -9,13 +8,12 @@ import { TimeSelect } from "@/components/shared/time-select"
 import { FieldError } from "@/components/states/field-error"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import type { SpaceDto } from "@/contracts/api"
+import type { RehearsalDto, SpaceDto } from "@/contracts/api"
 import { HOUR, todayYmd, zonedParts, zonedToInstant } from "@/contracts/logic"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
 import { notify } from "@/lib/notify"
 import { isConflict, problemMessage } from "@/lib/problem"
-import { rehearsalsThere } from "@/pages/show/gear/rehearsals-there"
 import type { GearActions } from "@/pages/show/gear/use-gear"
 import { useTexts } from "@/texts"
 
@@ -25,11 +23,14 @@ const USUAL_HOURS = 2
 /** When everything has to be there: at one of these rehearsals with one tap, or another day and hour. Mounted while open. */
 export function GearTimeDialog({
   space,
+  rehearsals,
   bringBy,
   setTime,
   onClose,
 }: {
   space: SpaceDto
+  /** The ones that are offered. */
+  rehearsals: RehearsalDto[]
   bringBy: string | null
   setTime: GearActions["setTime"]
   onClose: () => void
@@ -38,9 +39,7 @@ export function GearTimeDialog({
   const words = t.gear.when
   const format = useFormat()
   const { timeZone } = format
-  const { data = [] } = useListRehearsalsQuery(space.id)
   const now = useNow()
-  const rehearsals = rehearsalsThere(data, space, now)
 
   // Somebody else can set a time meanwhile, or move the show. The server compares.
   const [seen] = useState({ bringBy, eventAt: space.eventAt })

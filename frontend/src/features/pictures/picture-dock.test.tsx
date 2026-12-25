@@ -185,6 +185,22 @@ describe("full screen", () => {
     expect(theOne()).toHaveFocus()
   })
 
+  it("leaves the page where it was, unless another picture is open now", async () => {
+    const { router } = await look()
+    const moved = vi.spyOn(Element.prototype, "scrollIntoView")
+    fireEvent.click(theOne())
+    await wait(50)
+    await back(router)
+    expect(full()).toBeNull()
+    expect(moved).not.toHaveBeenCalled()
+    fireEvent.click(theOne())
+    await wait(50)
+    await press("ArrowRight")
+    await back(router)
+    expect(moved.mock.contexts).toEqual([squares()[2]])
+    moved.mockRestore()
+  })
+
   it("goes on with the next picture when this one is removed", async () => {
     await look(4)
     fireEvent.click(theOne())

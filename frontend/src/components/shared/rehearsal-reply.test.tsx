@@ -59,8 +59,18 @@ const bodies = () =>
 const sent = async () =>
   (await bodies()).map(({ reply, note }) => ({ reply, note }))
 
+/** What the server says to an answer. */
+const answered = async (request: Request) => {
+  const { reply, note } = (await request.clone().json()) as {
+    reply: string
+    note: string
+  }
+  const replies = [{ memberId: "me", reply, note, setBy: null }]
+  return json({ replies, canSuggestTime: false })
+}
+
 beforeEach(async () => {
-  requests = stubApi(() => json({}))
+  requests = stubApi(answered)
   const me = {
     user: { id: "u" },
     memberships: [{ workspaceId: "w", memberId: "me" }],
@@ -197,7 +207,7 @@ describe("RehearsalReply", () => {
   it("keeps a note that the server refused because the rehearsal moved, and the keyboard's place", async () => {
     vi.unstubAllGlobals()
     let moved = true
-    requests = stubApi(() =>
+    requests = stubApi((request) =>
       moved
         ? json(
             {
@@ -208,7 +218,7 @@ describe("RehearsalReply", () => {
             },
             409
           )
-        : json({})
+        : answered(request)
     )
     const page = render(ui(said("late")))
     click("Add a note")
@@ -260,7 +270,7 @@ describe("RehearsalReply", () => {
   it("keeps the saved answer when a change fails, and offers to try again", async () => {
     vi.unstubAllGlobals()
     let works = false
-    requests = stubApi(() => json({}, works ? 200 : 503))
+    requests = stubApi((request) => (works ? answered(request) : json({}, 503)))
     render(ui(said("late", "19:30")))
     click("Change")
     click("Coming")

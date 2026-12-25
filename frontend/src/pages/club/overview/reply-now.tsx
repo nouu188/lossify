@@ -4,6 +4,7 @@ import {
   useReplyRehearsalMutation,
   type ShownRehearsal,
 } from "@/app/api/endpoints/rehearsals"
+import { useSession } from "@/app/session/use-session"
 import { ReplyButtons } from "@/components/shared/rehearsal-reply"
 import type { RehearsalReply } from "@/contracts/api"
 import { notify } from "@/lib/notify"
@@ -20,12 +21,14 @@ export function ReplyNow({
   const { reply: t } = useTexts().shared
   const id = useId()
   const group = useRef<HTMLDivElement>(null)
-  const [send, { isLoading, isSuccess }] = useReplyRehearsalMutation()
+  const { memberId } = useSession()
+  const [send, { isLoading, isSuccess, originalArgs }] =
+    useReplyRehearsalMutation()
 
   const answer = async (reply: RehearsalReply) => {
-    if (isLoading || isSuccess) return
+    if (isLoading || isSuccess || !memberId) return
     try {
-      await send({ rehearsal, reply, note: "" }).unwrap()
+      await send({ rehearsal, memberId, reply, note: "" }).unwrap()
       notify.success(t.saved, t.savedMore)
       // These buttons go now. The keyboard stays with what they were about.
       group.current
@@ -50,6 +53,8 @@ export function ReplyNow({
         {t.question}
       </p>
       <ReplyButtons
+        // At the tap, also while it is being saved.
+        chosen={isLoading || isSuccess ? originalArgs?.reply : undefined}
         onInk={onInk}
         disabled={isLoading || isSuccess}
         onChoose={(reply) => void answer(reply)}

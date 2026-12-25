@@ -314,4 +314,22 @@ describe("people of the club", () => {
     // Two people need no filter.
     expect(screen.queryByRole("button", { name: /^Not in a show/ })).toBeNull()
   })
+
+  it("shows its placeholder long enough to be seen, and lands on the part a link names afterwards", async () => {
+    openClub("admin", "/app/club/people#members", {
+      "/workspaces/w": () =>
+        json({ id: "w", name: "Lossless", parts: [], invite: null }),
+      "/workspaces/w/members": async () => {
+        await new Promise((done) => setTimeout(done, 480))
+        return json(PEOPLE)
+      },
+    })
+    const place = () => document.querySelector('[data-slot="skeleton"]')
+    await waitFor(() => expect(place()).not.toBeNull())
+    const since = performance.now()
+    await rowOf("Khoa")
+    expect(place()).toBeNull()
+    expect(performance.now() - since).toBeGreaterThan(250)
+    expect(document.getElementById("members")).toHaveFocus()
+  })
 })

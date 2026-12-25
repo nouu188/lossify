@@ -21,20 +21,11 @@ import type {
   SpaceDto,
   SpaceMemberDto,
 } from "@/contracts/api"
-import { LIMITS } from "@/contracts/constants"
-import {
-  DAY,
-  isOverForAdmins,
-  todayYmd,
-  zonedToInstant,
-  type Interval,
-} from "@/contracts/logic"
-import { mondayOf } from "@/lib/month-grid"
+import { isOverForAdmins, type Interval } from "@/contracts/logic"
+import { freeWeeks } from "@/lib/free-weeks"
 import { toInterval } from "@/pages/availability/free-hours"
 import { otherShowsBookings } from "@/pages/show/rehearsals/bookings"
 
-/** Of 24 hours each: the endpoint takes no more, and 62 days on the calendar can be an hour longer. */
-const FREE_TIME = LIMITS.rangeMaxDays * DAY
 const NO_ROWS: RehearsalDto[] = []
 const NO_POLLS: RehearsalPollDto[] = []
 
@@ -127,8 +118,17 @@ export function useOtherShows(
     () => otherShowsBookings(readable, busyByMember),
     [readable, busyByMember]
   )
+  const isLoading = useAppSelector(
+    (state) =>
+      spaces.isLoading ||
+      (key ? key.split(",") : []).some((id) => {
+        const { data, isError } =
+          rehearsalsApi.endpoints.listRehearsals.select(id)(state)
+        return !data && !isError
+      })
+  )
 
-  return { showNames, bookings }
+  return { showNames, bookings, isLoading }
 }
 
 /**
@@ -145,15 +145,7 @@ export function useFreeTime(
   const canManage = space?.canManage === true
   const isClosed =
     canManage && !isClubAdmin && isOverForAdmins(Date.parse(space.eventAt), now)
-  const monday = zonedToInstant(
-    mondayOf(todayYmd(timezone, now)),
-    "00:00",
-    timezone
-  )
-  const range = {
-    from: monday.toISOString(),
-    to: new Date(monday.getTime() + FREE_TIME).toISOString(),
-  }
+  const range = freeWeeks(timezone, now)
   const query = useGetSpaceAvailabilityQuery(
     { sid: space?.id ?? "", ...range },
     // Nobody tells this page when a show the caller is not in books a rehearsal, so every visit asks again.

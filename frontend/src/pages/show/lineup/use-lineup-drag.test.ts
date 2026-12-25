@@ -1,5 +1,9 @@
-import type { DragCancelEvent } from "@dnd-kit/core"
-import { renderHook } from "@testing-library/react"
+import type {
+  DragCancelEvent,
+  DragEndEvent,
+  DragStartEvent,
+} from "@dnd-kit/core"
+import { act, renderHook } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { SongDto } from "@/contracts/api"
@@ -55,6 +59,50 @@ describe("moveInView", () => {
       )
     ).toEqual(["a", "c", "b"])
     expect(order(view)).toEqual(["ab", "c", ""])
+  })
+})
+
+describe("the order after a drop", () => {
+  const drop = () => {
+    vi.useFakeTimers()
+    const hook = renderHook(({ live }) => useLineupDrag(live, onDrop), {
+      initialProps: { live: view },
+    })
+    act(() =>
+      hook.result.current.context.onDragStart?.({
+        active: { id: "a" },
+      } as DragStartEvent)
+    )
+    act(() =>
+      hook.result.current.context.onDragEnd?.({
+        active: { id: "a" },
+        over: { id: "b" },
+        activatorEvent: new MouseEvent("mousedown"),
+      } as unknown as DragEndEvent)
+    )
+    return hook
+  }
+  const onDrop = vi.fn()
+  afterEach(() => vi.useRealTimers())
+
+  it("stays until the saved one says the same", () => {
+    const { result, rerender } = drop()
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }), {
+      sectionId: "s1",
+      index: 1,
+    })
+    // The rows never stand at their old places in between.
+    expect(order(result.current.view)).toEqual(["ba", "c", ""])
+    const from = { sectionIndex: 0, index: 0 }
+    const saved = moveInView(view, from, { ...from, index: 1 })
+    rerender({ live: saved })
+    expect(result.current.view).toBe(saved)
+  })
+
+  it("goes back when nothing was saved", () => {
+    const { result } = drop()
+    act(() => vi.runAllTimers())
+    expect(result.current.view).toBe(view)
   })
 })
 

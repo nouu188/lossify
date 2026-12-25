@@ -30,7 +30,12 @@ import { PageState } from "@/components/states/page-state"
 import { QueryState } from "@/components/states/query-state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { Readiness, SongDto, SpaceDto } from "@/contracts/api"
+import type {
+  Readiness,
+  SongDto,
+  SpaceDto,
+  SpaceMemberDto,
+} from "@/contracts/api"
 import { drivePage, parseRecording } from "@/contracts/links"
 import {
   findSongLocation,
@@ -68,6 +73,7 @@ export default function SongPage() {
   const { songId } = useParams()
   const { spaceId, space, error } = useSpaceRoute()
   const songs = useListSongsQuery(spaceId, { skip: spaceId === "" })
+  const members = useListSpaceMembersQuery(spaceId, { skip: spaceId === "" })
   const song = songs.data?.find((s) => s.id === songId)
 
   if (error && isNotFound(error)) return <PageState kind="gone" />
@@ -91,18 +97,24 @@ export default function SongPage() {
   }
   return (
     <QueryState
-      isLoading={!error && (songs.isLoading || !space)}
-      isError={songs.isError || error !== undefined}
-      hasData={song !== undefined && space !== undefined}
+      isLoading={!error && (songs.isLoading || members.isLoading || !space)}
+      isError={songs.isError || members.isError || error !== undefined}
+      hasData={
+        song !== undefined && members.data !== undefined && space !== undefined
+      }
       what={t.song.what}
-      onRetry={() => void songs.refetch()}
+      onRetry={() => {
+        void songs.refetch()
+        void members.refetch()
+      }}
       skeleton={<Skeleton className="mx-auto mt-14 h-96 max-w-6xl" />}
     >
-      {song && space && (
+      {song && space && members.data && (
         <Song
           key={song.id}
           song={song}
           songs={songs.data ?? []}
+          members={members.data}
           space={space}
         />
       )}
@@ -113,15 +125,16 @@ export default function SongPage() {
 function Song({
   song,
   songs,
+  members,
   space,
 }: {
   song: SongDto
   songs: SongDto[]
+  members: SpaceMemberDto[]
   space: SpaceDto
 }) {
   const t = useTexts("show")
   const { memberId: meId, parts: clubParts } = useSession()
-  const { data: members = [] } = useListSpaceMembersQuery(space.id)
   const lineup = useMemo(
     () => lineupSongs(space.lineup, songs),
     [space.lineup, songs]

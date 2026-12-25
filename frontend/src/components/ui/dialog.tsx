@@ -3,7 +3,8 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { InkContext } from "@/components/ui/ink"
+import { InkContext, OverPageContext } from "@/components/ui/ink"
+import { Leaving } from "@/components/ui/leaving"
 import { keepBehindList } from "@/components/ui/press-beside"
 import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
@@ -62,6 +63,7 @@ function DialogContent({
   const t = useTexts()
   return (
     <DialogPortal>
+      <Leaving />
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
@@ -72,7 +74,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <OverPageContext value>{children}</OverPageContext>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

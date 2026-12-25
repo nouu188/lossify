@@ -48,8 +48,6 @@ export const rehearsalPollsApi = api.injectEndpoints({
       providesTags: (_result, _error, sid) => [
         { type: "RehearsalPolls", id: sid },
       ],
-      // As long as the rehearsals under them.
-      keepUnusedDataFor: 600,
     }),
     startPoll: build.mutation<
       RehearsalPollDto,

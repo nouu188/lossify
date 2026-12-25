@@ -41,23 +41,25 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
 it("says on the empty first screen why nothing comes, and later that it takes longer", async () => {
   render(<FirstWait />)
+  // The mark is the other one.
+  const note = screen.getByRole("status", { name: "" })
   act(() => starts())
   await pass(SAY_MS - 100)
-  expect(screen.getByRole("status")).toBeEmptyDOMElement()
+  expect(note).toBeEmptyDOMElement()
   await pass(200)
-  expect(screen.getByRole("status")).toHaveTextContent(
+  expect(note).toHaveTextContent(
     "Lossify is starting after a quiet spell. This usually takes about a minute, and the page opens by itself."
   )
   await pass(PATIENT_MS)
-  expect(screen.getByRole("status")).toHaveTextContent(
+  expect(note).toHaveTextContent(
     "Lossify hasn't started yet. The page keeps trying."
   )
   act(() => heard())
-  expect(screen.getByRole("status")).toBeEmptyDOMElement()
+  expect(note).toBeEmptyDOMElement()
 })
 
 it("says it over a page that can still be read, and does not call it back online afterwards", async () => {
-  render(<OfflineBanner />, { wrapper })
+  render(<OfflineBanner hasNav />, { wrapper })
   expect(screen.queryByRole("status")).toBeNull()
   act(() => starts())
   await pass(SAY_MS + 100)

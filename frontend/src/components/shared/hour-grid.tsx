@@ -233,10 +233,14 @@ export function HourGrid({
   }
 
   /** Where an hour has just been opened or closed, until its rows are there. */
-  const turned = useRef<{ hour: number; col: number }>(null)
+  const turned = useRef<{ hour: number; col: number; height: number }>(null)
   const turn = ({ row, col }: Spot) => {
     const hour = Math.floor(rows[row - 1].from)
-    turned.current = { hour, col }
+    const [, ...drawn] = grid.current!.children as Iterable<HTMLElement>
+    const height = drawn
+      .filter((_, i) => isHour(rows[i]) && Math.floor(rows[i].from) === hour)
+      .reduce((sum, { offsetHeight }) => sum + offsetHeight, 0)
+    turned.current = { hour, col, height }
     onHalves?.(hour)
   }
   useLayoutEffect(() => {
@@ -244,7 +248,7 @@ export function HourGrid({
     turned.current = null
     if (!at || !grid.current) return
     const upper = rows.findIndex((row) => isHour(row) && row.from === at.hour)
-    const [, ...drawn] = grid.current.children
+    const [, ...drawn] = grid.current.children as Iterable<HTMLElement>
     // It was in the lower half, which is gone, or on one that is over.
     if (!grid.current.contains(document.activeElement))
       [drawn[upper], drawn[upper + 1]]
@@ -253,11 +257,13 @@ export function HourGrid({
         )
         .find(Boolean)
         ?.focus({ preventScroll: true })
-    // The row that was pressed and everything above it stay where they are.
+    // The row that was pressed and everything above it stay where they are, and what is below starts from where it was. An
+    // hour that is a part of its own, such as noon, is higher than another one.
     if (isHalf(rows[upper])) {
-      drawn[upper + 1].scrollIntoView({ block: "nearest" })
-      grow(drawn[upper + 1], 0)
-    } else grow(drawn[upper], 2)
+      const lower = drawn[upper + 1]
+      lower.scrollIntoView({ block: "nearest" })
+      grow(lower, at.height - drawn[upper].offsetHeight)
+    } else grow(drawn[upper], at.height)
   })
 
   return (
@@ -392,15 +398,16 @@ export function HourGrid({
   )
 }
 
-/** A row takes its place, from so many times its height. What is below it moves along. */
-function grow(row: Element, from: 0 | 2) {
+/** A row takes its place, from another height in px. What is below it moves along. */
+function grow(row: HTMLElement, before: number) {
   if (!moves()) return
+  const from = before / row.offsetHeight
   for (const cell of row.querySelectorAll<HTMLElement>(
     ':scope > :is([role="rowheader"], [role="gridcell"])'
   )) {
     const { offsetHeight: height } = cell
     // What stands in it must not lie over the row above meanwhile.
-    const overflow = from === 0 ? "clip" : "visible"
+    const overflow = from < 1 ? "clip" : "visible"
     cell.animate(
       [from, 1].map((n) => ({ height: `${n * height}px`, overflow })),
       TIMING

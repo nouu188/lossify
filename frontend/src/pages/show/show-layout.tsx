@@ -1,7 +1,13 @@
 import { lazy, Suspense, useState } from "react"
-import { Outlet, useLocation, useNavigate } from "react-router-dom"
+import {
+  Outlet,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+} from "react-router-dom"
 
 import { useDeleteSpaceMutation } from "@/app/api/endpoints/spaces"
+import type { knowShow } from "@/app/show-routes"
 import { useSession } from "@/app/session/use-session"
 import { useSpaceRoute } from "@/app/session/use-space-route"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -25,6 +31,7 @@ export default function ShowLayout() {
   const t = useTexts("show")
   const { workspaceId, isClubAdmin } = useSession()
   const { space, isLoading, error, refetch, canManage } = useSpaceRoute()
+  const hasWaited = useLoaderData<typeof knowShow>()
   const navigate = useNavigate()
   const location = useLocation()
   const [editOpen, setEditOpen] = useState(false)
@@ -72,6 +79,7 @@ export default function ShowLayout() {
         what={t.show.what}
         onRetry={() => void refetch()}
         skeleton={<Skeleton className="mx-auto h-72 max-w-6xl md:mt-8" />}
+        hasWaited={hasWaited}
       >
         {space && (
           <>

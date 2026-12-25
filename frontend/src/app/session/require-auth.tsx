@@ -5,6 +5,8 @@ import { api } from "@/app/api/base-api"
 import { useGetMeQuery } from "@/app/api/endpoints/auth"
 import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSamePerson } from "@/app/session/use-same-person"
+import { useStartWait } from "@/app/start-mark"
+import { useOwnLanguageWait } from "@/features/language/use-own-language"
 import { FirstWait } from "@/components/states/first-wait"
 import { PageState } from "@/components/states/page-state"
 import { notTheirConnection } from "@/lib/problem"
@@ -40,14 +42,14 @@ export function RequireAuth({
   children?: ReactNode
 }) {
   const location = useLocation()
-  const { data: me, error, isLoading, isError, refetch } = useGetMeQuery()
+  const { data: me, error, isLoading, refetch } = useGetMeQuery()
   const ended = useAppSelector((state) => state.appState.session === "ended")
+  const waits = useStartWait(useOwnLanguageWait(me ?? undefined) || isLoading)
   useSamePerson(me?.user.id)
 
   if (ended) return <SessionEnded />
 
-  const refused =
-    isError && (error as { status?: unknown } | undefined)?.status === 401
+  const refused = (error as { status?: unknown } | undefined)?.status === 401
   // A hall may have a weak signal or none: the stage view opens at once with the lineup saved on this device.
   const stage = matchPath("/app/shows/:spaceId/stage", location.pathname)
   if (
@@ -58,10 +60,10 @@ export function RequireAuth({
   )
     return children
 
-  if (isLoading) return <FirstWait />
-
-  if (isError) {
-    if (refused) return <ToLogin />
+  if (waits) return <FirstWait />
+  if (refused) return <ToLogin />
+  // Asked for again and not answered, it changes nothing: the page stays, and the event stream asks once more.
+  if (error && !me) {
     return (
       <div className="flex min-h-svh items-center justify-center p-6">
         <PageState

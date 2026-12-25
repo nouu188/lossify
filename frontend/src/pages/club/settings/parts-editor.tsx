@@ -35,7 +35,7 @@ export function PartsEditor({ wid, saved }: { wid: string; saved: string[] }) {
   const texts = useTexts("club")
   const { parts: t } = texts.settings
   const { parts, change, whenSaved } = useClubParts(wid, saved)
-  const { data: members = [] } = useListMembersQuery(wid)
+  const { data: members } = useListMembersQuery(wid)
   const [name, setName] = useState("")
   /** Until the name is changed. */
   const [refused, setRefused] = useState(false)
@@ -126,7 +126,7 @@ export function PartsEditor({ wid, saved }: { wid: string; saved: string[] }) {
               <PartRow
                 key={part}
                 part={part}
-                players={playersOf(part, members)}
+                players={members && playersOf(part, members)}
                 isFirst={index === 0}
                 isLast={index === parts.length - 1}
                 problemWith={(next) =>

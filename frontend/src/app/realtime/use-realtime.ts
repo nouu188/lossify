@@ -22,6 +22,7 @@ import { useAppDispatch } from "@/app/hooks"
 import {
   onlineChanged,
   sessionEnded,
+  streamHeard,
 } from "@/features/app-state/app-state-slice"
 
 /** The same number is on the server (realtime.hub.ts). */
@@ -198,7 +199,7 @@ export function useRealtime(
         attempt = 0
         heldBack = 0
         isAnswered = true
-        dispatch(onlineChanged(true))
+        dispatch(streamHeard(true))
         arrivedAt(lastEventId)
       })
       listen("ping")
@@ -209,6 +210,7 @@ export function useRealtime(
       // Its time was over. Nothing is wrong, and nothing is missed.
       listen(EVENTS_BYE, reconnectNow)
       es.onerror = () => {
+        dispatch(streamHeard(false))
         // The server ends the stream of somebody whose role has changed, so what follows loads everything.
         if (isAnswered) known = null
         // CONNECTING means the browser is retrying by itself.
@@ -222,6 +224,7 @@ export function useRealtime(
     function close() {
       es?.close()
       es = null
+      dispatch(streamHeard(false))
       window.clearTimeout(dogT)
     }
 

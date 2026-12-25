@@ -11,6 +11,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
+import { authApi } from "@/app/api/endpoints/auth"
 import {
   useGetWorkspaceQuery,
   workspaceApi,
@@ -174,6 +175,31 @@ describe("RequireAuth", () => {
     expect(router.state.location.search).toBe("?returnTo=%2Fapp%2Fshows")
     expect(store.getState().appState.session).toBe("ended")
     expect(readDraft("song")).toBe("Diễm Xưa")
+  })
+
+  it("keeps the page when it cannot be loaded again who is signed in", async () => {
+    let isBroken = false
+    stubApi((request) =>
+      isBroken && request.url.endsWith("/me")
+        ? json({ status: 403 }, 403)
+        : json(
+            request.url.endsWith("/me")
+              ? ME
+              : { id: "w", name: "Lossless Music Club" }
+          )
+    )
+    open("/app/shows")
+    await screen.findByText("Lossless Music Club")
+    isBroken = true
+    await act(async () => {
+      await store.dispatch(
+        authApi.endpoints.getMe.initiate(undefined, { forceRefetch: true })
+      )
+    })
+    expect(authApi.endpoints.getMe.select()(store.getState()).isError).toBe(
+      true
+    )
+    expect(screen.getByText("Lossless Music Club")).toBeInTheDocument()
   })
 
   it("does not call it an ended session when a late answer comes after logging out", async () => {

@@ -267,6 +267,7 @@ export default function AddPeopleDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       step="pick"
+      isSearching={search !== ""}
       title={t.common.addPeople}
       description={words.howTo({ show: space.name })}
       footer={

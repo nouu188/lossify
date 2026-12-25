@@ -61,14 +61,21 @@ export function NextRehearsal({
   const format = useFormat()
   const now = useNow()
   const { memberId } = useSession()
-  const { data: songs = [] } = useListSongsQuery(home.space.id)
+  const me = memberId ?? ""
+  // Which songs the reader is on is here already. So the line about their time stands there from the start, and all
+  // songs, also those outside the setlist, only confirm it.
+  const own = home.songs.map((s) => ({
+    id: s.songId,
+    parts: [{ id: "own", name: "", memberIds: [me] }],
+  }))
+  const { data: songs = own } = useListSongsQuery(home.space.id)
 
   const start = Date.parse(rehearsal.startsAt)
   const end = Date.parse(rehearsal.endsAt)
   const window = callWindows(
     { ...rehearsal, start, end },
     Object.fromEntries(songs.map((s) => [s.id, s.parts]))
-  )[memberId ?? ""]
+  )[me]
   const partOfIt =
     songs.length > 0 && window && (window.start > start || window.end < end)
   const words = t.home.rehearsal

@@ -37,8 +37,8 @@ export function PartRow({
   onRemove,
 }: {
   part: string
-  /** People who say they can play it. */
-  players: number
+  /** People who say they can play it. Undefined: not known yet. */
+  players: number | undefined
   isFirst: boolean
   isLast: boolean
   problemWith: (name: string) => string | null
@@ -98,7 +98,7 @@ export function PartRow({
             {part}
           </span>
           <span className="ml-auto shrink-0 px-2 text-sm text-muted-foreground">
-            {t.players(players)}
+            {players !== undefined && t.players(players)}
           </span>
           <DropdownMenu>
             <DropdownMenuTrigger

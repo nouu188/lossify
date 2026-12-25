@@ -388,12 +388,20 @@ function Shown({
 
   // What is open stays in view between the strip of tabs and the dock. Turning to another song starts at its top.
   const isBehind = isFull || isLeaving
-  const lastOpened = useRef<number | null>(null)
+  const lastKept = useRef<{
+    driveId: string
+    isBar: boolean
+    opened: number
+  }>(undefined)
   const keepInView = useEffectEvent(() => {
-    const target = openerOfDock()
-    if (!isSheet || lastOpened.current !== opened)
-      target?.scrollIntoView({ block: "nearest" })
-    lastOpened.current = opened
+    const before = lastKept.current
+    lastKept.current = { driveId, isBar, opened }
+    const isOpened = before?.opened !== opened
+    // The same picture, back from the whole screen: the page stays where the reader has scrolled it to.
+    if (!isOpened && before.driveId === driveId && before.isBar === isBar)
+      return
+    if (!isSheet || isOpened)
+      openerOfDock()?.scrollIntoView({ block: "nearest" })
   })
   useEffect(() => {
     if (isBehind) return

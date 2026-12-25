@@ -21,9 +21,12 @@ const DEMO_EMAILS = [
 
 /** Email and code for local runs, where Google sign-in isn't set up. */
 export function DevSignIn({
+  isIn,
   onTry,
   onFailed,
 }: {
+  /** It worked, and the next page is on its way. */
+  isIn: boolean
   /** What was said about the last try is over. */
   onTry: () => void
   onFailed: (error: unknown) => void
@@ -97,7 +100,7 @@ export function DevSignIn({
         <PendingButton
           type="submit"
           size="lg"
-          pending={isLoading}
+          pending={isLoading || isIn}
           pendingLabel={signIn.signingIn}
         >
           {t.submit}

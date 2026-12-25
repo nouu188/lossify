@@ -72,7 +72,13 @@ export default function RehearsalsPage() {
   // One button fills in answers from it. The page appears with that button, or goes without it.
   const asksForTimes = [...data.polls, ...data.rehearsals.map((r) => r.again)]
   const ownFreeTime = useOwnFreeTime(asksForTimes.some(Boolean))
-  const { waits, gaveUp } = useShortWait(data.hasData && ownFreeTime.isLoading)
+  // Whom another show needs stands in the rows, which would move down when it arrives.
+  const freeTime = useFreeTime(space, useNow())
+  const others = useOtherShows(spaceId, freeTime.busyByMember, canManage)
+  const { waits, gaveUp } = useShortWait(
+    data.hasData &&
+      (ownFreeTime.isLoading || freeTime.isLoading || others.isLoading)
+  )
   if (!space) return null
   const canPlan = canManage && !isOver
 
@@ -89,6 +95,8 @@ export default function RehearsalsPage() {
         <Schedule
           space={space}
           data={data}
+          freeTime={freeTime}
+          others={others}
           freeTimeOfMine={gaveUp ? null : ownFreeTime.slots}
           canManage={canManage}
           isOver={isOver}
@@ -115,12 +123,16 @@ export default function RehearsalsPage() {
 function Schedule({
   space,
   data,
+  freeTime,
+  others,
   freeTimeOfMine,
   canManage,
   isOver,
 }: {
   space: NonNullable<ReturnType<typeof useSpaceRoute>["space"]>
   data: ReturnType<typeof useScheduleData>
+  freeTime: ReturnType<typeof useFreeTime>
+  others: ReturnType<typeof useOtherShows>
   freeTimeOfMine: Interval[] | null
   canManage: boolean
   /** The show has been played. */
@@ -144,8 +156,6 @@ function Schedule({
   const { songById, memberById } = data
   const list = useRef<HTMLHeadingElement>(null)
   const planned = useRef<HTMLHeadingElement>(null)
-  const freeTime = useFreeTime(space, now)
-  const others = useOtherShows(space.id, freeTime.busyByMember, canManage)
   const actions = useRehearsalActions({
     space,
     songById,

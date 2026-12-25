@@ -106,8 +106,12 @@ export default function SetlistPage() {
         {`${space ? t.setlist.tab({ show: space.name }) : t.common.pages.setlist} · Lossify`}
       </title>
       <BackLink to={`/app/shows/${spaceId}/lineup`} className="print:hidden">
-        {/* Not "Setlist": that is what this page is called as well. */}
-        {space?.name ?? t.common.pages.lineup}
+        {/* Not "Setlist": that is what this page is called as well. Nobody sees that name before the right one. */}
+        {space?.name ?? (
+          <span className={error ? undefined : "sr-only"}>
+            {t.common.pages.lineup}
+          </span>
+        )}
       </BackLink>
 
       <div

@@ -17,9 +17,15 @@ import {
   joinChanges,
   subtractIntervals,
 } from "@/contracts/logic"
+import { useFormat } from "@/hooks/use-format"
+import { useNow } from "@/hooks/use-now"
 import { notify } from "@/lib/notify"
 import { isApiError, mayWorkLater, problemMessage } from "@/lib/problem"
-import { inPieces, toInterval } from "@/pages/availability/free-hours"
+import {
+  inPieces,
+  toInterval,
+  weeksToFill,
+} from "@/pages/availability/free-hours"
 import { textsNow } from "@/texts"
 
 const toBody = ({ start, end }: Interval) => ({
@@ -81,6 +87,24 @@ function forgetUnsaved(memberId: string, { add, remove }: FreeTimeChange) {
     }))
     .filter(({ add, remove }) => add.length + remove.length > 0)
   if (lost.edits.length === 0) lost.close()
+}
+
+/**
+ * For the page around the panel: whether the reader's own free time is still on its way. When it comes the weeks get
+ * their ticks and the board its half hours, and everything below would move.
+ */
+export function useFreeTimeLoading() {
+  const { workspaceId, memberId } = useSession()
+  const { timeZone } = useFormat()
+  const now = useNow()
+  return useListSlotsQuery(
+    {
+      wid: workspaceId ?? "",
+      memberId: memberId ?? "",
+      ...weeksToFill(timeZone, now),
+    },
+    { skip: !memberId }
+  ).isLoading
 }
 
 /**

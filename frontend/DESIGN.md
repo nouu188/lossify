@@ -40,14 +40,15 @@ Never write a colour value in a component.
 - Covers and posters have cut corners (`rounded-cover`, 3 px). Buttons are pills. Inputs `rounded-lg`, floating surfaces `rounded-xl`.
 - Page gutter 16 px on phones, 32 px from `md`; max width `max-w-6xl`. `Page` and `TabbedPage` provide it: a tab adds no horizontal padding.
 - More space above a heading than under it. Sections are 40 to 56 px apart.
-- `pb-dock` at the end of a page keeps room for the phone navigation (`Page` and `TabbedPage` already have it). Each place in it is as wide as its word needs, so that five fit in both languages. Ask is the last one, a button between links, and from `md` up it is in the sidebar, under Search. Nothing floats over a page, with two exceptions: the Ask window from `md` up, and the picture dock below `lg`. Somebody opened them on purpose and can go on using the page beside them. They stand at the bottom right, because names and titles stand at the left. A page without the navigation (the planner, stage view, the camera) has no Ask.
+- `pb-dock` at the end of a page keeps room for the phone navigation (`Page` and `TabbedPage` already have it). Each place in it is as wide as its word needs, so that five fit in both languages. Ask is the last one, a button between links, and from `md` up it is in the sidebar, under Search. Nothing floats over a page, with three exceptions: the Ask window from `md` up, the picture dock below `lg`, and the line at the lower edge that says there is no connection (`OfflineBanner`), because at the top it would push the page down and up again. Somebody opened the first two on purpose and can go on using the page beside them. They stand at the bottom right, because names and titles stand at the left. A page without the navigation (the planner, stage view, the camera) has no Ask.
 - The way back stands at the top left (`BackLink`): a chevron and the name of the place it leads to, without "Back to".
 - A page with tabs opens at its header. Pressing a tab shows its content right under the strip, and so does a link to a filter, a person or a rehearsal. Pressing the open tab clears its view and goes to its top.
 
 ## Motion
 
 - Things that move or resize use the springs `--ease-spring`, `--ease-drop` (a dropped row), `--ease-sheet`. Colour and opacity use `--ease-standard` with `--duration-fast` (120 ms) or `--duration-base` (180 ms).
-- One authored moment: a poster's drawing prints into register once (`.plate`, `.plate-2`).
+- One authored moment: a poster's drawing prints into register (`.plate`, `.plate-2`), the first time it is seen after the app was opened (`useFirstPrint`). On the way back it is simply there.
+- Controls animate their colours, never `transition-all`: their size would lag behind when the layout changes.
 - The header slides away when a tab is pressed while it is in view. After that, tabs change without moving. A row that somebody taps stays under their finger, whatever closes above it.
 - A name that gets another answer glides to its group in 180 ms (`useGlide`). The keyboard goes on with the next name of the old group, and stays with a name that is "Late", because the time stands next to it.
 - No entrance animation on lists or pages, nothing loops except signs that something is loading and a metronome that somebody started, nothing animates on a keyboard shortcut or a frequent action. Reduced motion is handled globally in `index.css`.
@@ -275,6 +276,18 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 - An end that the form would refuse is not offered. One that has become impossible stays in its field and says so when the form is sent.
 - Under a date stands how far away it is, not the date once more.
 - Escape, Back, a press beside and a swipe close only what is open on top, never the form behind it, and never press what lies under the finger. Every wrapper in `components/ui` does it by itself (`useLayer`, `keepBehindList`): dialog, drawer, menu, list and popover. Two things are left to Back: the window of the quick answers on a computer, which stays beside the pages, and a picture on the whole screen, which has its own entry in the history (`hasEntry`). A button that goes back by itself uses `stepBack`, so that nothing that is just closing holds it up.
+
+## Nothing flickers
+
+What is on the screen moves, goes or changes its colour only when somebody asked for it or when it is something else now. Slides, sheets and the one print above are wanted.
+
+- **The page always has the same width.** Its scroll bar is always there where it takes room: on a short page, while a page loads, behind every dialog and menu. It has the colours of the app, and its strip gets as dark as the page beside it. One place does this for all of them, “The page's own scroll bar” in `index.css` with `lib/hold-page.ts`: no dialog hides the bar or holds the page itself. Only the background of `:root` moves with it: a variable or an inherited colour there restyles the whole page for every picture and makes slow phones stutter. Only pages that fill the window have none (stage view, the camera, sorting).
+- **The page behind a dialog, sheet or menu stays where it is**, for the wheel, a finger, the keys and the steps of the focus. What opens inside a dialog stays with it (`OverPageContext`). Only somebody who takes the scroll bar itself moves the page, on purpose: putting it back made it tremble. The page also stays when something closes: the focus goes back without scrolling, and a picture on the whole screen moves it only when another picture is open by then.
+- **What is known stays** while it is asked for again. A placeholder stands only where nothing is known, after 400 ms and then for at least 300 ms (`QueryState`, `useDelayedPending`). Two waits one after the other count as one: whoever has waited already sees it at once (`hasWaited`).
+- **What belongs together comes together**, at most a second later (`useShortWait`). No number, name or button that is only a guess stands there meanwhile.
+- **A tap shows at once** and never goes back for a moment, only when it is refused.
+- **A movement goes one way.** What gets taller or shorter starts from the height it had, never from less.
+- **A dialog goes as it came**, also one that is drawn only while it is open (`ui/leaving.tsx`). While somebody types in a list with a search field, it keeps its height (`SteadyBox`, `isSearching`).
 
 ## Behaviour that must hold
 

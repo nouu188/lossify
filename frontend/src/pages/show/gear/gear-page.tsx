@@ -8,13 +8,14 @@ import {
 } from "react"
 
 import { useGetGearQuery } from "@/app/api/endpoints/gear"
+import { useListRehearsalsQuery } from "@/app/api/endpoints/rehearsals"
 import { useListSongsQuery } from "@/app/api/endpoints/songs"
 import { useListSpaceMembersQuery } from "@/app/api/endpoints/spaces"
 import { useSession } from "@/app/session/use-session"
 import { useSpaceRoute } from "@/app/session/use-space-route"
 import { CopyButton } from "@/components/shared/copy-button"
 import { EmptyState } from "@/components/states/empty-state"
-import { QueryState } from "@/components/states/query-state"
+import { RegionError } from "@/components/states/region-error"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import type {
@@ -28,6 +29,8 @@ import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { useFormat } from "@/hooks/use-format"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { useNow } from "@/hooks/use-now"
+import { useDelayedPending } from "@/hooks/use-delayed-pending"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { useShowOver } from "@/hooks/use-show-over"
 import { chatLinks } from "@/lib/chat-links"
 import { buildGearMessage, buildGearReminder } from "@/lib/chat-messages"
@@ -48,6 +51,7 @@ import {
 import { GearTimeDialog } from "@/pages/show/gear/gear-time-dialog"
 import type { GearTools } from "@/pages/show/gear/gear-tools"
 import { toTellOf } from "@/pages/show/gear/to-tell"
+import { rehearsalsThere } from "@/pages/show/gear/rehearsals-there"
 import { useGear } from "@/pages/show/gear/use-gear"
 import { SetlistViews } from "@/pages/show/lineup/setlist-views"
 import { focusNextPlace } from "@/pages/song/focus-next-place"
@@ -62,7 +66,12 @@ export default function GearPage() {
   const members = useListSpaceMembersQuery(spaceId, { skip })
   // Who plays what is only for the names that admins are offered.
   const songs = useListSongsQuery(spaceId, { skip: !space?.canManage })
+  // The list comes with a page of its own, so the placeholder is timed out here.
+  const showsPlace = useDelayedPending(
+    gear.isLoading || members.isLoading || songs.isLoading
+  )
   if (
+    showsPlace ||
     !space ||
     !gear.data ||
     !members.data ||
@@ -71,19 +80,17 @@ export default function GearPage() {
     return (
       <div className="space-y-6">
         {spaceId && <SetlistViews spaceId={spaceId} />}
-        <QueryState
-          isLoading={gear.isLoading || members.isLoading || songs.isLoading}
-          isError={gear.isError || members.isError}
-          hasData={false}
-          what={words.what}
-          onRetry={() => {
-            void gear.refetch()
-            void members.refetch()
-          }}
-          skeleton={<Skeleton className="h-96" />}
-        >
-          {null}
-        </QueryState>
+        {gear.isError || members.isError ? (
+          <RegionError
+            what={words.what}
+            onRetry={() => {
+              void gear.refetch()
+              void members.refetch()
+            }}
+          />
+        ) : (
+          showsPlace && <Skeleton className="h-96" />
+        )}
       </div>
     )
   return (
@@ -130,6 +137,11 @@ function Gear({
   })
 
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  // Asked for with the page, so that the dialog opens as tall as it stays.
+  const rehearsals = useListRehearsalsQuery(space.id, {
+    skip: !canManage || isOver,
+  })
+  const { waits } = useShortWait(rehearsals.isLoading)
   const list = useRef<HTMLElement>(null)
   /** In the row beside the one that has the keyboard: there it goes on when that row leaves. */
   const beside = useRef<HTMLElement>(null)
@@ -397,9 +409,10 @@ function Gear({
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === "time" && (
+      {dialog?.kind === "time" && !waits && (
         <GearTimeDialog
           space={space}
+          rehearsals={rehearsalsThere(rehearsals.data ?? [], space, now)}
           bringBy={gear.bringBy}
           setTime={actions.setTime}
           onClose={() => setDialog(null)}

@@ -102,7 +102,7 @@ describe("the overview", () => {
       "/rehearsals/r1/me": async (request) => {
         sent.push(await request.json())
         waiting = ["An"]
-        return json({})
+        return json({ replies: [], canSuggestTime: false })
       },
     })
     const poster = await heading(

@@ -82,8 +82,6 @@ export const availabilityApi = api.injectEndpoints({
       providesTags: (_result, _error, { sid }) => [
         { type: "SpaceAvailability", id: sid },
       ],
-      // As long as the rehearsals: its warnings would otherwise push the page down after coming back from a song.
-      keepUnusedDataFor: 600,
     }),
   }),
 })

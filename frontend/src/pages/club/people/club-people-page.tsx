@@ -13,6 +13,7 @@ import { SEARCH_FROM } from "@/components/shared/search-field"
 import { QueryState } from "@/components/states/query-state"
 import { RegionError } from "@/components/states/region-error"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { useHashTarget } from "@/hooks/use-hash-target"
 import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
@@ -61,28 +62,20 @@ function ClubPeople() {
     shows.data !== undefined &&
     (!askedNoSong || overview.data !== undefined)
   // The parts of this page come in an order that follows from all of them, so they appear together.
-  const { waits } = useShortWait(
+  const { waits, gaveUp } = useShortWait(
     [club, people, shows, requests, overview].some((part) => part.isLoading)
   )
+  const showsPlace = useDelayedPending(waits)
   useHashTarget(
-    hasMembers &&
+    !showsPlace &&
+      hasMembers &&
       (!canInvite || club.data !== undefined) &&
       (!isClubAdmin || !requests.isLoading)
   )
   if (!workspaceId) return null
   const skeleton = <Skeleton className="h-96" />
-  if (waits)
-    return (
-      <QueryState
-        isLoading
-        isError={false}
-        hasData={false}
-        what={t.what}
-        skeleton={skeleton}
-      >
-        {null}
-      </QueryState>
-    )
+  if (showsPlace) return skeleton
+  if (waits) return null
 
   const members = (
     <section id="members" tabIndex={-1} className="outline-none">
@@ -100,6 +93,7 @@ function ClubPeople() {
           if (askedNoSong) void overview.refetch()
         }}
         skeleton={skeleton}
+        hasWaited={gaveUp}
       >
         {people.data && shows.data && (
           <ClubMembers
@@ -138,6 +132,7 @@ function ClubPeople() {
           what={t.whatInvite}
           onRetry={() => void club.refetch()}
           skeleton={<Skeleton className="h-76 rounded-cover" />}
+          hasWaited={gaveUp}
         >
           {club.data && (
             <InvitePoster

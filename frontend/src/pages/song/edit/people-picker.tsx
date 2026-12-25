@@ -6,6 +6,7 @@ import { useListMembersQuery } from "@/app/api/endpoints/workspace"
 import { useSession } from "@/app/session/use-session"
 import { MemberAvatar } from "@/components/shared/member-avatar"
 import { SEARCH_FROM } from "@/components/shared/search-field"
+import { SteadyBox } from "@/components/shared/steady-box"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -189,7 +190,10 @@ export function PeoplePicker({
             className="shrink-0"
           />
         )}
-        <div className="max-h-78 min-h-[min(9rem,17dvh)] space-y-3 overflow-y-auto">
+        <SteadyBox
+          isHeld={query !== ""}
+          className="max-h-78 min-h-[min(9rem,17dvh)] space-y-3"
+        >
           {onNewcomer &&
             query === "" &&
             part !== "" &&
@@ -277,7 +281,7 @@ export function PeoplePicker({
               )}
             </div>
           )}
-        </div>
+        </SteadyBox>
         {takesOne ? (
           <Button
             variant="ghost"

@@ -36,6 +36,8 @@ function DropdownMenuContent({
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
+        // As part of the page, the End key would bring it into view and move the page behind it.
+        positionMethod="fixed"
         className="isolate z-50 outline-none"
         align={align}
         alignOffset={alignOffset}

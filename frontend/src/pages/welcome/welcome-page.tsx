@@ -7,8 +7,10 @@ import { InkPoster } from "@/components/shared/ink-poster"
 import { Button } from "@/components/ui/button"
 import { coverFor } from "@/contracts/logic"
 import { useNow } from "@/hooks/use-now"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { givenName } from "@/lib/names"
 import { FreeTimePanel } from "@/pages/availability/free-time-panel"
+import { useFreeTimeLoading } from "@/pages/availability/use-slots"
 import { MyParts } from "@/pages/me/my-parts"
 import { useSaveMyParts } from "@/pages/me/use-save-my-parts"
 import { markWelcomeSkipped } from "@/pages/welcome/welcome-state"
@@ -22,9 +24,11 @@ export default function WelcomePage() {
   const { welcome: t } = useTexts()
   const { me, membership, workspaceId, isClubAdmin } = useSession()
   const now = useNow()
-  const { data: spaces } = useListSpacesQuery(workspaceId ?? "", {
+  const { data: spaces, isLoading } = useListSpacesQuery(workspaceId ?? "", {
     skip: !workspaceId,
   })
+  const isFreeTimeLoading = useFreeTimeLoading()
+  const { waits } = useShortWait(isLoading || isFreeTimeLoading)
   const shows = (spaces ?? []).filter(
     (show) => show.myRole && Date.parse(show.eventAt) > now
   )
@@ -34,7 +38,8 @@ export default function WelcomePage() {
 
   const saveMyParts = useSaveMyParts()
 
-  if (!me || !membership) return null
+  // It says other things to somebody whose club has no show yet.
+  if (!me || !membership || waits) return null
   const skip = () => {
     markWelcomeSkipped(membership.memberId)
     navigate(starting ? "/app/club" : "/app", { replace: true })

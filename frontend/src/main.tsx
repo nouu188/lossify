@@ -8,6 +8,7 @@ import { keepAppOffline } from "@/app/offline-shell"
 import { AppProviders } from "@/app/providers"
 import { sheetCode } from "@/components/shared/sheet-code"
 import { dropOldPictures } from "@/features/backstage/drop-old"
+import { holdPageBehind } from "@/lib/hold-page"
 import { toasterCode } from "@/lib/toasts"
 import { whenIdle } from "@/lib/when-idle"
 import { startTexts } from "@/texts"
@@ -37,5 +38,6 @@ void startTexts().then(
 )
 
 window.addEventListener("load", () => whenIdle(loadLater))
+holdPageBehind()
 keepAppOffline()
 dropOldPictures()

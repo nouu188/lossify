@@ -1,14 +1,14 @@
 import type { ComponentType } from "react"
-import { createBrowserRouter, Navigate } from "react-router-dom"
+import { createBrowserRouter } from "react-router-dom"
 
 import { memberPages } from "@/app/member-pages"
 import { RouteFallback } from "@/app/route-fallback"
 import { RootRedirect } from "@/app/session/root-redirect"
 import { RequireAuth } from "@/app/session/require-auth"
 import { RequireClubAdmin } from "@/app/session/require-club-admin"
+import { isOtherShow, knowShow, toSetlist } from "@/app/show-routes"
 import { SongRedirect } from "@/app/song-redirect"
 import { AppLayout, type ShellHandle } from "@/layouts/app-layout"
-import { OverPages } from "@/layouts/over-pages"
 import { PublicLayout } from "@/layouts/public-layout"
 import { SignedIn } from "@/layouts/signed-in"
 import NotFoundPage from "@/pages/public/not-found-page"
@@ -82,19 +82,14 @@ export const router = createBrowserRouter([
         path: "shows/:spaceId/stage",
         lazy: lazyPage(memberPages.stage, "show"),
       },
+      // One picture after the other, also for people of the club who are not in the show.
       {
-        element: <OverPages />,
-        children: [
-          // One picture after the other, also for people of the club who are not in the show.
-          {
-            path: "shows/:spaceId/pictures/sort",
-            lazy: lazyPage(memberPages.sort, "pictures"),
-          },
-          {
-            path: "shows/:spaceId/pictures/camera",
-            lazy: lazyPage(memberPages.camera, "pictures"),
-          },
-        ],
+        path: "shows/:spaceId/pictures/sort",
+        lazy: lazyPage(memberPages.sort, "pictures"),
+      },
+      {
+        path: "shows/:spaceId/pictures/camera",
+        lazy: lazyPage(memberPages.camera, "pictures"),
       },
       {
         element: <AppLayout />,
@@ -108,8 +103,10 @@ export const router = createBrowserRouter([
           {
             path: "shows/:spaceId",
             lazy: lazyPage(memberPages.show, "show"),
+            loader: knowShow,
+            shouldRevalidate: isOtherShow,
             children: [
-              { index: true, element: <Navigate to="lineup" replace /> },
+              { index: true, loader: toSetlist },
               { path: "lineup", lazy: lazyPage(memberPages.lineup, "show") },
               // The other view of the tab Setlist.
               { path: "lineup/gear", lazy: lazyPage(memberPages.gear, "show") },

@@ -675,7 +675,7 @@ export function Planner({
         }
       />
       {/* With very large text: the time, who can't make it, and the button below them. */}
-      <div className="sticky bottom-0 z-10 -mx-4 mt-8 flex items-center justify-between gap-4 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-8 md:px-8 md:py-4 @max-[16rem]:flex-col @max-[16rem]:items-stretch @max-[16rem]:gap-1 @max-[16rem]:pt-1 @4xl:hidden">
+      <div className="sticky bottom-(--offline) z-10 -mx-4 mt-8 flex items-center justify-between gap-4 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:-mx-8 md:px-8 md:py-4 @max-[16rem]:flex-col @max-[16rem]:items-stretch @max-[16rem]:gap-1 @max-[16rem]:pt-1 @4xl:hidden">
         <button
           type="button"
           onClick={showPeople}

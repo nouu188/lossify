@@ -182,12 +182,4 @@ export function stubBrowser(stub: (name: string, value: unknown) => void) {
     addEventListener() {},
     removeEventListener() {},
   }))
-  stub(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
 }

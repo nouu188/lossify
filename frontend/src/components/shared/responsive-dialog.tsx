@@ -24,6 +24,8 @@ export interface SheetProps {
   title: ReactNode
   description?: ReactNode
   children?: ReactNode
+  /** For a list with a search field, whether somebody is searching: meanwhile the dialog stays as tall as it was. */
+  isSearching?: boolean
   /** Which of several contents this is. Another one starts at its top, however far down the one before was read. */
   step?: string
   /** Cancel first, the main button last. */

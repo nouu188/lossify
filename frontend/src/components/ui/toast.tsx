@@ -29,7 +29,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-[min(1rem,4vw)] bottom-[calc(5rem+var(--dock-lift)+env(safe-area-inset-bottom))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-auto sm:left-4 sm:mx-0 sm:w-full md:bottom-4",
+        "pointer-events-none fixed inset-x-[min(1rem,4vw)] bottom-[calc(5rem+var(--dock-lift)+var(--offline)+env(safe-area-inset-bottom))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-auto sm:left-4 sm:mx-0 sm:w-full md:bottom-[calc(1rem+var(--offline))]",
         // Under a picture on the whole screen stand its buttons, so there the toast comes under the row at the top.
         "over-picture:top-[calc(3.75rem+env(safe-area-inset-top))] over-picture:bottom-auto over-picture:md:bottom-auto",
         // A sheet has its main button at the bottom and its close button near the top: the toast fits above both.

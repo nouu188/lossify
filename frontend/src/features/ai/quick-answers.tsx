@@ -18,8 +18,9 @@ import { showPhase } from "@/contracts/logic"
 import { songsToPractise } from "@/features/ai/songs-to-practise"
 import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { cn } from "@/lib/utils"
-import { useTodos } from "@/pages/show/lineup/use-todos"
+import { useTodos, useTodosLoading } from "@/pages/show/lineup/use-todos"
 import { useTexts } from "@/texts"
 
 interface Question {
@@ -47,7 +48,9 @@ export function QuickAnswers({
   const { timeZone } = useFormat()
   const isAhead = ({ eventAt }: SpaceSummaryDto) =>
     showPhase(Date.parse(eventAt), now, timeZone) !== "past"
-  const { data } = useGetHomeQuery(workspaceId)
+  const { data, isLoading } = useGetHomeQuery(workspaceId)
+  // The first answer is open: the questions below it would move down when it arrives.
+  const { waits } = useShortWait(isLoading)
   // The server also has a show for a day after it is over.
   const home = data && {
     ...data,
@@ -86,6 +89,7 @@ export function QuickAnswers({
     },
   ]
 
+  if (waits) return null
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <ul
@@ -227,9 +231,12 @@ function NextRehearsal({ home }: { home: HomeDto }) {
 
 function StillMissing({ space }: { space: SpaceDto }) {
   const { quick: t } = useTexts("ai").assistant
-  const { data: songs = [] } = useListSongsQuery(space.id)
-  const { data: members = [] } = useListSpaceMembersQuery(space.id)
-  const todos = useTodos(space, songs, members)
+  const { data: songs } = useListSongsQuery(space.id)
+  const { data: members } = useListSpaceMembersQuery(space.id)
+  const isLoading = useTodosLoading(space)
+  const todos = useTodos(space, songs ?? [], members ?? [])
+  // To say that nothing is missing before that is known would be a promise.
+  if (!songs || !members || isLoading) return null
   if (todos.length === 0) return <p>{t.nothingMissing({ show: space.name })}</p>
   return (
     <div className="grid justify-items-start gap-3">

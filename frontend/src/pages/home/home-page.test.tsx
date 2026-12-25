@@ -151,6 +151,20 @@ function open({
     }
     if (pathname.endsWith("/home"))
       return json(typeof home === "function" ? home() : home)
+    // An answer that is saved comes back with its rehearsal.
+    const answered = /\/rehearsals\/([^/]+)\/me$/.exec(pathname)?.[1]
+    const rehearsal = (typeof home === "function" ? home() : home)?.shows
+      .flatMap((show) => show.nextRehearsals)
+      .find((r) => r.id === answered)
+    if (rehearsal) {
+      const { reply } = (await request.clone().json()) as {
+        reply: RehearsalDto["replies"][number]["reply"]
+      }
+      return json({
+        ...rehearsal,
+        replies: [{ memberId: "me", reply, note: "", setBy: null }],
+      })
+    }
     return json([])
   })
   const router = createMemoryRouter(

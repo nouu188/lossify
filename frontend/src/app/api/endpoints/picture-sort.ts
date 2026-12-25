@@ -16,6 +16,12 @@ import { api } from "@/app/api/base-api"
 
 const url = (sid: string, path = "") => `spaces/${sid}/pictures/sort${path}`
 
+/** When the reader's own answers were last stored, by show. */
+const sortedAt = new Map<string, number>()
+
+/** Numbers from before that are not worth showing: they would jump to the new ones a moment later. */
+export const sortedSince = (sid: string): number => sortedAt.get(sid) ?? 0
+
 const sortOf = (
   _result: unknown,
   _error: unknown,
@@ -95,6 +101,12 @@ export const pictureSortApi = api.injectEndpoints({
         body,
         keepalive: isLeaving,
       }),
+      async onQueryStarted({ sid }, { queryFulfilled }) {
+        if (await queryFulfilled.catch(() => null))
+          sortedAt.set(sid, Date.now())
+      },
+      // No page with these numbers is open meanwhile: it costs nothing, and the next one that opens asks again.
+      invalidatesTags: sortOf,
     }),
     /** One picture out of every album and list of the show, or back. Also without a sorting. */
     hidePicture: build.mutation<void, { sid: string; body: HidePictureInput }>({

@@ -2,7 +2,6 @@ import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { Provider } from "react-redux"
 import { MemoryRouter } from "react-router-dom"
-import { vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
@@ -118,14 +117,6 @@ export function openShow(changes: Partial<World>, children: ReactNode) {
     ...changes,
   }
   const gone = new Map<string, { person: SpaceMemberDto; songs: SongDto[] }>()
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
   store.dispatch(api.util.resetApiState())
 
   const requests = stubApi(async (request) => {

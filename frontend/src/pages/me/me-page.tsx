@@ -1,18 +1,27 @@
 import { type ReactNode, useEffect, useRef } from "react"
 import { Link, useLocation } from "react-router-dom"
 
+import { useGetAiStatusQuery } from "@/app/api/endpoints/ai"
 import { useGetMeQuery } from "@/app/api/endpoints/auth"
+import {
+  useGetCalendarLinkQuery,
+  useListMembersQuery,
+} from "@/app/api/endpoints/workspace"
 import { useSession } from "@/app/session/use-session"
 import { InkScope } from "@/components/shared/ink-scope"
 import { LanguageSwitch } from "@/components/shared/language-switch"
 import { Page, PageHeader } from "@/components/shared/page-header"
 import { ThemePicker } from "@/components/shared/theme-toggle"
+import { Skeleton } from "@/components/ui/skeleton"
 import { coverFor } from "@/contracts/logic"
 import { AiSettings } from "@/features/ai/ai-settings"
+import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
+import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
 import { cn } from "@/lib/utils"
 import { FreeTimePanel } from "@/pages/availability/free-time-panel"
+import { useFreeTimeLoading } from "@/pages/availability/use-slots"
 import { Account } from "@/pages/me/account"
 import { CalendarLink } from "@/pages/me/calendar-link"
 import { MyInvitations } from "@/pages/me/my-invitations"
@@ -39,19 +48,45 @@ const sectionsOf = (t: Texts) => [
 export default function MePage() {
   const { me, membership, workspaceId } = useSession()
   const { invitations = [], joinRequests = [] } = useGetMeQuery().data ?? {}
+  // Each of these brings a section, a button or marks that would move what stands below: the page comes with them.
+  const wid = workspaceId ?? ""
+  const skip = !workspaceId
+  const parts = [
+    useGetAiStatusQuery(wid, { skip }).isLoading,
+    useGetCalendarLinkQuery(wid, { skip }).isLoading,
+    // How they can leave the club depends on who else is in it.
+    useListMembersQuery(wid, { skip: membership?.role !== "admin" }).isLoading,
+    useFreeTimeLoading(),
+  ]
+  const { waits } = useShortWait(parts.includes(true))
+  const showsPlace = useDelayedPending(waits)
+  const isReady = Boolean(me) && !waits && !showsPlace
   const { hash, key } = useLocation()
   const { view, setView } = useViewParams()
   const t = useTexts()
   const title = useRef<HTMLHeadingElement>(null)
   useFocusAfterRemoval(invitations.length + joinRequests.length, title)
 
-  // The router scrolls to the section; keyboard and screen reader users should arrive there too.
+  // The router scrolls to the section when the page is there at once. Keyboard and screen reader users should arrive too.
+  const isLate = useRef(false)
   useEffect(() => {
-    if (hash)
-      document.getElementById(hash.slice(1))?.focus({ preventScroll: true })
-  }, [hash, key])
+    if (!isReady) {
+      isLate.current = true
+      return
+    }
+    const section = hash ? document.getElementById(hash.slice(1)) : null
+    if (isLate.current) section?.scrollIntoView()
+    isLate.current = false
+    section?.focus({ preventScroll: true })
+  }, [hash, key, isReady])
 
-  if (!me) return null
+  if (showsPlace)
+    return (
+      <Page>
+        <Skeleton className="h-96" />
+      </Page>
+    )
+  if (!me || !isReady) return null
   return (
     <Page className="group/me">
       <PageHeader title={t.common.pages.me} titleRef={title}>

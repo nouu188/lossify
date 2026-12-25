@@ -23,11 +23,11 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { SongRow } from "@/components/shared/song-row"
 import { EmptyState } from "@/components/states/empty-state"
 import { LiveRegion } from "@/components/states/live-region"
-import { QueryState } from "@/components/states/query-state"
+import { RegionError } from "@/components/states/region-error"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { SongDto, SpaceDto } from "@/contracts/api"
+import type { SongDto, SpaceDto, SpaceMemberDto } from "@/contracts/api"
 import { partsOfMember } from "@/contracts/logic"
 import {
   lineupLayoutChanged,
@@ -38,6 +38,7 @@ import { useMediaQuery } from "@/hooks/use-media-query"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow } from "@/hooks/use-now"
 import { useShowOver } from "@/hooks/use-show-over"
+import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { useShortWait } from "@/hooks/use-short-wait"
 import { useViewParams } from "@/hooks/use-view-params"
 import { latePart } from "@/lib/late-part"
@@ -85,6 +86,7 @@ export default function LineupPage() {
   const t = useTexts("show")
   const { spaceId, space } = useSpaceRoute()
   const songs = useListSongsQuery(spaceId, { skip: spaceId === "" })
+  const members = useListSpaceMembersQuery(spaceId, { skip: spaceId === "" })
   const isOver = useShowOver(space)
   // What is still to do stands above the songs, which would move down when it arrives.
   const { waits } = useShortWait(useTodosLoading(space))
@@ -94,32 +96,46 @@ export default function LineupPage() {
     (!isOver || (gear.data && gear.data.things.length > 0)) && (
       <SetlistViews spaceId={spaceId} />
     )
-  if (!songs.data || !space || waits)
+  // The songs come with a page of their own, so the placeholder is timed out here.
+  const showsPlace = useDelayedPending(
+    songs.isLoading || members.isLoading || waits
+  )
+  if (showsPlace || !songs.data || !members.data || !space || waits)
     return (
       <div className="space-y-6">
         {views}
-        <QueryState
-          isLoading={songs.isLoading || waits}
-          isError={songs.isError}
-          hasData={false}
-          what={t.lineup.what}
-          onRetry={() => void songs.refetch()}
-          skeleton={<Skeleton className="h-96" />}
-        >
-          {null}
-        </QueryState>
+        {songs.isError || members.isError ? (
+          <RegionError
+            what={t.lineup.what}
+            onRetry={() => {
+              void songs.refetch()
+              void members.refetch()
+            }}
+          />
+        ) : (
+          showsPlace && <Skeleton className="h-96" />
+        )}
       </div>
     )
-  return <Lineup space={space} songs={songs.data} views={views} />
+  return (
+    <Lineup
+      space={space}
+      songs={songs.data}
+      members={members.data}
+      views={views}
+    />
+  )
 }
 
 function Lineup({
   space,
   songs,
+  members,
   views,
 }: {
   space: SpaceDto
   songs: SongDto[]
+  members: SpaceMemberDto[]
   /** The switch to what somebody has to bring. */
   views: ReactNode
 }) {
@@ -135,8 +151,6 @@ function Lineup({
   const chosenLayout = useAppSelector(
     (state) => state.uiPreferences.lineupLayout
   )
-  const { data: members = [], isSuccess: knowsMembers } =
-    useListSpaceMembersQuery(sid)
   const memberById = useMemo(
     () => new Map(members.map((m) => [m.memberId, m])),
     [members]
@@ -531,7 +545,7 @@ function Lineup({
       />
       {removal.dialog}
       {columnRemoval.dialog}
-      {casting && knowsMembers && (
+      {casting && (
         <castDialog.Part
           casting={casting}
           space={space}

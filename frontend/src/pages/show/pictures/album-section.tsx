@@ -120,10 +120,16 @@ export function AlbumSection({
   useEffect(() => {
     if (section.current) return watch(section.current, (now) => near(now))
   }, [watch])
-  const isAnswered = status !== "looking"
+  // Known from before is not answered: it has its turn like the others, and may be asked for again then.
+  const isAnswered =
+    status !== "looking" &&
+    (!listsFolders || !album.folder || (mayAsk && !isAsking))
   const answered = useEffectEvent(() => onAnswered(album.id))
   useEffect(() => {
-    if (isAnswered) answered()
+    if (!isAnswered) return
+    // Whether it is asked for again shows a moment after its turn has come.
+    const timer = setTimeout(() => answered())
+    return () => clearTimeout(timer)
   }, [isAnswered])
 
   // Every picture that was asked for failed: the album is closed, whatever the server knows of it.
@@ -298,6 +304,8 @@ export function AlbumSection({
         <div role="status">
           <span className="sr-only">{words.loading}</span>
           <GreySquares count={FIRST} />
+          {/* The room of "See all": most folders have more pictures than that. */}
+          <div className="mt-3 h-8" />
         </div>
       )
     if (status === "offline")

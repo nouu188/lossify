@@ -21,6 +21,7 @@ import {
 } from "react"
 
 import { CoverArt } from "@/components/shared/cover-art"
+import { useFirstPrint } from "@/components/shared/use-first-print"
 import { RecordingFrame } from "@/components/shared/recording-frame"
 import { Button } from "@/components/ui/button"
 import {
@@ -105,6 +106,7 @@ export function PracticeDeck({
   tapResult: ReactNode
 }) {
   const { practice } = useTexts("show")
+  const print = useFirstPrint(song.cover)
   const recording = parseRecording(song.recordingUrl)
   const isYouTube = recording?.provider === "youtube"
   const [opened, setOpened] = useState(false)
@@ -113,6 +115,8 @@ export function PracticeDeck({
   const [playing, setPlaying] = useState(false)
   const [pausedByScroll, setPausedByScroll] = useState(false)
   const [problem, setProblem] = useState<PlayerProblem | null>(null)
+  /** It did not play the last time. */
+  const [hasFailed, setHasFailed] = useState(false)
   const [loop, setLoop] = useState<Loop | null>(null)
   const [marking, setMarking] = useState(false)
   const [tapped, setTapped] = useState(false)
@@ -127,6 +131,8 @@ export function PracticeDeck({
   const loading = isYouTube && opened && !media
   // Who sings what is settled without playing it. A new part needs the spot that is being played.
   const canMark = media !== null || sections.length > 0
+  // After a failure they come back with the recording. On a mere try they would push the page down, and go again.
+  const hasControls = canPractise && (!hasFailed || media !== null)
 
   const open = (at = startAt) => {
     onPlay?.()
@@ -137,6 +143,7 @@ export function PracticeDeck({
   const ready = (player: Media) => {
     player.setRate(transport.rate)
     setMedia(player)
+    setHasFailed(false)
   }
   const playingChanged = (on: boolean) => {
     if (on && !playing) onPlay?.()
@@ -145,6 +152,7 @@ export function PracticeDeck({
   }
   const stop = (why: PlayerProblem) => {
     setProblem(why)
+    setHasFailed(true)
     setOpened(false)
     setMedia(null)
     setPlaying(false)
@@ -279,7 +287,7 @@ export function PracticeDeck({
             >
               <CoverArt
                 cover={song.cover}
-                className="plate size-full bg-transparent"
+                className={cn("size-full bg-transparent", print)}
               />
             </div>
           ) : (
@@ -294,7 +302,7 @@ export function PracticeDeck({
             >
               <CoverArt
                 cover={song.cover}
-                className="plate size-full bg-transparent"
+                className={cn("size-full bg-transparent", print)}
               />
               <span
                 className={cn(
@@ -313,7 +321,7 @@ export function PracticeDeck({
       {recording && !isYouTube && (
         <p className="px-5 py-4 text-sm @4xl:px-10">{practice.onlyYouTube}</p>
       )}
-      {canPractise && (
+      {hasControls && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-5 @4xl:px-10 @4xl:py-6">
           <PartChips
             sections={sections}

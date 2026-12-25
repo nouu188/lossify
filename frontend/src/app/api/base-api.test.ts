@@ -7,6 +7,7 @@ import { clubApi } from "@/app/api/endpoints/club"
 import { pictureSortApi } from "@/app/api/endpoints/picture-sort"
 import { spacesApi } from "@/app/api/endpoints/spaces"
 import { store } from "@/app/store"
+import { streamHeard } from "@/features/app-state/app-state-slice"
 import { json, stubApi } from "@/test/api"
 
 beforeEach(() => {
@@ -62,6 +63,27 @@ it("gives up on a question that gets no answer, says that it is offline, and ask
   // Besides whether the server is there, and whether anything is.
   expect(requests.filter(({ url }) => url.endsWith("/api/me"))).toHaveLength(2)
   expect(store.getState().appState.online).toBe(true)
+  me.unsubscribe()
+  vi.useRealTimers()
+})
+
+it("does not take one failed question for a lost connection while the event stream speaks", async () => {
+  vi.useFakeTimers()
+  store.dispatch(streamHeard(true))
+  stubApi(() => {
+    throw new TypeError("Failed to fetch")
+  })
+  const me = store.dispatch(authApi.endpoints.getMe.initiate())
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(store.getState().appState.online).toBe(true)
+  // The stream is gone too: now it is one.
+  store.dispatch(streamHeard(false))
+  void me.refetch()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(store.getState().appState.online).toBe(false)
+  store.dispatch(streamHeard(true))
+  expect(store.getState().appState.online).toBe(true)
+  store.dispatch(streamHeard(false))
   me.unsubscribe()
   vi.useRealTimers()
 })

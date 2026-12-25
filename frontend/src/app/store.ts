@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit"
 import { setupListeners } from "@reduxjs/toolkit/query"
 
 import { api } from "@/app/api/base-api"
+import { keepKnown } from "@/app/api/keep-known"
 import "@/app/api/endpoints"
 import {
   appStateReducer,
@@ -46,7 +47,10 @@ export const store = configureStore({
     } satisfies AppState,
     uiPreferences: { ...initialUiPreferences, ...prefs.uiPreferences },
   },
-  middleware: (getDefault) => getDefault().concat(api.middleware),
+  middleware: (getDefault) => getDefault().concat(keepKnown, api.middleware),
+  // By default the page hears of an answer or a change in the cache one picture later than of everything else. What a tap
+  // changes in two places would then move twice.
+  enhancers: (getDefault) => getDefault({ autoBatch: { type: "tick" } }),
 })
 
 setupListeners(store.dispatch)

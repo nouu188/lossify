@@ -9,6 +9,7 @@ const VARS = {
 export function StageFrame(props: ComponentProps<"div">) {
   return (
     <div
+      data-slot="stage"
       style={VARS}
       className="dark @container fixed inset-0 flex flex-col overflow-hidden bg-(--stage-dim) text-foreground"
       {...props}

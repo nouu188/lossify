@@ -24,23 +24,29 @@ const ANSWER_MS = 2000
 export function SignInBox({
   address,
   to,
+  isIn = false,
 }: {
   /** Of this page, to open or paste it somewhere else. */
   address: string
   to: SignInFor
+  /** It worked, and the page it leads to is on its way: until then nothing here changes. */
+  isIn?: boolean
 }) {
   const inApp = inAppHere()
   return inApp ? (
     <OpenInBrowser inApp={inApp} address={address} to={to} />
   ) : (
-    <WaysToSignIn address={address} />
+    <WaysToSignIn address={address} isIn={isIn} />
   )
 }
 
-function WaysToSignIn({ address }: { address: string }) {
+function WaysToSignIn({ address, isIn }: { address: string; isIn: boolean }) {
   const { signIn: t, common } = useTexts()
   const config = useGetAuthConfigQuery()
-  const slowConfig = useDelayedPending(config.isLoading)
+  // Signing in empties the cache, and the ways to do it would be gone before the page is.
+  const [ways, setWays] = useState(config.data)
+  if (config.data && config.data !== ways) setWays(config.data)
+  const slowConfig = useDelayedPending(config.isLoading && !ways)
   const [googleLogin, googleState] = useGoogleLoginMutation()
   // What went wrong, not a sentence: somebody may change the language now. `error`: undefined when they gave up.
   const [failure, setFailure] = useState<{ error?: unknown } | null>(null)
@@ -60,8 +66,8 @@ function WaysToSignIn({ address }: { address: string }) {
     }
   }
 
-  const clientId = config.data?.googleClientId ?? null
-  const devLoginOn = config.data?.devLogin === true
+  const clientId = ways?.googleClientId ?? null
+  const devLoginOn = ways?.devLogin === true
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -78,7 +84,7 @@ function WaysToSignIn({ address }: { address: string }) {
       {slowConfig && <Skeleton className="h-11 w-70 rounded-full" />}
       {/* Also while somebody who has pressed Google's button waits. */}
       <StartingNote />
-      {clientId && (
+      {!slowConfig && clientId && (
         <div className="grid gap-3">
           <GoogleButton
             clientId={clientId}
@@ -86,7 +92,7 @@ function WaysToSignIn({ address }: { address: string }) {
             onCredential={(credential) => void onGoogleCredential(credential)}
           />
           <p role="status" className="text-muted-foreground empty:hidden">
-            {googleState.isLoading && t.signingIn}
+            {(googleState.isLoading || isIn) && t.signingIn}
           </p>
           {stuck && (
             <div role="status" className="grid justify-items-start gap-2">
@@ -100,13 +106,14 @@ function WaysToSignIn({ address }: { address: string }) {
           )}
         </div>
       )}
-      {devLoginOn && (
+      {!slowConfig && devLoginOn && (
         <DevSignIn
+          isIn={isIn}
           onTry={() => setFailure(null)}
           onFailed={(error) => setFailure({ error })}
         />
       )}
-      {!clientId && !devLoginOn && config.isSuccess && <p>{t.notSetUp}</p>}
+      {!clientId && !devLoginOn && ways && <p>{t.notSetUp}</p>}
 
       {config.isError && (
         <div className="grid justify-items-start gap-3">

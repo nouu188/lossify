@@ -8,7 +8,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { Plus } from "lucide-react"
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -50,7 +50,8 @@ function useHiddenToTheRight() {
   const ref = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState(false)
   const [parts, setParts] = useState(0)
-  useEffect(() => {
+  // Before the first picture: the button above the table would appear a moment after it.
+  useLayoutEffect(() => {
     const box = ref.current
     if (!box) return
     const check = () => {
@@ -63,6 +64,7 @@ function useHiddenToTheRight() {
         ).length
       )
     }
+    check()
     const sizes = new ResizeObserver(check)
     sizes.observe(box)
     if (box.firstElementChild) sizes.observe(box.firstElementChild)

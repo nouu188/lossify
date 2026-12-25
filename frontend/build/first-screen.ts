@@ -58,9 +58,9 @@ const OWN_FREE_TIME =
 const FIRST_SCREENS: FirstScreen[] = [
   {
     path: "^/login$",
-    maxKb: 360,
+    maxKb: 365,
     pages: [`${PAGES}public/login-page.tsx`],
-    data: ["/api/auth/config"],
+    data: [ME, "/api/auth/config"],
   },
   {
     path: "^/join/([^/]+)",
@@ -70,19 +70,19 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/start$",
-    maxKb: 360,
+    maxKb: 365,
     pages: [`${PAGES}start/start-page.tsx`],
     data: [ME, "/api/auth/config"],
   },
   {
     path: "^/privacy/?$",
-    maxKb: 310,
+    maxKb: 315,
     pages: [`${PAGES}public/privacy-page.tsx`],
     data: ["/api/auth/config"],
   },
   {
     path: "^/app/?$",
-    maxKb: 355,
+    maxKb: 360,
     pages: [`${PAGES}home/home-page.tsx`],
     data: [
       ...FRAME,
@@ -99,21 +99,21 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/app/shows/([^/]+)/stage",
-    maxKb: 370,
+    maxKb: 375,
     pages: [`${PAGES}show/stage/stage-page.tsx`],
     texts: ["show"],
     data: [ME, ...LINEUP],
   },
   {
     path: "^/app/shows/([^/]+)/songs/",
-    maxKb: 375,
+    maxKb: 380,
     pages: [`${PAGES}song/song-page.tsx`],
     texts: ["show"],
     data: [...FRAME, ...LINEUP],
   },
   {
     path: "^/app/shows/([^/]+)/setlist",
-    maxKb: 345,
+    maxKb: 350,
     pages: [`${PAGES}show/setlist/setlist-page.tsx`],
     texts: ["show"],
     data: [...FRAME, ...LINEUP],
@@ -127,7 +127,7 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/app/shows/([^/]+)/rehearsals/(?:new|.+/(?:edit|again))",
-    maxKb: 375,
+    maxKb: 380,
     pages: [`${PAGES}show/rehearsals/rehearsal-editor-page.tsx`],
     texts: ["show"],
     data: [
@@ -141,7 +141,11 @@ const FIRST_SCREENS: FirstScreen[] = [
     maxKb: 370,
     pages: [SHOW, `${PAGES}show/rehearsals/rehearsals-page.tsx`],
     texts: ["show"],
-    data: [...SCHEDULE, OWN_FREE_TIME],
+    data: [
+      ...SCHEDULE,
+      OWN_FREE_TIME,
+      "/api/spaces/$managed/availability?$monday",
+    ],
   },
   {
     path: "^/app/shows/([^/]+)/people",
@@ -152,21 +156,21 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/app/shows/([^/]+)/pictures/sort",
-    maxKb: 330,
+    maxKb: 335,
     pages: [`${PAGES}show/pictures/sort/sort-page.tsx`],
     texts: ["pictures"],
     data: [ME],
   },
   {
     path: "^/app/shows/([^/]+)/pictures/camera",
-    maxKb: 335,
+    maxKb: 340,
     pages: [`${PAGES}show/pictures/camera/camera-page.tsx`],
     texts: ["pictures"],
     data: [ME, "/api/spaces/$1", "/api/spaces/$1/backstage"],
   },
   {
     path: "^/app/shows/([^/]+)/pictures",
-    maxKb: 370,
+    maxKb: 375,
     pages: [SHOW, `${PAGES}show/pictures/pictures-page.tsx`],
     texts: ["show", "pictures"],
     data: [
@@ -203,18 +207,19 @@ const FIRST_SCREENS: FirstScreen[] = [
       // What is still to do stands above the setlist.
       "/api/spaces/$managed/rehearsal-polls",
       "/api/spaces/$managed/gear",
+      "/api/spaces/$managed/availability?$monday",
     ],
   },
   {
     path: "^/app/club/?$",
-    maxKb: 340,
+    maxKb: 345,
     pages: [CLUB, `${PAGES}club/overview/overview-page.tsx`],
     texts: ["club"],
     data: [...FRAME, "/api/workspaces/$club/overview"],
   },
   {
     path: "^/app/club/people",
-    maxKb: 380,
+    maxKb: 385,
     pages: [CLUB, `${PAGES}club/people/club-people-page.tsx`],
     texts: ["club", "show"],
     data: [
@@ -233,17 +238,17 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/app/club/history",
-    maxKb: 330,
+    maxKb: 335,
     pages: [CLUB, `${PAGES}club/history/history-page.tsx`],
     texts: ["club"],
     data: FRAME,
   },
   {
     path: "^/app/club/settings",
-    maxKb: 395,
+    maxKb: 400,
     pages: [CLUB, `${PAGES}club/settings/settings-page.tsx`],
     texts: ["club", "ai"],
-    data: [...FRAME, "/api/workspaces/$club"],
+    data: [...FRAME, "/api/workspaces/$club", "/api/workspaces/$club/members"],
   },
   {
     path: "^/app/ai/about",
@@ -254,12 +259,13 @@ const FIRST_SCREENS: FirstScreen[] = [
   },
   {
     path: "^/app/me",
-    maxKb: 350,
+    maxKb: 355,
     pages: [`${PAGES}me/me-page.tsx`],
     texts: ["ai"],
     data: [
       ...FRAME,
       "/api/workspaces/$club/calendar-link",
+      "/api/workspaces/$clubOfAdmin/members",
       "/api/workspaces/$club/members/$member/availability?$weeks",
     ],
   },

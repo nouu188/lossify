@@ -7,12 +7,19 @@ import type {
   SetReplyResultDto,
   UpdateRehearsalInput,
 } from "@/contracts/api"
-import { api } from "@/app/api/base-api"
-import { withWaiting as withAnswers } from "@/app/api/poll-answers"
+import { api, type ApiError } from "@/app/api/base-api"
+import { homeApi } from "@/app/api/endpoints/home"
+import { turns } from "@/app/api/waiting-lines"
+import {
+  replyIn,
+  waitFor,
+  withReply,
+  withWaitingReplies,
+  type Reply,
+} from "@/app/api/waiting-replies"
 import type { AppDispatch, RootState } from "@/app/store"
 
-/** One person's answer to one rehearsal. null: they have not answered. */
-export type Reply = RehearsalDto["replies"][number] | null
+export type { Reply } from "@/app/api/waiting-replies"
 /** A rehearsal as the page shows it: what an answer is for. */
 export type ShownRehearsal = Pick<
   RehearsalDto,
@@ -31,75 +38,68 @@ interface ReplyOf {
 }
 
 /**
- * Answers written down for somebody else that are on their way to the server. Every list that is read meanwhile goes
- * through here, so it never takes a tap back.
+ * Shows an answer before the server has it, in the show and on Home. Afterwards the server's own copy counts, or the one
+ * from before.
  */
-const waiting = new Map<string, { reply: Reply }>()
-const waitingKey = ({ rehearsalId, memberId }: Omit<ReplyOf, "sid">) =>
-  `${rehearsalId} ${memberId}`
-
-const replyIn = (r: RehearsalDto | undefined, memberId: string): Reply =>
-  r?.replies.find((x) => x.memberId === memberId) ?? null
-
-function withReply(
-  r: RehearsalDto,
-  memberId: string,
-  reply: Reply
-): RehearsalDto {
-  const others = r.replies.filter((x) => x.memberId !== memberId)
-  return { ...r, replies: reply ? [...others, reply] : others }
-}
-
-const withWaiting = (r: RehearsalDto): RehearsalDto =>
-  r.calledMemberIds.reduce(
-    (shown, memberId) => {
-      const line = waiting.get(waitingKey({ rehearsalId: r.id, memberId }))
-      return line ? withReply(shown, memberId, line.reply) : shown
-    },
-    { ...r, again: r.again && withAnswers(r.again) }
-  )
-
-/** Shows an answer before the server has it. Afterwards the server's own copy counts, or the one from before. */
 const showReplyAtOnce =
-  (of: ReplyOf, reply: Reply, saved: Promise<RehearsalDto>) =>
+  (
+    { sid, rehearsalId, memberId }: ReplyOf,
+    { reply, isOwn }: { reply: Reply; isOwn: boolean },
+    saved: Promise<RehearsalDto>
+  ) =>
   async (dispatch: AppDispatch, getState: () => RootState): Promise<void> => {
-    const { sid, rehearsalId, memberId } = of
     const list = () =>
       rehearsalsApi.endpoints.listRehearsals.select(sid)(getState())
-    const show = (next: Reply) =>
+    const show = (change: (r: RehearsalDto) => RehearsalDto) => {
+      const changed = (rows: RehearsalDto[]) =>
+        rows.map((r) => (r.id === rehearsalId ? change(r) : r))
       dispatch(
-        rehearsalsApi.util.updateQueryData("listRehearsals", sid, (draft) =>
-          draft.map((r) =>
-            r.id === rehearsalId ? withReply(r, memberId, next) : r
-          )
-        )
+        rehearsalsApi.util.updateQueryData("listRehearsals", sid, changed)
       )
-    const key = waitingKey(of)
-    const line = { reply }
-    const before = replyIn(
-      list().data?.find((r) => r.id === rehearsalId),
-      memberId
-    )
-    waiting.set(key, line)
-    show(reply)
+      if (!isOwn) return
+      const homes = homeApi.util.selectCachedArgsForQuery(getState(), "getHome")
+      for (const wid of homes)
+        dispatch(
+          homeApi.util.updateQueryData("getHome", wid, (home) => {
+            for (const s of home.shows)
+              if (s.space.id === sid)
+                s.nextRehearsals = changed(s.nextRehearsals)
+          })
+        )
+    }
+    const before = list().data?.find((r) => r.id === rehearsalId)
+    const line = waitFor(rehearsalId, memberId, { reply, isOwn })
+    show((r) => withReply(r, memberId, { reply, isOwn }))
     const result = await saved.catch(() => null)
     // A later answer for the same person is on its way and says the rest.
-    if (waiting.get(key) !== line) return
-    waiting.delete(key)
-    show(result ? replyIn(result, memberId) : before)
+    if (!line.end(result)) return
+    if (result || before)
+      show((r) => ({
+        ...withReply(r, memberId, {
+          reply: replyIn(result ?? before, memberId),
+          isOwn: false,
+        }),
+        ...(isOwn && {
+          canSuggestTime: (result ?? before)?.canSuggestTime ?? false,
+        }),
+      }))
     // Refused, or a list was being read that may be older than this answer.
     if (!result || list().isLoading)
-      dispatch(api.util.invalidateTags([{ type: "Rehearsals", id: sid }]))
+      dispatch(
+        api.util.invalidateTags([{ type: "Rehearsals", id: sid }, "Home"])
+      )
   }
+
+/** The answers of one person to one rehearsal go to the server in the order in which they were given. */
+const inTurn = turns()
 
 export const rehearsalsApi = api.injectEndpoints({
   endpoints: (build) => ({
     listRehearsals: build.query<RehearsalDto[], string>({
       query: (sid) => ({ url: `spaces/${sid}/rehearsals` }),
-      transformResponse: (rows: RehearsalDto[]) => rows.map(withWaiting),
+      transformResponse: (rows: RehearsalDto[], meta) =>
+        rows.map((r) => withWaitingReplies(r, meta?.askedAt)),
       providesTags: (_result, _error, sid) => [{ type: "Rehearsals", id: sid }],
-      // Whoever comes back after practising a song finds the page as long as it was, and so their place on it.
-      keepUnusedDataFor: 600,
     }),
     createRehearsal: build.mutation<
       RehearsalWriteResultDto,
@@ -136,13 +136,34 @@ export const rehearsalsApi = api.injectEndpoints({
     /** The caller's answer: coming, late or not coming. */
     replyRehearsal: build.mutation<
       RehearsalDto,
-      { rehearsal: ShownRehearsal; reply: RehearsalReply; note: string }
+      {
+        rehearsal: ShownRehearsal
+        memberId: string
+        reply: RehearsalReply
+        note: string
+      }
     >({
-      query: ({ rehearsal, reply, note }) => ({
-        url: `spaces/${rehearsal.spaceId}/rehearsals/${rehearsal.id}/me`,
-        method: "PUT",
-        body: { reply, note, ...asShown(rehearsal) },
-      }),
+      queryFn: ({ rehearsal, reply, note }, _api, _extra, ask) =>
+        inTurn(
+          rehearsal.id,
+          () =>
+            ask({
+              url: `spaces/${rehearsal.spaceId}/rehearsals/${rehearsal.id}/me`,
+              method: "PUT",
+              body: { reply, note, ...asShown(rehearsal) },
+            }) as PromiseLike<{ data: RehearsalDto } | { error: ApiError }>
+        ),
+      onQueryStarted: (
+        { rehearsal, memberId, reply, note },
+        { dispatch, queryFulfilled }
+      ) =>
+        dispatch(
+          showReplyAtOnce(
+            { sid: rehearsal.spaceId, rehearsalId: rehearsal.id, memberId },
+            { reply: { memberId, reply, note, setBy: null }, isOwn: true },
+            queryFulfilled.then(({ data }) => data)
+          )
+        ),
       invalidatesTags: (_result, _error, { rehearsal }) => [
         { type: "Rehearsals", id: rehearsal.spaceId },
         "Home",
@@ -176,7 +197,7 @@ export const rehearsalsApi = api.injectEndpoints({
         dispatch(
           showReplyAtOnce(
             of,
-            shown,
+            { reply: shown, isOwn: false },
             queryFulfilled.then(({ data }) => data.rehearsal)
           )
         ),
@@ -196,7 +217,7 @@ export const rehearsalsApi = api.injectEndpoints({
         dispatch(
           showReplyAtOnce(
             of,
-            shown,
+            { reply: shown, isOwn: false },
             queryFulfilled.then(({ data }) => data)
           )
         ),

@@ -29,6 +29,8 @@ let sections: string[]
 let canManage: boolean
 /** The song is in the setlist, not in the ideas. */
 let isIn: boolean
+/** How long the songs take, in ms. */
+let songsTake: number
 
 beforeEach(() => {
   store.dispatch(api.util.resetApiState())
@@ -38,12 +40,13 @@ beforeEach(() => {
   isIn = true
   daysLeft = 20
   gear = aGear([])
+  songsTake = 0
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }))
-  requests = stubApi((request) => {
+  requests = stubApi(async (request) => {
     const { pathname } = new URL(request.url)
     if (pathname === "/api/me")
       return json({
@@ -56,7 +59,10 @@ beforeEach(() => {
         undoId: "undo",
       })
     if (pathname.endsWith("/restore")) return json(SONG)
-    if (pathname.endsWith("/songs")) return json(songs)
+    if (pathname.endsWith("/songs")) {
+      if (songsTake) await new Promise((done) => setTimeout(done, songsTake))
+      return json(songs)
+    }
     if (pathname.endsWith("/members")) return json(MEMBERS)
     if (pathname.endsWith("/gear")) return json(gear)
     if (pathname.endsWith(`/spaces/${SONG.spaceId}`))
@@ -107,6 +113,18 @@ it("asks for free time while there is something to do, and not once the show is 
     expect(requests.some((r) => r.url.endsWith("/rehearsals"))).toBe(true)
   )
   expect(asked()).toHaveLength(0)
+})
+
+it("never lets its placeholder only flash", async () => {
+  songsTake = 480
+  open()
+  const place = () => document.querySelector('[data-slot="skeleton"]')
+  await waitFor(() => expect(place()).not.toBeNull())
+  const since = performance.now()
+  expect(screen.queryByText("Tình Cờ")).toBeNull()
+  await screen.findByText("Tình Cờ")
+  expect(place()).toBeNull()
+  expect(performance.now() - since).toBeGreaterThan(250)
 })
 
 it("lets a song that was deleted from the setlist come back, and says where it is", async () => {

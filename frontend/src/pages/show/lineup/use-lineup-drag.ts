@@ -74,7 +74,15 @@ export function useLineupDrag(
   const { drag } = useTexts("show").lineup
   const [draft, setDraft] = useState<LineupView | null>(null)
   const [active, setActive] = useState<SongDto | null>(null)
-  const view = draft ?? live
+  /**
+   * The order that was just dropped, until the saved one says the same. The saved order reaches the page a moment after
+   * the drop: between the two every row would stand at its old place.
+   */
+  const [dropped, setDropped] = useState<{
+    view: LineupView
+    over: LineupView
+  } | null>(null)
+  const view = draft ?? (dropped?.over === live ? dropped.view : live)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, {
@@ -142,6 +150,12 @@ export function useLineupDrag(
           from.sectionIndex === to.sectionIndex
             ? arrayMove(songs, from.index, to.index).indexOf(songs[from.index])
             : from.index
+        setDropped({
+          view: moveInView(view, from, { ...from, index }),
+          over: live,
+        })
+        // Nothing has changed after all, or it was refused at once.
+        window.setTimeout(() => setDropped(null), NEW_ORDER_MS)
         onDrop(active, {
           sectionId: view.sections[from.sectionIndex].id,
           index,

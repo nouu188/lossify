@@ -2,6 +2,7 @@ import { useState, type ReactElement, type RefObject } from "react"
 
 import { MemberAvatar } from "@/components/shared/member-avatar"
 import { SEARCH_FROM } from "@/components/shared/search-field"
+import { SteadyBox } from "@/components/shared/steady-box"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -161,7 +162,7 @@ export function GearPicker({
             className="shrink-0"
           />
         )}
-        <div className="max-h-78 min-h-36 overflow-y-auto">
+        <SteadyBox isHeld={query !== ""} className="max-h-78 min-h-36">
           <ul>
             {shown.map(({ memberId: id, name, avatarUrl }) => {
               const detail = detailOf(id)
@@ -215,7 +216,7 @@ export function GearPicker({
               {words.nobodyFound}
             </p>
           )}
-        </div>
+        </SteadyBox>
         {isFull && !opened.takesOne && (
           <p className="px-2 text-xs text-muted-foreground">
             {t.problems["gear/max-people"]({ max: LIMITS.peoplePerThing })}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import type { Cover } from "@/contracts/api"
 import { CoverArt } from "@/components/shared/cover-art"
+import { useFirstPrint } from "@/components/shared/use-first-print"
 import { cn } from "@/lib/utils"
 
 /** A small laptop: wide, but with little height to spare. */
@@ -31,6 +32,7 @@ export function InkPoster({
   low?: boolean
   className?: string
 }) {
+  const print = useFirstPrint(cover)
   return (
     <section
       data-ink={cover.ink}
@@ -59,7 +61,8 @@ export function InkPoster({
         <CoverArt
           cover={cover}
           className={cn(
-            "plate size-full bg-transparent",
+            "size-full bg-transparent",
+            print,
             low && "h-0 min-h-full"
           )}
         />
