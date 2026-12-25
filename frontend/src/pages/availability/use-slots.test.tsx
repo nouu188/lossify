@@ -20,6 +20,7 @@ import {
   openFreeTime,
   toRange,
 } from "@/pages/availability/free-time.fixture"
+import { notify } from "@/lib/notify"
 import { NOW } from "@/lib/overview.fixture"
 import { useSlots } from "@/pages/availability/use-slots"
 import { json, stubApi } from "@/test/api"
@@ -58,6 +59,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] })
 })
 afterEach(() => {
+  // What was not saved lives as long as its message.
+  act(() => notify.clear())
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -340,6 +343,31 @@ describe("what could not be saved", () => {
     })
     await board.saved()
     expect(await sent()).toHaveLength(1)
+  })
+
+  it("is one message with one button, however often it fails", async () => {
+    const club = openFreeTime()
+    const board = await open(club)
+    club.refusal = () => json({}, 503)
+    board.change(add(hour(8)))
+    await notSaved()
+    board.change(add(hour(10)))
+    expect(
+      await screen.findByText("Couldn't save 2 changes to your free time.")
+    ).toBeVisible()
+    board.change(add(hour(12)))
+    await screen.findByText("Couldn't save 3 changes to your free time.")
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(
+        1
+      )
+    )
+    club.refusal = null
+    await tryAgain()
+    await board.saved()
+    const all = [hour(8), hour(10), hour(12)]
+    expect(club.hours("me").map(inMs)).toEqual(all)
+    expect(board.slots()).toEqual(all)
   })
 
   it("stays offered when somebody else's hours are tapped", async () => {

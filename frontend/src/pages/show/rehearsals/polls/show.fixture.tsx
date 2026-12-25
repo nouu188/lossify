@@ -60,6 +60,7 @@ export interface Change {
 /** The tab with the rehearsals of a show in 20 days, or the planner. Everybody is free on Sat 26 Dec, 14:00–22:00. */
 export function openShow({
   path = "",
+  showIn = 20,
   canManage = true,
   polls = [],
   rehearsals = [],
@@ -67,6 +68,8 @@ export function openShow({
   answer,
 }: {
   path?: string
+  /** Days until the show. Below 0 it is over. */
+  showIn?: number
   canManage?: boolean
   polls?: RehearsalPollDto[]
   rehearsals?: RehearsalDto[]
@@ -79,7 +82,7 @@ export function openShow({
 }) {
   const server = { polls: [...polls], rehearsals: [...rehearsals] }
   const changes: Change[] = []
-  const { space } = aShow(20, {
+  const { space } = aShow(showIn, {
     space: { id: "s", workspaceId: "w", name: "Tình Ca", canManage },
   })
   stubApi(async (request) => {

@@ -79,13 +79,13 @@ export const readyTimes = ({
 
 /** For what a show still needs: its songs count as planned until the last of their times is over. */
 export const plannedWith = (
-  rehearsals: { endsAt: string; songIds: string[] }[],
-  polls: Pick<RehearsalPollDto, "times" | "songIds">[]
+  rehearsals: { endsAt: string; fullCast: boolean; songIds: string[] }[],
+  polls: Pick<RehearsalPollDto, "times" | "fullCast" | "songIds">[]
 ) => [
   ...rehearsals,
-  ...polls.flatMap(({ times, songIds }) => {
+  ...polls.flatMap(({ times, fullCast, songIds }) => {
     const last = times.at(-1)
-    return last ? { endsAt: last.endsAt, songIds } : []
+    return last ? { endsAt: last.endsAt, fullCast, songIds } : []
   }),
 ]
 

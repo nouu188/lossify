@@ -1,7 +1,10 @@
+import express from 'express';
 import type { Request, Response } from 'express';
+import { connect } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import type { Env } from '../config/env';
 import { envSchema } from '../config/env';
-import { bodyErrors, isAllowedOrigin } from './http-middleware';
+import { bodyErrors, isAllowedOrigin, jsonBody } from './http-middleware';
 
 function env(overrides: Record<string, string> = {}): Env {
   const parsed = envSchema.parse({ NODE_ENV: 'development', ...overrides });
@@ -92,5 +95,48 @@ describe('bodyErrors', () => {
       expect(next).toHaveBeenCalledWith(error);
       expect(status).toBe(0);
     }
+  });
+});
+
+describe('jsonBody', () => {
+  const SILENT = 150;
+  /** What comes back until the connection is closed, and how long that took. */
+  async function send(text: string) {
+    const app = express();
+    app.use(jsonBody(SILENT));
+    app.post('/', (req, res) => {
+      const answer = () => res.json(req.body);
+      // The AI, for one, thinks longer than any sender may be silent.
+      setTimeout(answer, 3 * SILENT);
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((ready) => server.once('listening', ready));
+    const { port } = server.address() as AddressInfo;
+    const began = Date.now();
+    const answer = await new Promise<string>((done) => {
+      let all = '';
+      const socket = connect(port, '127.0.0.1', () => socket.write(text));
+      socket.on('data', (some) => (all += some.toString()));
+      socket.on('close', () => done(all));
+      socket.on('error', () => done(all));
+    });
+    await new Promise((closed) => server.close(closed));
+    return { answer, ms: Date.now() - began };
+  }
+  const head = (length: number) =>
+    'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n' +
+    `Content-Type: application/json\r\nContent-Length: ${length}\r\n\r\n`;
+
+  it('gives up a sender who says nothing more in the middle of a body', async () => {
+    const { answer, ms } = await send(`${head(50)}{"a`);
+    expect(answer).not.toContain('200 OK');
+    expect(ms).toBeGreaterThanOrEqual(SILENT - 10);
+    expect(ms).toBeLessThan(20 * SILENT);
+  });
+
+  it('lets the answer to a whole body take its time', async () => {
+    const { answer } = await send(`${head(7)}{"a":1}`);
+    expect(answer).toContain('200 OK');
+    expect(answer).toContain('{"a":1}');
   });
 });

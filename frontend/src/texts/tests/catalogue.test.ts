@@ -99,6 +99,21 @@ describe("the two languages", () => {
     expect(broken).toEqual([])
   })
 
+  it("name what comes first without “trước” at the end, which reads as “the one before”", () => {
+    const sentences = leaves(vi.core.problems).flatMap(([path, text]) =>
+      written(text)
+        .split(/(?<=\.)\s/)
+        .map((sentence) => [path, sentence])
+    )
+    expect(sentences.length).toBeGreaterThan(100)
+    expect(
+      sentences.filter(
+        ([, sentence]) =>
+          /(?<!tin nhắn) trước\.?$/.test(sentence) && !/cần/.test(sentence)
+      )
+    ).toEqual([])
+  })
+
   it("say nhé only in messages for a group chat", () => {
     const said = leaves(vi).filter(
       ([path, text]) =>

@@ -42,7 +42,7 @@ export const gear: ShowTexts["gear"] = {
   chooseByPlayers: "Chọn theo người chơi",
   silent: ({ names }) =>
     `${count(names.length, "người")} chưa trả lời: ${first(names, NAMES)}`,
-  dayChanged: "Ngày diễn đã đổi, nên mọi người trả lời lại.",
+  dayChanged: "Ngày diễn đã đổi, nên mọi người cần trả lời lại.",
   tellThemWhy: "Lossify không tự báo cho ai, nên bạn cần nhắn tin.",
 
   yours: "Đồ bạn cần mang",

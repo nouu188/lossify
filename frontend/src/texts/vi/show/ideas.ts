@@ -41,7 +41,7 @@ export const ideas: ShowTexts["ideas"] = {
     action: "Thêm vào setlist",
     actionOf: ({ song }) => `Thêm vào setlist, bài ${song}`,
     whichSection: "Thêm vào phần nào?",
-    noSection: "Tạo một phần trong setlist trước",
+    noSection: "Cần tạo một phần trong setlist trước",
     alreadyIn: ({ song }) => `“${song}” đã có trong setlist.`,
     gone: "Phần hoặc bài này vừa bị xóa. Đây là danh sách mới nhất.",
     failed: ({ song }) => `Chưa thêm được “${song}” vào setlist.`,

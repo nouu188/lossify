@@ -63,6 +63,10 @@ export function PersonSongs({
 
   const lineup = songs && inLineup(songs)
   const ideas = songs ? inIdeas(songs) : []
+  const toFill =
+    canManage && !isOver
+      ? openPlaces(lineupSongIds(space.lineup), query.data)
+      : 0
   const list = (entries: PersonSong[]) => (
     <ul className="-mx-2">
       {entries.map(({ song, parts }) => (
@@ -113,6 +117,9 @@ export function PersonSongs({
     </ul>
   )
 
+  // That there are none is said above, in the sentence about the person.
+  const hasNone = lineup?.length === 0 && ideas.length === 0
+  if (hasNone && !toFill && newPeople.length === 0 && !changing) return null
   return (
     <PersonSection title={words.title}>
       <QueryState
@@ -122,7 +129,7 @@ export function PersonSongs({
         what={words.what}
         onRetry={() => void query.refetch()}
       >
-        {lineup && lineup.length > 0 ? (
+        {lineup && lineup.length > 0 && (
           <>
             {list(lineup)}
             {canManage && !isOver && memberId !== meId && (
@@ -145,18 +152,16 @@ export function PersonSongs({
               />
             )}
           </>
-        ) : isOver ? (
-          <p className="text-muted-foreground">{words.none}</p>
-        ) : (
-          <NoSongs
-            isMe={memberId === meId}
-            open={
-              canManage
-                ? openPlaces(lineupSongIds(space.lineup), query.data)
-                : 0
-            }
-            to={`/app/shows/${space.id}/lineup?todo=unassigned`}
-          />
+        )}
+        {lineup?.length === 0 && !!toFill && (
+          <p>
+            <Link
+              to={`/app/shows/${space.id}/lineup?todo=unassigned`}
+              className="font-semibold text-ink-text underline underline-offset-4"
+            >
+              {words.needPeople(toFill)}
+            </Link>
+          </p>
         )}
         {ideas.length > 0 && (
           <>
@@ -196,28 +201,3 @@ const openPlaces = (
   lineup: string[],
   songs: PersonSong["song"][] | undefined
 ) => songs?.filter((s) => lineup.includes(s.id) && needsPeople(s.parts)).length
-
-function NoSongs({
-  isMe,
-  open = 0,
-  to,
-}: {
-  isMe: boolean
-  open?: number
-  to: string
-}) {
-  const words = useTexts("show").people.songs
-  return (
-    <p className="text-pretty">
-      {isMe ? words.noneYetForMe : words.noneYet}{" "}
-      {open > 0 && (
-        <Link
-          to={to}
-          className="font-semibold text-ink-text underline underline-offset-4"
-        >
-          {words.needPeople(open)}
-        </Link>
-      )}
-    </p>
-  )
-}

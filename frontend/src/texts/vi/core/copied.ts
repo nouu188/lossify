@@ -105,7 +105,7 @@ export const copied: CoreTexts["copied"] = {
         program(p),
         p.answerBy && `Hạn trả lời: ${dayInside(p.answerBy)}`,
         p.longer
-          ? `Buổi tập dài thành ${minutes(p.longer)}. ${atStart(youAll(p))} trả lời lại ở đây nhé: ${p.link}`
+          ? `Buổi tập kéo dài thành ${minutes(p.longer)}. ${atStart(youAll(p))} trả lời lại ở đây nhé: ${p.link}`
           : `${atStart(youAll(p))} đến được giờ nào? Trả lời ở đây nhé: ${p.link}`
       ),
     chooseAgain: (p) =>

@@ -67,6 +67,13 @@ it("counts what else is due in the club once there is a line", () => {
   ).toEqual(["Show 9, people", 1])
 })
 
+it("does not count the next show, which Home itself asks for", () => {
+  expect(home(anOverview([], { requests: 2 }))).toEqual([
+    "undefined, requests",
+    0,
+  ])
+})
+
 it("has room for the things nobody brings beside what is more pressing", () => {
   const gear = {
     bringBy: null,

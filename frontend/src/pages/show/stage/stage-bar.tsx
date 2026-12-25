@@ -71,7 +71,17 @@ export function StageBar({
         role="status"
         className="min-w-0 flex-1 px-1 text-sm leading-tight text-balance sm:px-3 @max-3xs:order-last @max-3xs:basis-full @max-3xs:text-xs empty:@max-3xs:hidden"
       >
-        {savedNote}
+        {/* Beside the clock a phone has no room for it. There it stands below, and nothing moves when it comes. */}
+        {savedNote && (
+          <span
+            className={cn(
+              clockStartedAt !== null &&
+                "@min-3xs:@max-md:absolute @min-3xs:@max-md:bottom-0 @min-3xs:@max-md:left-[max(1.25rem,env(safe-area-inset-left))] @min-3xs:@max-md:text-xs"
+            )}
+          >
+            {savedNote}
+          </span>
+        )}
       </p>
       {clockStartedAt === null ? (
         <Button

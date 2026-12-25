@@ -252,6 +252,30 @@ describe('otherTimes', () => {
     expect(otherTimes(row, rehearsal, cast, reader('chi')).again).toBeNull();
   });
 
+  it('names nobody who is not needed any more as the one who suggested a time, except to themselves', () => {
+    const row = poll([
+      time('hers', 20, {}, 'dung'),
+      time('his', 30, {}, 'binh'),
+    ]);
+    const named = (who: PollReader) =>
+      toPollDto(row, null, cast, who)?.times.map((t) => t.suggestedBy?.name);
+    const names = new Map([
+      ['an', 'An'],
+      ['binh', 'Bình'],
+      ['dung', 'Dung'],
+    ]);
+    expect(named(admin({ names }))).toEqual([undefined, 'Bình']);
+    expect(named(reader('an', { names }))).toEqual([undefined, 'Bình']);
+    expect(named(reader('dung', { names }))).toEqual(['Dung', undefined]);
+    // The same for another time that they wish for a rehearsal that is set, as long as somebody needed wants it.
+    const wished = ofRehearsal('asked', [
+      time('hers', 30, { an: 'yes', dung: 'yes' }, 'dung'),
+    ]);
+    const [again] =
+      otherTimes(wished, rehearsal, cast, admin({ names })).again?.times ?? [];
+    expect(again.suggestedBy).toBeNull();
+  });
+
   it('lets somebody suggest a time after "late" or "no", once, until it is decided', () => {
     const can = (row: PollRow | undefined, who: string) =>
       otherTimes(row, rehearsal, cast, reader(who)).canSuggestTime;

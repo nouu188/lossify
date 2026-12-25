@@ -63,7 +63,7 @@ describe("asking which times suit everybody", () => {
         .split("\n")
         .at(-1)
     expect(said(vi)).toBe(
-      `Buổi tập dài thành 3 tiếng. Mọi người trả lời lại ở đây nhé: ${LINK}`
+      `Buổi tập kéo dài thành 3 tiếng. Mọi người trả lời lại ở đây nhé: ${LINK}`
     )
     expect(said(en)).toBe(
       `The rehearsal is 3 h now. When can you come? Answer again here: ${LINK}`

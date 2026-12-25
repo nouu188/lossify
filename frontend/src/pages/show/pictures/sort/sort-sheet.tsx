@@ -4,7 +4,6 @@ import {
   useEditSortMutation,
   useStartSortMutation,
 } from "@/app/api/endpoints/picture-sort"
-import { CloseOnBack } from "@/components/shared/close-on-back"
 import { PendingButton } from "@/components/shared/pending-button"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
 import { Button } from "@/components/ui/button"
@@ -113,7 +112,6 @@ export default function SortSheet({
         </div>
       }
     >
-      {open && <CloseOnBack onBack={close} />}
       {canRead ? (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
           <p className="text-sm text-pretty">{words.how}</p>

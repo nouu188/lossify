@@ -144,10 +144,11 @@ export function toPollDto(
 
   const nameOf = (id: string) => names.get(id) ?? '';
   // Two people can wish for the same time, and only whoever runs it reads that. While everybody is asked it also says who can
-  // come then: that is for the people needed.
-  const suggesterOf = (time: PollTimeRow) => {
-    if (canManage || (isOpen && isNeeded) || time.suggestedById === memberId)
-      return time.suggestedById;
+  // come then: that is for the people needed, and about people needed.
+  const suggesterOf = ({ suggestedById }: PollTimeRow) => {
+    if (suggestedById === memberId) return memberId;
+    if (canManage || (isOpen && isNeeded))
+      return called.find((id) => id === suggestedById) ?? null;
     return isOpen ? null : memberId;
   };
   const canSee = (answer: PollAnswer) =>

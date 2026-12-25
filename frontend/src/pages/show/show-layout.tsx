@@ -9,7 +9,6 @@ import { InkScope } from "@/components/shared/ink-scope"
 import { TabbedPage } from "@/components/shared/tabbed-page"
 import { PageState } from "@/components/states/page-state"
 import { QueryState } from "@/components/states/query-state"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { notify } from "@/lib/notify"
 import { isNotFound } from "@/lib/problem"
@@ -40,16 +39,7 @@ export default function ShowLayout() {
 
   if (error && isNotFound(error)) return <PageState kind="gone" />
   if (error && !space) {
-    return (
-      <PageState
-        kind="unavailable"
-        action={
-          <Button variant="outline" onClick={() => void refetch()}>
-            {t.common.retry}
-          </Button>
-        }
-      />
-    )
+    return <PageState kind="unavailable" onRetry={() => void refetch()} />
   }
 
   const confirmDelete = async () => {

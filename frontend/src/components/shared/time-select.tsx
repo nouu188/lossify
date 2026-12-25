@@ -7,7 +7,6 @@ import {
   type RefObject,
 } from "react"
 
-import { CloseOnBack } from "@/components/shared/close-on-back"
 import { offsetFrom } from "@/components/shared/field-place"
 import {
   Select,
@@ -173,7 +172,6 @@ export function TimeSelect({
           }
         }}
       >
-        {open && <CloseOnBack onBack={() => setOpen(false)} />}
         {emptyLabel && <TimeItem value="">{emptyLabel}</TimeItem>}
         {options.map((hm) => (
           <TimeItem key={hm} value={hm}>

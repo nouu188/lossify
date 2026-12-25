@@ -220,7 +220,7 @@ export const lineup = {
 
   section: {
     empty: "No songs yet.",
-    /** For a show admin. */
+    /** For a show admin, while there are songs to drag. */
     emptyHowTo: "No songs yet. Add a song, or drag one here.",
     /** The show is over. */
     past: "No songs.",

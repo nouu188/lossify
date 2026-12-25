@@ -780,6 +780,8 @@ describe("what a show still needs", () => {
     parts: [{ id: `${id}-p`, name: "Vocals", memberIds: ["an"] }],
     ...more,
   })
+  /** `ms`: until it ends. */
+  const ofSongs = (ms: number, songIds: string[]) => ({ endsAt: new Date(NOW + ms), fullCast: false, songIds })
   const show = (more: Partial<Parameters<typeof showNeeds>[0]> = {}) =>
     showNeeds({
       lineup: lineup(),
@@ -789,7 +791,7 @@ describe("what a show still needs", () => {
         { memberId: "dan", name: "Đan" },
         { memberId: "an", name: "An" },
       ],
-      rehearsals: [{ endsAt: new Date(NOW + 1), songIds: ["a", "b", "c", "d"] }],
+      rehearsals: [ofSongs(1, ["a", "b", "c", "d"])],
       withFreeTime: new Set(["an"]),
       now: NOW,
       ...more,
@@ -809,11 +811,13 @@ describe("what a show still needs", () => {
     expect(ids(show({ songs }).incomplete)).toEqual(["a", "b"])
   })
   it("counts a rehearsal until it is over, with dates as text too", () => {
-    const rehearsals = [
-      { endsAt: new Date(NOW).toISOString(), songIds: ["a", "b"] },
-      { endsAt: new Date(NOW + 1).toISOString(), songIds: ["b"] },
-    ]
+    const rehearsals = [ofSongs(0, ["a", "b"]), ofSongs(1, ["b"])].map((r) => ({ ...r, endsAt: r.endsAt.toISOString() }))
     expect(ids(show({ rehearsals }).notRehearsed)).toEqual(["a", "c", "d"])
+  })
+  it("counts a rehearsal of the whole show for every song, also until it is over", () => {
+    const ofAll = (ms: number) => ({ ...ofSongs(ms, []), fullCast: true })
+    expect(ids(show({ rehearsals: [ofAll(1)] }).notRehearsed)).toEqual([])
+    expect(ids(show({ rehearsals: [ofSongs(1, ["a"]), ofAll(0)] }).notRehearsed)).toEqual(["b", "c", "d"])
   })
   it("names people on a song who marked no free time, by name, and nobody while that is not known", () => {
     const parts = [{ id: "p", name: "Vocals", memberIds: ["zoe", "an", "dan", "left the show"] }]
@@ -935,7 +939,7 @@ describe("choosing the time of a rehearsal together", () => {
         lineup: [{ id: "s", name: "Demo", songIds: ["a"] }],
         songs: [song],
         members: [],
-        rehearsals: [{ endsAt: iso(at("2026-12-29", "21:00")), songIds: ["a"] }],
+        rehearsals: [{ endsAt: iso(at("2026-12-29", "21:00")), fullCast: false, songIds: ["a"] }],
         withFreeTime: null,
         now,
       }).notRehearsed

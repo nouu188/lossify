@@ -12,6 +12,7 @@ import {
   lineupSongIds,
   longVoiceRuns,
   rankWindows,
+  rehearsedSongIds,
   sameKeyRuns,
   showPhase,
   todayYmd,
@@ -281,16 +282,15 @@ export class AiReadToolsService {
   async checkShow(run: ToolRun, input: ToolInput<'check_show'>) {
     const show = await this.lookup.show(run, input.show);
     const { space, canManage } = show.access;
-    const lineup = lineupSongIds(show.lineup).map(
-      (id) => show.songById.get(id) as SongDto,
-    );
+    const lineupIds = lineupSongIds(show.lineup);
+    const lineup = lineupIds.map((id) => show.songById.get(id) as SongDto);
     const ref = (s: SongDto) => this.songRef(run, s);
     const upcoming = (
       await this.rehearsals.list(run.ctx.viewer.userId, space.id)
     ).filter((r) => Date.parse(r.endsAt) > Date.now());
     const choosing = await this.choosing(run, space.id);
     const planned = new Set(
-      [...upcoming, ...choosing].flatMap((r) => r.songIds),
+      [...upcoming, ...choosing].flatMap((r) => rehearsedSongIds(r, lineupIds)),
     );
 
     return {

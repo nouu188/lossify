@@ -132,7 +132,7 @@ export function FindSong({
         <label htmlFor={FIELD_ID} className="text-sm font-medium">
           {words.label}
         </label>
-        <Autocomplete.InputGroup className="flex h-12 items-center gap-3 rounded-lg border border-input px-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+        <Autocomplete.InputGroup className="flex h-12 items-center gap-3 rounded-lg border border-input px-3 focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground">
           {reading ||
           (searching && !failed && (search.isFetching || term !== wanted)) ? (
             <Loader2

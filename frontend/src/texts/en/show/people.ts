@@ -53,7 +53,7 @@ export const people = {
   search: {
     /** The spoken name of the field. */
     label: "Search people by name or part",
-    placeholder: "Name or part",
+    placeholder: "Search by name",
     byName: "By name",
     bySongs: "Most songs",
     /** The spoken name of the choice between the two. `chosen`: what it shows. */
@@ -98,6 +98,9 @@ export const people = {
     you: "you",
     admin: "Show admin",
     noParts: "No parts chosen yet",
+    /** Somebody who cannot answer anything before they join. `parts`: what a club admin has chosen for them, if anything. */
+    invited: ({ parts }: { parts: string[] }) =>
+      ["Invited, not joined yet", parts.join(", ")].filter(Boolean).join(". "),
     songs: ({ songs }: { songs: number; isOver: boolean }) =>
       songs === 0 ? "No songs" : count(songs, "song"),
   },
@@ -151,10 +154,6 @@ export const people = {
     what: "their songs",
     /** Songs that are not in the setlist yet. */
     ideas: "Ideas",
-    noneYet: "No songs yet.",
-    noneYetForMe: "You don't have a song yet.",
-    /** The show is over. */
-    none: "No songs",
     /** The way to the songs without enough people. */
     needPeople: (songs: number) =>
       `${count(songs, "song needs", "songs need")} people`,
@@ -171,7 +170,6 @@ export const people = {
   },
   freeTime: {
     what: "free time",
-    none: "Hasn't marked any for the next two weeks.",
     more: (days: number) => `and ${count(days, "more day")}`,
     /** Behind a day. `to`: null when it lasts until the evening. "18:00" */
     times: (times: FreeHours[]) =>

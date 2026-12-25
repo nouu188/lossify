@@ -403,7 +403,9 @@ function useMyTake(song: SongDto, meId: string) {
         body,
       }).unwrap()
     } catch (error) {
-      notify.failed(error, t.common.notSaved)
+      notify.failed(error, t.common.notSaved, {
+        retry: () => void update(body),
+      })
     }
   }
   return { mine, update }

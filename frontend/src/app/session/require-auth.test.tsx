@@ -91,6 +91,19 @@ describe("RequireAuth", () => {
     )
   })
 
+  it("opens the page by itself once there is a connection", async () => {
+    let hasSignal = false
+    stubApi(() => {
+      if (!hasSignal) throw new TypeError("Failed to fetch")
+      return json(ME)
+    })
+    open("/app/shows")
+    await screen.findByRole("button", { name: "Try again" }, { timeout: 4000 })
+    hasSignal = true
+    fireEvent(window, new Event("online"))
+    expect(await screen.findByRole("button", { name: "Log out" })).toBeVisible()
+  })
+
   it("does not send the next person to the page someone logged out on", async () => {
     let signedIn = true
     stubApi((request) => {

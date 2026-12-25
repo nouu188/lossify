@@ -1,8 +1,8 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DriveRef, SongPart, WriterDto } from '../contracts/api';
-import { MINUTE } from '../contracts/logic';
-import type { Interval } from '../contracts/logic';
+import { MINUTE, renameSongParts } from '../contracts/logic';
+import type { Interval, PartNames } from '../contracts/logic';
 import { because } from '../contracts/problems';
 import type {
   GearBringer,
@@ -19,6 +19,7 @@ import type {
 } from '../generated/prisma/client';
 import { AppError, notFound, staleVersion } from './app-error';
 import type { GearRow } from './gear-list';
+import { asJson, parseParts } from './json-columns';
 import type { RehearsalRow } from './mappers';
 
 /** As long as an undo can be useful: the person who made the change is still in front of the screen. */
@@ -262,14 +263,22 @@ export class UndoMemory implements OnModuleDestroy {
     }
   }
 
-  /** Parts have other names in this club now, and an undo would bring back a part or a thing under the old one. 409 says so. */
-  outdateParts(workspaceId: string): void {
-    for (const kept of this.kept.values())
-      if (
-        (kept.kind === 'gear' || kept.kind === 'removed-parts') &&
-        kept.subject.workspaceId === workspaceId
-      )
+  /**
+   * Parts have other names in this club now. A deleted song comes back with these. What else has a part in it would bring it back
+   * under the old name, beside the new one: 409 says so.
+   */
+  renameParts(workspaceId: string, names: PartNames): void {
+    for (const kept of this.kept.values()) {
+      if (kept.subject.workspaceId !== workspaceId) continue;
+      if (kept.kind === 'gear' || kept.kind === 'removed-parts')
         kept.outdated = true;
+      if (kept.kind === 'deleted-song') {
+        const { song } = kept.data as UndoData['deleted-song'];
+        song.parts = asJson(
+          renameSongParts(parseParts(song.parts), names),
+        ) as typeof song.parts;
+      }
+    }
   }
 
   /**

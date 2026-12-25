@@ -1657,6 +1657,53 @@ describe('choosing a time together (e2e)', () => {
       expect(now.times[2].suggestedBy).toBeNull();
     });
 
+    it('says no more who suggested a time once that person is not needed', async () => {
+      const suggester = async (w: World) => {
+        const names: (string | undefined)[] = [];
+        for (const who of ['lead', 'root', 'alice'] as const) {
+          const [{ times }] = await w.list(who);
+          names.push(times.at(-1)?.suggestedBy?.name);
+        }
+        return names;
+      };
+      const bobs = ['bob-name', 'bob-name', 'bob-name'];
+      const nobody = [undefined, undefined, undefined];
+
+      // Off the song that it is about.
+      const off = await build();
+      const poll = await off.start();
+      await off.ok(off.suggest('bob', poll, SATURDAY));
+      expect(await suggester(off)).toEqual(bobs);
+      const song = await prisma.spaceSong.findUniqueOrThrow({
+        where: { id: off.duet.id },
+      });
+      const parts = (song.parts as { name: string }[]).map((part) =>
+        part.name === 'Guitar' ? { ...part, memberIds: [] } : part,
+      );
+      const put = (data: object) =>
+        prisma.spaceSong.update({ where: { id: song.id }, data });
+      await put({ parts });
+      expect(await suggester(off)).toEqual(nobody);
+      const [bobReads] = await off.list('bob');
+      expect(bobReads.times.at(-1)?.suggestedBy?.name).toBe('bob-name');
+      // Needed again.
+      await put({ parts: song.parts as object[] });
+      expect(await suggester(off)).toEqual(bobs);
+
+      // Out of the show, by an admin or by themselves.
+      for (const who of ['lead', 'bob'] as const) {
+        const w = await build();
+        const all = await w.start({ fullCast: true, songIds: [] });
+        await w.ok(w.suggest('bob', all, SATURDAY));
+        expect(await suggester(w)).toEqual(bobs);
+        await w.ok(
+          w.send(who, 'delete', `${w.path}/members/${w.people.bob.id}`),
+        );
+        expect(await suggester(w)).toEqual(nobody);
+        expect(JSON.stringify(await w.list('alice'))).not.toContain('bob');
+      }
+    });
+
     it('goes on without a song that left the setlist, and cannot be set without any', async () => {
       const w = await build();
       const poll = await w.start({ songIds: [w.duet.id, w.solo.id] });

@@ -17,7 +17,6 @@ export const frame = {
    */
   ask: (_ai: boolean | undefined) => "Ask",
 
-  yourAccount: "Your account",
   /** Begins with what is on the button. */
   accountOf: ({ name }: { name: string }) => `${name}, your account`,
   /** Above "Light" and "Dark". */

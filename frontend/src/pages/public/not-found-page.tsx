@@ -10,14 +10,7 @@ export default function NotFoundPage() {
   const { notFound: title, notFoundWhy } = t.shared.state
   const tab = t.signIn.notFound
   const inApp = useLocation().pathname.startsWith("/app")
-  if (inApp) {
-    return (
-      <>
-        <title>{`${tab} · Lossify`}</title>
-        <PageState kind="not-found" />
-      </>
-    )
-  }
+  if (inApp) return <PageState kind="not-found" />
   return (
     <PublicPage tab={tab} title={title} lead={notFoundWhy}>
       <Button

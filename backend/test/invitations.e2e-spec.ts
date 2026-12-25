@@ -10,6 +10,7 @@ import type {
   MemberDto,
   MembershipDto,
   ProblemDto,
+  SpaceMemberDto,
   TakeBackResultDto,
 } from '../src/contracts/api';
 import { DAY } from '../src/contracts/logic';
@@ -139,6 +140,27 @@ describe('invitations by email (e2e)', () => {
     const again = await invite('nam@x.dev', 'nobody@x.dev');
     expect(again.added).toEqual([]);
     expect(new Set(again.skipped.map((s) => s.reason)).size).toBe(1);
+  });
+
+  it('tells whoever runs a show, and nobody else, who has not accepted yet', async () => {
+    const { id, member, mai, invite } = await setup();
+    const { member: other } = await addPerson(prisma, id, {
+      email: 'linh@x.dev',
+    });
+    const linh = await as('Linh');
+    const { added } = await invite('nam@x.dev');
+    const { show } = await giveWork(id, added[0].id);
+    const people = `/api/spaces/${show.id}/members`;
+    await mai.post(people, { memberIds: [member.id, other.id] });
+    const waiting = async (who: Person) =>
+      ((await who.get(people)).body as SpaceMemberDto[])
+        .filter((m) => m.isInvited)
+        .map((m) => m.memberId);
+    expect(await waiting(mai)).toEqual([added[0].id]);
+    expect(await waiting(linh)).toEqual([]);
+    const nam = await as('Nam');
+    await nam.post(`${answer(added[0].id)}/accept`);
+    expect(await waiting(mai)).toEqual([]);
   });
 
   it('never looks for an account: adding an address asks the database the same either way', async () => {

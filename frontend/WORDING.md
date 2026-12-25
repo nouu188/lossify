@@ -79,6 +79,7 @@ What happened, then what helps. No apology, no blame, no code. “Chưa … đư
 - Good: “Chưa tải được lịch tập. Kiểm tra mạng rồi thử lại.” / “Couldn't load the rehearsals. Check your connection and try again.”
 - Good: “Tên bài dài tối đa 200 ký tự” / “Song title can be up to 200 characters”
 - Bad: “Dữ liệu không hợp lệ”, “Lỗi 500”, “Oops”
+- What has to be done first stands in the order in which it is done: “Bỏ bớt album cũ rồi thử lại.” Never “Bỏ bớt album cũ trước.”: “trước” at the end of a sentence is read as “the one before”. After “cần” it is clear: “Người quản lý máy chủ cần bật trước.”
 
 ## Empty places
 

@@ -5,11 +5,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { Provider } from "react-redux"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
 import type { SpaceDto } from "@/contracts/api"
 import ShowLayout from "@/pages/show/show-layout"
@@ -28,6 +30,8 @@ const space = {
   canManage: false,
   lineup: [],
 } as unknown as SpaceDto
+
+let shown: SpaceDto
 
 const scrollBy = vi.fn()
 /** How far the show's cover reaches into view, and whether the person asked for less motion. */
@@ -49,8 +53,9 @@ beforeEach(() => {
     removeEventListener() {},
   }))
   vi.stubGlobal("scrollBy", scrollBy)
+  shown = space
   stubApi((request) =>
-    request.url.endsWith("/spaces/s1") ? json(space) : json([])
+    request.url.endsWith("/spaces/s1") ? json(shown) : json([])
   )
 })
 afterEach(() => {
@@ -148,4 +153,26 @@ it("has the things to bring as a second view of the setlist", async () => {
   // Pressing the open tab leads to its first view, the songs.
   await press(lineup)
   expect(router.state.location.pathname).toBe("/app/shows/s1/lineup")
+})
+
+it("has the two ways to use the songs on its cover once there are some, and the pictures afterwards", async () => {
+  const cover = async (changes: Partial<SpaceDto>) => {
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    shown = { ...space, ...changes }
+    await open()
+    const [poster] = screen.getAllByRole("banner")
+    return within(poster)
+      .queryAllByRole("link")
+      .map((link) => link.textContent)
+  }
+  const lineup = [{ id: "a", name: "Mở màn", songIds: ["x"] }]
+  expect(await cover({})).toEqual([])
+  expect(await cover({ lineup })).toEqual(["Stage view", "Print setlist"])
+  const eventAt = "2020-01-13T12:30:00.000Z"
+  expect(await cover({ eventAt })).toEqual(["Pictures"])
+  expect(await cover({ eventAt, lineup })).toEqual([
+    "Pictures",
+    "Print setlist",
+  ])
 })

@@ -430,7 +430,8 @@ describe('Overview and charts (e2e)', () => {
       expect(big).toMatchObject({
         needPeople: 2,
         incomplete: 1,
-        notRehearsed: 2,
+        // The whole show rehearses in five days.
+        notRehearsed: 0,
         // Nobody has asked the invited person on "Good" yet, and Lan on "Gap" has not said.
         readySongs: 0,
         silent: 2,
@@ -452,6 +453,28 @@ describe('Overview and charts (e2e)', () => {
         gear: { things: 1, nobody: ['Bass'], silent: [] },
       });
       expect(empty).toMatchObject({ needPeople: 0, noFreeTime: [] });
+    });
+
+    it('counts the songs without a rehearsal, which a whole-show rehearsal covers all at once', async () => {
+      const whole = { spaceId: show['Big night'], fullCast: true };
+      const open = async () =>
+        (await overviewOf('president')).body.shows[1].notRehearsed;
+      const [{ id, startsAt, endsAt }] = await prisma.rehearsal.findMany({
+        where: { ...whole, startsAt: { gt: new Date() } },
+      });
+      const move = (days: number) =>
+        prisma.rehearsal.update({
+          where: { id },
+          data: {
+            startsAt: new Date(startsAt.getTime() - days * DAY),
+            endsAt: new Date(endsAt.getTime() - days * DAY),
+          },
+        });
+      expect(await open()).toBe(0);
+      // One that is over covers nothing that is still to come.
+      await move(7);
+      expect(await open()).toBe(2);
+      await move(0);
     });
 
     it('keeps a show until its day is over in club time', async () => {

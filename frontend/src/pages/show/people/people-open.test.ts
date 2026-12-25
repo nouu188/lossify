@@ -65,12 +65,18 @@ describe("what is open about somebody", () => {
     expect(about({ songsOf: new Map() })).toEqual(["songs"])
   })
 
-  it("asks for free time only from people who are on a song, like the overview", () => {
-    const slotsByMember = new Map([["linh", []]])
-    expect(about({ slotsByMember, songsOf: new Map() })).toEqual(["songs"])
-    expect(
-      about({ slotsByMember, songsOf: new Map([["linh", onSong(1)]]) })
-    ).toEqual(["free"])
+  it("misses the free time of everybody who has marked none, like their row, with a song or without", () => {
+    const none = new Map([["linh", []]])
+    const songsOf = new Map([["linh", onSong(1)]])
+    expect(about({ slotsByMember: none, songsOf })).toEqual(["free"])
+    expect(about({ slotsByMember: none })).toEqual(["free"])
+    expect(about({ slotsByMember: none, songsOf: new Map() })).toEqual([
+      "songs",
+      "free",
+    ])
+    const tomorrow = { start: NOW + DAY, end: NOW + DAY + 2 * HOUR }
+    const some = new Map([["linh", [tomorrow]]])
+    expect(about({ slotsByMember: some, songsOf })).toEqual([])
   })
 
   it("knows who has picked no parts", () => {

@@ -63,6 +63,7 @@ export function toSpaceMemberDto(
     partsBy: seesWho ? toWriter(member.partsById, member.partsByName) : null,
     partsOpen: mayChooseParts(viewer, member),
     role: role as Role,
+    isInvited: viewer.canManage && member.userId === null,
   };
 }
 

@@ -37,7 +37,7 @@ export const backstage: CoreTexts["backstage"] = {
       ? `Mọi người xem được ${many(n)} rồi.`
       : "Mọi người xem được ảnh rồi.",
   waits: (n) =>
-    `${n > 1 ? many(n) : "Ảnh"} đang chờ mạng. Bạn mở Lossify khi có mạng là ảnh tự gửi.`,
+    `${n > 1 ? many(n) : "Ảnh"} đang chờ mạng. Khi có mạng, mở Lossify là ảnh tự gửi.`,
   full: ({ there, left }) =>
     there > 0
       ? `Mọi người xem được ${many(there)} rồi. ${many(left)} còn lại tự gửi vào ngày mai, khi bạn mở Lossify.`

@@ -1410,6 +1410,12 @@ describe('Lossify AI (e2e)', () => {
         return lastResult().result.songsNotInAnUpcomingRehearsal;
       };
       expect(await open()).toMatchObject([{ title: 'Em Dạo Này' }]);
+      // With the whole show every song is rehearsed.
+      const whole = (fullCast: boolean) =>
+        prisma.rehearsalPoll.updateMany({ data: { fullCast } });
+      await whole(true);
+      expect(await open()).toEqual([]);
+      await whole(false);
       const [first, second] = await prisma.pollTime.findMany();
       await prisma.pollTime.delete({ where: { id: first.id } });
       await prisma.pollTime.update({

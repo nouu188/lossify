@@ -7,11 +7,9 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks"
 import { useSamePerson } from "@/app/session/use-same-person"
 import { PageState } from "@/components/states/page-state"
 import { LossifyLogo } from "@/components/shared/lossify-logo"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDelayedPending } from "@/hooks/use-delayed-pending"
 import { savedLineup } from "@/lib/stage-memory"
-import { useTexts } from "@/texts"
 
 function ToLogin() {
   const { pathname, search } = useLocation()
@@ -42,7 +40,6 @@ export function RequireAuth({
   allowNoClub?: boolean
   children?: ReactNode
 }) {
-  const t = useTexts()
   const location = useLocation()
   const { data: me, error, isLoading, isError, refetch } = useGetMeQuery()
   const ended = useAppSelector((state) => state.appState.session === "ended")
@@ -76,18 +73,7 @@ export function RequireAuth({
     if (refused) return <ToLogin />
     return (
       <div className="flex min-h-svh items-center justify-center p-6">
-        <PageState
-          kind="unavailable"
-          action={
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void refetch()}
-            >
-              {t.common.retry}
-            </Button>
-          }
-        />
+        <PageState kind="unavailable" onRetry={() => void refetch()} />
       </div>
     )
   }

@@ -83,6 +83,7 @@ function open({
   withBackstage = [],
   sort = null,
   managesShows = true,
+  capabilities = ["Vocals"],
   fill = () => undefined,
 }: {
   overview: () => ClubOverviewDto
@@ -100,6 +101,8 @@ function open({
   /** How the sorting of them stands. */
   sort?: PictureSortDto | null
   managesShows?: boolean
+  /** What the reader sings or plays. */
+  capabilities?: string[]
   /** Opens the sheet for somebody's free time. */
   fill?: ContextType<typeof FillFreeTimeContext>
 }) {
@@ -115,7 +118,7 @@ function open({
             workspaceName: "Lossless",
             role,
             timezone: "Asia/Ho_Chi_Minh",
-            capabilities: ["Vocals"],
+            capabilities,
             partsBy: null,
             parts: ["Vocals"],
             managesShows,
@@ -506,6 +509,46 @@ it("knows about what was changed in this tab, without a word from the server", a
   expect(requests.filter((r) => r.url.endsWith("/overview"))).toHaveLength(2)
 })
 
+describe("Welcome, on a device that has not seen it", () => {
+  const isGreeted = async (more: Partial<Parameters<typeof open>[0]>) => {
+    const { router } = open({ overview: oneShow, capabilities: [], ...more })
+    await waitFor(() =>
+      expect(
+        router.state.location.pathname === "/app/welcome" || title()
+      ).toBeTruthy()
+    )
+    return router.state.location.pathname === "/app/welcome"
+  }
+  const empty = { ...aHome(anOverview([])), hasUpcomingAvailability: false }
+  const newHere = { ...aHome(oneShow()), hasUpcomingAvailability: false }
+
+  it("is for whoever has filled in nothing yet", async () => {
+    expect(await isGreeted({ home: newHere })).toBe(true)
+  })
+
+  it("is not for somebody who has marked free time", async () => {
+    expect(await isGreeted({})).toBe(false)
+  })
+
+  it("does not take free time from an admin for their own", async () => {
+    const home = { ...aHome(oneShow()), freeTimeHelp: aHelp(["Tam Lê"]) }
+    expect(await isGreeted({ home })).toBe(true)
+  })
+
+  it("is not for a club admin whose club has a show, ahead or over", async () => {
+    expect(await isGreeted({ home: newHere, role: "admin" })).toBe(false)
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    expect(await isGreeted({ home: empty, role: "admin" })).toBe(false)
+  })
+
+  it("is for a club admin whose club is only starting", async () => {
+    expect(await isGreeted({ home: empty, role: "admin", spaces: [] })).toBe(
+      true
+    )
+  })
+})
+
 describe("the next rehearsal", () => {
   const on = aRehearsal(-HOUR, ["An"])
   const mine: RehearsalDto = {
@@ -554,6 +597,50 @@ describe("the next rehearsal", () => {
       "/app/shows/in-9/rehearsals?answers=r1"
     )
     expect(block()).toBeNull()
+  })
+
+  it("puts the later ones above the songs on a phone while one waits for an answer, and leaves them there", async () => {
+    const overview = anOverview([aShow(9)])
+    const later = {
+      ...mine,
+      id: "r2",
+      startsAt: at(2 * DAY),
+      endsAt: at(2 * DAY + HOUR),
+    }
+    const said: RehearsalDto["replies"] = [
+      { memberId: "me", reply: "yes", note: "", setBy: null },
+    ]
+    const show = (replies: RehearsalDto["replies"]) => {
+      const home = aHome(overview)
+      home.shows[0].nextRehearsals = [mine, { ...later, replies }]
+      open({ overview: () => overview, home })
+      return screen.findByRole("heading", { name: "Later rehearsals" })
+    }
+    const isAbove = (heading: HTMLElement) =>
+      !!(
+        heading.compareDocumentPosition(
+          screen.getByRole("heading", { name: "Your songs" })
+        ) & Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    expect(isAbove(await show([]))).toBe(true)
+    const row = screen.getAllByRole("button", { name: "Coming" }).at(-1)!
+    fireEvent.click(row)
+    await waitFor(() => expect(row).not.toBeInTheDocument())
+    expect(
+      isAbove(screen.getByRole("heading", { name: "Later rehearsals" }))
+    ).toBe(true)
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    expect(isAbove(await show(said))).toBe(false)
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    // Two columns: both are in sight at once.
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === "(min-width: 64rem)",
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    expect(isAbove(await show([]))).toBe(false)
   })
 
   it("opens a later one from its row", async () => {

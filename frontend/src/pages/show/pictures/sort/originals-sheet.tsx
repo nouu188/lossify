@@ -4,7 +4,6 @@ import {
   useGetSortListQuery,
   useLazyGetSortNamesQuery,
 } from "@/app/api/endpoints/picture-sort"
-import { CloseOnBack } from "@/components/shared/close-on-back"
 import { CopyButton } from "@/components/shared/copy-button"
 import { PendingButton } from "@/components/shared/pending-button"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
@@ -116,7 +115,6 @@ export default function OriginalsSheet({
         </div>
       }
     >
-      {open && <CloseOnBack onBack={() => onOpenChange(false)} />}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 text-sm">
         <div className="grid gap-1.5 text-pretty">
           <p role="status" className="font-semibold">

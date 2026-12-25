@@ -73,7 +73,7 @@ export default function TimeZoneDialog({
             aria-label={words.search}
             placeholder={words.search}
             autoComplete="off"
-            className="h-11 w-full rounded-lg border border-input bg-background ps-9 pe-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 w-full rounded-lg border border-input bg-background ps-9 pe-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground"
           />
         </div>
         <div className="-mx-1 mt-2 h-[45dvh] overflow-y-auto overscroll-contain">

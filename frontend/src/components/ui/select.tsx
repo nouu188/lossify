@@ -4,9 +4,20 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { Check, ChevronDown } from "lucide-react"
 
 import { FIELD } from "@/components/ui/field"
+import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
 
-const Select = SelectPrimitive.Root
+function Select<Value, Multiple extends boolean | undefined = false>(
+  props: SelectPrimitive.Root.Props<Value, Multiple>
+) {
+  const { root, back } = useLayer(props)
+  return (
+    <>
+      {back}
+      <SelectPrimitive.Root {...props} {...root} />
+    </>
+  )
+}
 
 function SelectTrigger({
   className,

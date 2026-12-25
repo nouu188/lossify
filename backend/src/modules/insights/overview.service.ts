@@ -278,10 +278,13 @@ const firstStart = ({ current }: Choosing) =>
   current.times[0].startsAt.getTime();
 
 /** For showNeeds: it ends at the end of its last time. */
-const asPlanned = ({ current: { times, minutes, songIds } }: Choosing) => ({
+const asPlanned = ({
+  current: { times, minutes, fullCast, songIds },
+}: Choosing) => ({
   endsAt: new Date(
     times[times.length - 1].startsAt.getTime() + minutes * MINUTE,
   ),
+  fullCast,
   songIds,
 });
 

@@ -61,7 +61,11 @@ const rehearsal = () =>
     replies,
   }) as unknown as RehearsalDto
 
-function List({ isOver }: { isOver: boolean }) {
+interface Listed {
+  isOver?: boolean
+  mayWriteDown?: boolean
+}
+function List({ isOver = false, mayWriteDown = true }: Listed) {
   const { data } = useListRehearsalsQuery("s1")
   return data ? (
     <AnswerGroups
@@ -72,12 +76,13 @@ function List({ isOver }: { isOver: boolean }) {
       showName="Tình Ca"
       now={NOW.getTime()}
       isOver={isOver}
+      mayWriteDown={mayWriteDown}
     />
   ) : null
 }
-const open = async (isOver = false) => {
+const open = async (list: Listed = {}) => {
   const router = createMemoryRouter([
-    { path: "*", element: <List isOver={isOver} /> },
+    { path: "*", element: <List {...list} /> },
   ])
   render(
     <Provider store={store}>
@@ -341,8 +346,17 @@ describe("AnswerGroups", () => {
   })
 
   it("only shows the answers once the rehearsal is over", async () => {
-    await open(true)
+    await open({ isOver: true })
     expect(screen.getByText("Minh An")).toBeVisible()
     expect(screen.queryAllByRole("button")).toEqual([])
+  })
+
+  it("offers nobody's answer to the admin of a show that is over, also when the rehearsal is still ahead", async () => {
+    await open({ mayWriteDown: false })
+    expect(screen.getByText("Minh An")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /Minh An/ })).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "Copy a reminder" })
+    ).toBeVisible()
   })
 })

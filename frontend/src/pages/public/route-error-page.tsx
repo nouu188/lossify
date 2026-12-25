@@ -9,7 +9,7 @@ import { useTexts } from "@/texts"
 /** The page's code did not arrive: no connection, or a new version replaced the file. */
 function isChunkLoadError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(
+  return /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS|ChunkLoadError/i.test(
     message
   )
 }
@@ -62,25 +62,22 @@ function BrokenPage({
 }) {
   const t = useTexts()
   return (
-    <>
-      <title>{`${title} · Lossify`}</title>
-      <PageState
-        kind="unavailable"
-        title={title}
-        description={description}
-        action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={reload}>{retry ?? t.signIn.broken.reload}</Button>
-            <Button
-              variant="ghost"
-              nativeButton={false}
-              render={<Link to="/app" />}
-            >
-              {t.common.goHome}
-            </Button>
-          </div>
-        }
-      />
-    </>
+    <PageState
+      kind="unavailable"
+      title={title}
+      description={description}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={reload}>{retry ?? t.signIn.broken.reload}</Button>
+          <Button
+            variant="ghost"
+            nativeButton={false}
+            render={<Link to="/app" />}
+          >
+            {t.common.goHome}
+          </Button>
+        </div>
+      }
+    />
   )
 }

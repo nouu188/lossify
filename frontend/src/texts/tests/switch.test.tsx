@@ -281,7 +281,7 @@ describe("a refusal of the server", () => {
         "x"
       )
     ).toBe(
-      "Một câu lạc bộ có tối đa 1.200 người. Đưa những người đã nghỉ ra khỏi câu lạc bộ trước."
+      "Một câu lạc bộ có tối đa 1.200 người. Đưa những người đã nghỉ ra khỏi câu lạc bộ rồi thử lại."
     )
   })
 

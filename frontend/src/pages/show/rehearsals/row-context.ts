@@ -42,6 +42,8 @@ export interface RowContext {
   slotsByMember: Map<string, Interval[]> | null
   /** The rehearsal whose answers are open. */
   answers: ReturnType<typeof useOpenRow>
+  /** Whether the reader may write down what others say. The admins of a show only until it is over. */
+  mayWriteDown: boolean
   /** Choosing times together. */
   polls: PollContext
   /** Only for show admins. */
@@ -55,13 +57,14 @@ export interface RowContext {
 export const answersOf = (
   rehearsal: RehearsalDto,
   warnings: RehearsalWarning[],
-  { now, showName, memberById, slotsByMember }: RowContext
+  { now, showName, memberById, slotsByMember, mayWriteDown }: RowContext
 ) => ({
   rehearsal,
   showName,
   memberById,
   slotsByMember,
   now,
+  mayWriteDown,
   notFree: warnings.flatMap((w) => (w.type === "not-free" ? w.memberIds : [])),
   isOver: Date.parse(rehearsal.endsAt) <= now,
 })

@@ -101,7 +101,7 @@ it("knows what is open, who has said nothing at all, and what can be set at once
 it("counts the songs as planned until the last of the times is over", () => {
   const poll = aPoll([aPollTime(5), aPollTime(7)])
   expect(plannedWith([], [poll, aPoll([])])).toEqual([
-    { endsAt: poll.times[1].endsAt, songIds: poll.songIds },
+    { endsAt: poll.times[1].endsAt, fullCast: false, songIds: poll.songIds },
   ])
 })
 

@@ -22,6 +22,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Readable } from 'node:stream';
 import { notFound } from '../../common/app-error';
+import { SILENT_MS } from '../../common/http-middleware';
 import { CurrentViewer, Ctx } from '../../common/request-context';
 import type { RequestContext, Viewer } from '../../common/request-context';
 import { Body$, IdParam } from '../../common/zod.pipe';
@@ -36,9 +37,6 @@ import { BACKSTAGE } from '../../contracts/constants';
 import { BackstageService } from './backstage.service';
 
 type Sent = Partial<Record<'picture' | 'small', { buffer: Buffer }[]>>;
-
-/** A phone in a full hall can pause for some seconds. One that says nothing for this long has gone. */
-export const SILENT_MS = 20_000;
 
 /** While a picture is read, it takes one of the four turns of this person (fair-share.interceptor.ts). */
 @Injectable()

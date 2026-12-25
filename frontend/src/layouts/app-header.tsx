@@ -37,7 +37,12 @@ export function AppHeader({ onSearch }: { onSearch: () => void }) {
       <AccountMenu
         side="bottom"
         trigger={
-          <Button variant="ghost" size="icon" aria-label={t.yourAccount}>
+          <Button
+            variant="ghost"
+            size="icon"
+            // Starts with what it shows, as in the bar at the side.
+            aria-label={t.accountOf({ name: me?.user.name ?? "" })}
+          >
             <MemberAvatar
               name={me?.user.name ?? "?"}
               avatarUrl={me?.user.avatarUrl}

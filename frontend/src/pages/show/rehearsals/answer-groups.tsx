@@ -62,6 +62,7 @@ export function AnswerGroups({
   showName,
   now,
   isOver,
+  mayWriteDown,
   className,
 }: {
   rehearsal: RehearsalDto
@@ -73,6 +74,8 @@ export function AnswerGroups({
   showName: string
   now: number
   isOver: boolean
+  /** Not once the show is over for its admins, although the rehearsal may still be ahead. */
+  mayWriteDown: boolean
   className?: string
 }) {
   const t = useTexts()
@@ -227,7 +230,7 @@ export function AnswerGroups({
                     isAsking && "w-full scroll-mb-80 max-sm:scroll-mb-[31.5rem]"
                   )}
                 >
-                  {isOver ? (
+                  {isOver || !mayWriteDown ? (
                     <span className="flex items-center gap-2 py-1 pr-3 text-sm">
                       <Person {...person} />
                     </span>

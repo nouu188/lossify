@@ -87,7 +87,7 @@ export const sort: PicturesTexts["sort"] = {
     remove: "Bỏ kết quả lọc ảnh",
   },
   stopped: "Đã dừng lọc ảnh. Những ảnh đã chọn vẫn còn.",
-  goesOn: "Mọi người lại lọc ảnh được rồi.",
+  goesOn: "Mọi người lọc ảnh tiếp được rồi.",
   remove: {
     question: "Bỏ kết quả lọc ảnh?",
     why: "Những ảnh đã chọn và mọi câu trả lời sẽ mất, không khôi phục được. Ảnh vẫn còn trong Google Drive.",

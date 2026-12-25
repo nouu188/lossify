@@ -16,6 +16,7 @@ export const MEMBERS: SpaceMemberDto[] = [
     partsBy: null,
     partsOpen: false,
     role: "member",
+    isInvited: false,
   },
   {
     memberId: NGOC,
@@ -25,6 +26,7 @@ export const MEMBERS: SpaceMemberDto[] = [
     partsBy: null,
     partsOpen: false,
     role: "member",
+    isInvited: false,
   },
 ]
 

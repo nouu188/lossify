@@ -7,6 +7,7 @@ import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InkContext } from "@/components/ui/ink"
 import { keepBehindList } from "@/components/ui/press-beside"
+import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
 import { useTexts } from "@/texts"
 
@@ -44,17 +45,22 @@ function Drawer({
     () => ({ hasSnapPoints, modal, showSwipeHandle, swipeDirection }),
     [hasSnapPoints, modal, showSwipeHandle, swipeDirection]
   )
+  const { root, back } = useLayer<DrawerPrimitive.Root.ChangeEventDetails>({
+    open: props.open,
+    onOpenChange: (open, details) => {
+      if (!keepBehindList(open, details)) onOpenChange?.(open, details)
+    },
+  })
 
   return (
     <DrawerContext.Provider value={contextValue}>
+      {back}
       <DrawerPrimitive.Root
         data-slot="drawer"
         modal={modal}
         snapPoints={snapPoints}
         swipeDirection={swipeDirection}
-        onOpenChange={(open, details) => {
-          if (!keepBehindList(open, details)) onOpenChange?.(open, details)
-        }}
+        {...root}
         {...props}
       />
     </DrawerContext.Provider>

@@ -11,7 +11,6 @@ export const frame: CoreTexts["frame"] = {
 
   ask: (ai) => (ai === undefined ? "Hỏi" : ai ? "Hỏi AI" : "Hỏi nhanh"),
 
-  yourAccount: "Tài khoản của bạn",
   accountOf: ({ name }) => `${name}, tài khoản của bạn`,
   look: "Giao diện",
 

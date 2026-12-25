@@ -75,7 +75,7 @@ export function NeedsYou({
           {more > 0 && (
             <Link
               to="/app/club"
-              className="inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center font-medium underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
             >
               {t.home.moreInClub(more)}
             </Link>

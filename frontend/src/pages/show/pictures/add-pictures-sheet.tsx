@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 
 import { useAddPicturesMutation } from "@/app/api/endpoints/pictures"
-import { CloseOnBack } from "@/components/shared/close-on-back"
 import { PendingButton } from "@/components/shared/pending-button"
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog"
 import { Button } from "@/components/ui/button"
@@ -145,7 +144,6 @@ export default function AddPicturesSheet({
         </div>
       }
     >
-      {open && <CloseOnBack onBack={() => onOpenChange(false)} />}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <JustRemoved
           spaceId={spaceId}

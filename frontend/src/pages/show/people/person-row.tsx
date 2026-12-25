@@ -95,7 +95,9 @@ export function PersonRow({
                 open ? "text-pretty" : "truncate"
               )}
             >
-              {person.capabilities.join(", ") || words.noParts}
+              {person.isInvited
+                ? words.invited({ parts: person.capabilities })
+                : person.capabilities.join(", ") || words.noParts}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3 @max-[18rem]/person:basis-full @max-[18rem]/person:justify-end">

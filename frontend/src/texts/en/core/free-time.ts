@@ -68,6 +68,9 @@ const onDays = ({ weeks, days }: HelpedDays) =>
     .map(({ day: d, times }) => onDay(weeks ? weekday(d) : day(d), times))
     .join(", ")}`
 
+const changed = (changes: number) =>
+  changes > 1 ? `${count(changes, "change")} to ` : ""
+
 /**
  * The week in which people mark when they are free. A "time" is one stretch of free time, such as 18:00–21:00. An admin
  * uses the same week for somebody else, so nothing on it says "you".
@@ -84,10 +87,11 @@ export const freeTime = {
   zone: ({ zone, offset }: { zone: string | null; offset: string }) =>
     `Times are in ${zone ?? "Vietnam time"} (${offset}).`,
   saved: "Saved",
-  notSaved: ({ name }: Whose) =>
-    `Couldn't save ${name === null ? "your" : `${name}'s`} free time.`,
-  offline: ({ name }: Whose) =>
-    `You're offline, so ${name === null ? "your" : `${name}'s`} free time wasn't saved.`,
+  /** `changes`: how many wait to be saved, 1 when left out. */
+  notSaved: ({ name, changes = 1 }: Whose & { changes?: number }) =>
+    `Couldn't save ${changed(changes)}${name === null ? "your" : `${name}'s`} free time.`,
+  offline: ({ name, changes = 1 }: Whose & { changes?: number }) =>
+    `You're offline, so ${changed(changes)}${name === null ? "your" : `${name}'s`} free time ${changes > 1 ? "weren't" : "wasn't"} saved.`,
 
   /** The switch above the hours, only spoken. */
   which: "Which week?",

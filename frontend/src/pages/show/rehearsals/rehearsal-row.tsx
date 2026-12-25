@@ -6,7 +6,7 @@ import { RehearsalReply } from "@/components/shared/rehearsal-reply"
 import type { RehearsalDto, RehearsalWarning } from "@/contracts/api"
 import { useFormat } from "@/hooks/use-format"
 import { useLanding } from "@/hooks/use-open-row"
-import { newsText, newsTone } from "@/lib/rehearsal-move"
+import { isJustSet, newsText, newsTone } from "@/lib/rehearsal-move"
 import { nowWords } from "@/lib/rehearsal-now"
 import { cn } from "@/lib/utils"
 import { OwnNote } from "@/pages/show/rehearsals/own-note"
@@ -47,7 +47,9 @@ export function RehearsalRow({
   const end = Date.parse(r.endsAt)
   const over = end <= now
   const called = memberId !== null && r.calledMemberIds.includes(memberId)
-  const news = over ? null : newsText(t, r, now, format)
+  // The box right above has just said that its time is set.
+  const isSaid = isJustSet(r, now) && polls.setHereId === r.id
+  const news = over || isSaid ? null : newsText(t, r, now, format)
   const mine = called
     ? callTimes({ ...r, start, end }, songById).get(memberId)
     : undefined

@@ -64,14 +64,7 @@ export default function RehearsalEditorPage() {
   // Also when it was open before: then the names and free time of the show are still in memory.
   if (error && isNotFound(error)) return <PageState kind="gone" />
   if (error && !space) {
-    return (
-      <PageState
-        kind="unavailable"
-        action={
-          <Button onClick={() => void refetch()}>{t.common.retry}</Button>
-        }
-      />
-    )
+    return <PageState kind="unavailable" onRetry={() => void refetch()} />
   }
 
   const back = (

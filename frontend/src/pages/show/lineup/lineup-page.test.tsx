@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
 import { Toaster } from "@/components/ui/toast"
-import type { GearDto } from "@/contracts/api"
+import type { GearDto, SongDto } from "@/contracts/api"
 import { aShow } from "@/lib/overview.fixture"
 import { aGear, aThing, anAmp } from "@/pages/show/gear/gear.fixture"
 import LineupPage from "@/pages/show/lineup/lineup-page"
@@ -24,9 +24,18 @@ const SONG = makeSong({ title: "Tình Cờ" })
 let requests: Request[]
 let daysLeft: number
 let gear: GearDto
+let songs: SongDto[]
+let sections: string[]
+let canManage: boolean
+/** The song is in the setlist, not in the ideas. */
+let isIn: boolean
 
 beforeEach(() => {
   store.dispatch(api.util.resetApiState())
+  songs = [SONG]
+  sections = ["Mở màn"]
+  canManage = true
+  isIn = true
   daysLeft = 20
   gear = aGear([])
   vi.stubGlobal("matchMedia", () => ({
@@ -47,14 +56,19 @@ beforeEach(() => {
         undoId: "undo",
       })
     if (pathname.endsWith("/restore")) return json(SONG)
-    if (pathname.endsWith("/songs")) return json([SONG])
+    if (pathname.endsWith("/songs")) return json(songs)
     if (pathname.endsWith("/members")) return json(MEMBERS)
     if (pathname.endsWith("/gear")) return json(gear)
     if (pathname.endsWith(`/spaces/${SONG.spaceId}`))
       return json({
         ...aShow(daysLeft).space,
         id: SONG.spaceId,
-        lineup: [{ id: "a", name: "Mở màn", songIds: [SONG.id] }],
+        canManage,
+        lineup: sections.map((name, i) => ({
+          id: name,
+          name,
+          songIds: i === 0 && isIn ? [SONG.id] : [],
+        })),
       })
     if (pathname.endsWith("/availability"))
       return json({ from: "", to: "", members: [] })
@@ -110,6 +124,75 @@ it("lets a song that was deleted from the setlist come back, and says where it i
   expect(await screen.findByText("“Tình Cờ” is back in Ideas")).toBeVisible()
   const restore = requests.find((r) => r.url.endsWith("/restore"))
   expect(await restore!.json()).toEqual({ undoId: "undo" })
+})
+
+describe("a setlist without songs", () => {
+  const isWide = () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    )
+  }
+
+  it("says it once, with the step that comes first", async () => {
+    isWide()
+    songs = []
+    open()
+    expect(await screen.findByText("The setlist is empty")).toBeVisible()
+    expect(screen.getAllByRole("button", { name: "Add song" })).toHaveLength(1)
+    expect(screen.queryByText(/No songs yet/)).toBeNull()
+    expect(screen.queryByText("Mở màn")).toBeNull()
+    expect(screen.queryByRole("columnheader")).toBeNull()
+    expect(screen.queryByRole("link", { name: /ideas/i })).toBeNull()
+  })
+
+  it("leads to the ideas once there are some", async () => {
+    isIn = false
+    open()
+    expect(await screen.findByText(/^1 idea so far/)).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Choose from the ideas" })
+    ).toHaveAttribute("href", `/app/shows/${SONG.spaceId}/ideas`)
+    expect(screen.getByRole("button", { name: "Add song" })).toBeVisible()
+  })
+
+  it("keeps the sections that somebody has planned, without asking to drag what is not there", async () => {
+    isWide()
+    songs = []
+    sections = ["Mở màn", "Acoustic"]
+    open()
+    expect(await screen.findByText("Acoustic")).toBeVisible()
+    expect(screen.getAllByText("No songs yet.")).toHaveLength(2)
+    expect(screen.queryByText(/drag one here/)).toBeNull()
+  })
+
+  it("speaks of dragging a song only where that is possible", async () => {
+    sections = ["Mở màn", "Acoustic"]
+    open()
+    expect(await screen.findByText("No songs yet.")).toBeVisible()
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    isWide()
+    open()
+    expect(
+      await screen.findByText("No songs yet. Add a song, or drag one here.")
+    ).toBeVisible()
+  })
+
+  it("only states it once the show is over", async () => {
+    songs = []
+    daysLeft = -1
+    open()
+    expect(await screen.findByText("No setlist")).toBeVisible()
+  })
 })
 
 describe("the switch to the things to bring", () => {

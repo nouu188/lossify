@@ -121,6 +121,9 @@ describe("a rehearsal without a time", () => {
     await waitFor(() =>
       expect(screen.queryByText("Choosing a time")).toBeNull()
     )
+    // The row is there, and does not say again what stands above it.
+    expect(screen.getAllByText(/19:00–21:00/).length).toBeGreaterThan(1)
+    expect(screen.queryByText("Time set.")).toBeNull()
     await new Promise(requestAnimationFrame)
     // Not on to the new row.
     const days = scrolledTo.mock.contexts.filter((to) =>
@@ -289,6 +292,13 @@ describe("writing down what somebody said", () => {
         },
       ])
     )
+  })
+
+  it("is over for the admin of a show together with the show", async () => {
+    openShow({ showIn: -2, polls: [managed([aPollTime(5)])] })
+    fireEvent.click(await screen.findByRole("button", { name: /no answers/ }))
+    expect(await screen.findByText("Lan")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /Lan/ })).toBeNull()
   })
 })
 

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { IncomingMessage, request as open } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { SILENT_MS } from '../src/common/http-middleware';
 import { ENV } from '../src/config/env';
 import type { Env } from '../src/config/env';
 import { BACKSTAGE } from '../src/contracts/constants';
@@ -18,7 +19,6 @@ import type {
 import { DAY, HOUR, MINUTE, zonedParts } from '../src/contracts/logic';
 import type { PrismaService } from '../src/database/prisma.service';
 import type { Member, Prisma, Space } from '../src/generated/prisma/client';
-import { SILENT_MS } from '../src/modules/backstage/backstage.controller';
 import {
   BackstageService,
   NEWS_EVERY,

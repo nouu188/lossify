@@ -135,10 +135,6 @@ function Lineup({
   const chosenLayout = useAppSelector(
     (state) => state.uiPreferences.lineupLayout
   )
-  const layout: LineupLayout = isWide
-    ? (chosenLayout ?? (canManage ? "table" : "list"))
-    : "list"
-
   const { data: members = [], isSuccess: knowsMembers } =
     useListSpaceMembersQuery(sid)
   const memberById = useMemo(
@@ -153,6 +149,12 @@ function Lineup({
   const [renaming, setRenaming] = useState<string>()
 
   const live = useMemo(() => buildLineupView(lineup, songs), [lineup, songs])
+  const isEmpty = live.songCount === 0
+  // Columns are about songs.
+  const layout: LineupLayout =
+    isWide && !isEmpty
+      ? (chosenLayout ?? (canManage ? "table" : "list"))
+      : "list"
   const { moveTo, returnToIdeas, announce, announcement } = useLineupActions({
     spaceId: sid,
     lineup,
@@ -210,7 +212,7 @@ function Lineup({
     setCasting(null)
   })
 
-  const summary = useRef<HTMLParagraphElement>(null)
+  const summary = useRef<HTMLDivElement>(null)
   const rowCount = view.sections.reduce(
     (sum, section) => sum + section.songs.length,
     0
@@ -310,16 +312,20 @@ function Lineup({
       ),
   }
 
-  if (live.songCount === 0 && !canManage) {
+  const past = (action?: ReactNode) => (
+    <EmptyState
+      kind="waiting"
+      title={words.empty.past}
+      description={words.empty.pastWhy}
+      action={action}
+    />
+  )
+  if (isEmpty && !canManage) {
     if (isOver)
       return (
         <div className="space-y-6">
           {views}
-          <EmptyState
-            kind="waiting"
-            title={words.empty.past}
-            description={words.empty.pastWhy}
-          />
+          {past()}
         </div>
       )
     return (
@@ -342,17 +348,19 @@ function Lineup({
     )
   }
 
+  const { needs } = t
+  const ideasFirst = isEmpty && !isOver && songs.length > 0
   const addSong = canManage && !arranging && (
     <Button
-      variant={lead?.action || isOver ? "outline" : "default"}
+      variant={lead?.action || isOver || ideasFirst ? "outline" : "default"}
       onClick={() => setAddingSong(true)}
     >
       <Plus data-icon="inline-start" aria-hidden="true" />
       {t.common.addSong}
     </Button>
   )
-  const howLong = (
-    <p
+  const howLong = !isEmpty && (
+    <div
       ref={summary}
       tabIndex={-1}
       className={cn(
@@ -365,13 +373,13 @@ function Lineup({
         minutes: live.seconds > 0 ? Math.round(live.seconds / 60) : null,
         estimated: live.estimated,
       })}
-    </p>
+    </div>
   )
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         {views ? <div className="mr-auto">{views}</div> : howLong}
-        {!isWide && addSong}
+        {!isWide && !isEmpty && addSong}
         {views && howLong}
         <div className="flex flex-wrap items-center gap-2 empty:hidden max-lg:basis-full">
           {canFilter && !arranging && (
@@ -385,7 +393,7 @@ function Lineup({
               {words.mine(mine.size)}
             </Button>
           )}
-          {isWide && (
+          {isWide && !isEmpty && (
             <ToggleGroup
               aria-label={words.layout}
               variant="segmented"
@@ -414,7 +422,7 @@ function Lineup({
               {arranging ? t.common.done : words.reorder}
             </Button>
           )}
-          {canArrange && layout === "table" && live.songCount > 0 && (
+          {canArrange && layout === "table" && (
             <AddPartMenu
               size="default"
               clubParts={session.parts}
@@ -429,7 +437,7 @@ function Lineup({
               {words.addSection}
             </Button>
           )}
-          {isWide && addSong}
+          {isWide && !isEmpty && addSong}
         </div>
       </div>
 
@@ -445,8 +453,41 @@ function Lineup({
         />
       )}
 
+      {isEmpty && (
+        <div ref={summary} tabIndex={-1} className="outline-none">
+          {isOver ? (
+            past(addSong)
+          ) : (
+            <EmptyState
+              kind="first-run"
+              title={needs.lineup.title}
+              description={
+                ideasFirst
+                  ? needs.lineup.whyWithIdeas(songs.length)
+                  : needs.lineup.why
+              }
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  {ideasFirst && (
+                    <Button
+                      variant={lead?.action ? "outline" : "default"}
+                      nativeButton={false}
+                      render={<Link to={`/app/shows/${sid}/ideas`} />}
+                    >
+                      {needs.lineup.actionWithIdeas}
+                    </Button>
+                  )}
+                  {addSong}
+                </div>
+              }
+            />
+          )}
+        </div>
+      )}
+
       <DndContext {...drag.context}>
-        {layout === "table" ? (
+        {/* One empty section says nothing more. Several are the plan of whoever made them. */}
+        {isEmpty && lineup.length < 2 ? null : layout === "table" ? (
           <LineupTable
             view={view}
             columns={columns}

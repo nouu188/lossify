@@ -14,6 +14,7 @@ import {
   lineupSongIds,
   rankWindows,
   rehearsalWarnings,
+  rehearsedSongIds,
   todayYmd,
   zonedParts,
   type Interval,
@@ -257,14 +258,18 @@ export function useConsequences(
     : []
 
   const timesBooked = useMemo(() => {
+    const lineupIds = lineupSongIds(space.lineup)
     const count = new Map<string, number>()
     for (const r of siblings)
-      for (const id of r.songIds) count.set(id, (count.get(id) ?? 0) + 1)
+      for (const id of rehearsedSongIds(r, lineupIds))
+        count.set(id, (count.get(id) ?? 0) + 1)
     return count
-  }, [siblings])
+  }, [siblings, space.lineup])
 
   const beingChosen = new Set(
-    polls.filter((p) => p.id !== poll?.id).flatMap((p) => p.songIds)
+    polls
+      .filter((p) => p.id !== poll?.id)
+      .flatMap((p) => rehearsedSongIds(p, lineupSongIds(space.lineup)))
   )
 
   return {

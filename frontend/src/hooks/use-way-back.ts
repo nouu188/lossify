@@ -2,6 +2,7 @@ import type { MouseEvent } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 
 import { picturesOf } from "@/features/backstage/album-path"
+import { stepBack } from "@/lib/step-back"
 import { useTexts } from "@/texts"
 
 interface CameFrom {
@@ -31,7 +32,7 @@ export function useWayBack(show: string, otherwise: string) {
     onClick: (event: MouseEvent) => {
       if (isOwnWay(event)) return
       event.preventDefault()
-      void navigate(-1)
+      stepBack(navigate)
     },
   }
 }
@@ -57,7 +58,9 @@ export function useWaysOut(spaceId: string) {
   const wayTo = (path: string, name: string): WayOut => {
     const to = before === path && from ? from : path
     const leave = () =>
-      void (before === path ? navigate(-1) : navigate(to, { replace: true }))
+      before === path
+        ? stepBack(navigate)
+        : void navigate(to, { replace: true })
     return {
       to,
       name,

@@ -215,6 +215,21 @@ describe('club admin (e2e)', () => {
       ]);
     });
 
+    it('are also those of a song that was deleted before and is brought back', async () => {
+      const { mai, show, path } = await englishClub();
+      const songs = `/api/spaces/${show.id}/songs`;
+      const { id } = await prisma.spaceSong.findFirstOrThrow({
+        where: { spaceId: show.id, title: 'One' },
+      });
+      const { undoId } = (await mai.delete(`${songs}/${id}`)).body as {
+        undoId: string;
+      };
+      await mai.post(path, { language: 'vi' });
+      const back = await mai.post(`${songs}/${id}/restore`, { undoId });
+      expect(back.status).toBe(200);
+      expect(back.body.parts).toEqual(partsOf(['Hát chính', 'Trống']));
+    });
+
     it('stay as they are when there is nothing to rename', async () => {
       const { mai, workspaceId, path, stored } = await englishClub();
       const before = await stored();

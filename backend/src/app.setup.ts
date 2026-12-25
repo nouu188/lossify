@@ -1,11 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import helmet from 'helmet';
 import {
   bodyErrors,
   cacheControl,
   isAllowedOrigin,
+  jsonBody,
   originCheck,
   traceId,
 } from './common/http-middleware';
@@ -45,7 +45,7 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
     exposedHeaders: ['X-Trace-Id', 'Retry-After'],
   });
   app.use(originCheck(env));
-  app.use(json({ limit: '100kb', inflate: false }));
+  app.use(jsonBody());
   app.use(bodyErrors());
   app.enableShutdownHooks();
 }

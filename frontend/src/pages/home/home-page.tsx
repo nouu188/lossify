@@ -21,6 +21,7 @@ import type {
 import type { Interval } from "@/contracts/logic"
 import { useFocusAfterRemoval } from "@/hooks/use-focus-after-removal"
 import { useFormat } from "@/hooks/use-format"
+import { useMediaQuery } from "@/hooks/use-media-query"
 import { useNow } from "@/hooks/use-now"
 import { useOwnFreeTime } from "@/hooks/use-own-free-time"
 import { useShortWait } from "@/hooks/use-short-wait"
@@ -31,6 +32,7 @@ import { HelpedNote } from "@/pages/availability/helped-note"
 import { HomeBackstage } from "@/pages/home/home-backstage"
 import { BetweenShows, LastShow, SayMine } from "@/pages/home/between-shows"
 import { ChooseTimes } from "@/pages/home/choose-times"
+import { asksSomething } from "@/pages/home/asks-something"
 import { ComingUp } from "@/pages/home/coming-up"
 import { GearLater, GearQuestions, GearSoon } from "@/pages/home/gear-to-bring"
 import { pollsOnHome } from "@/pages/home/home-polls"
@@ -41,13 +43,14 @@ import { useGearToBring } from "@/pages/home/use-gear-to-bring"
 import { YourShows } from "@/pages/home/your-shows"
 import { MyInvitations } from "@/pages/me/my-invitations"
 import { sortShows } from "@/pages/shows/sort-shows"
-import { needsWelcome } from "@/pages/welcome/welcome-state"
+import { hasBeenHere, needsWelcome } from "@/pages/welcome/welcome-state"
 import { useTexts } from "@/texts"
 
 /** "What is next, and am I ready for it?" Everything a member needs without opening a show. */
 export default function HomePage() {
   const t = useTexts()
-  const { workspaceId, membership, managesShows, memberId } = useSession()
+  const { workspaceId, membership, managesShows, memberId, isClubAdmin } =
+    useSession()
   const now = useNow()
   const { timeZone } = useFormat()
   const query = useGetHomeQuery(workspaceId ?? "", { skip: !workspaceId })
@@ -71,7 +74,15 @@ export default function HomePage() {
   )
   const button = useShortWait(freeTime.isLoading)
 
-  if (membership && needsWelcome(membership))
+  // Of a club admin without a show ahead it is known once the list of all shows is there.
+  const isKnown = data && (!isBetween || !isClubAdmin || all.data)
+  const runsShows = isClubAdmin && (!isBetween || !!all.data?.length)
+  if (
+    membership &&
+    needsWelcome(membership) &&
+    isKnown &&
+    !hasBeenHere(data, runsShows)
+  )
     return <Navigate to="/app/welcome" replace />
 
   return (
@@ -297,7 +308,21 @@ function HomeContent({
     .find((r) => r.id === next?.id && isOn(r, now))
 
   const gear = useGearToBring(shows)
-  const polls = pollsOnHome(shows, useSession().memberId)
+  const { memberId } = useSession()
+  const polls = pollsOnHome(shows, memberId)
+  const later = next ? rehearsals.slice(1) : rehearsals
+  // Only of what was there at first: an answer must not move the row it was given in.
+  const [asksFirst] = useState(() => asksSomething(shows, later, memberId))
+  const isOneColumn = !useMediaQuery("(min-width: 64rem)")
+  const comingUp = (
+    <ComingUp
+      shows={shows}
+      rehearsals={later}
+      hasNext={next !== undefined}
+      hasFreeTime={hasUpcomingAvailability}
+    />
+  )
+  const isFirst = isOneColumn && asksFirst
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 md:gap-12">
@@ -331,14 +356,10 @@ function HomeContent({
         )}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-10 max-md:px-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        {isFirst && comingUp}
         <MySongs shows={shows} rehearsal={next} />
         <div className="grid content-start gap-10">
-          <ComingUp
-            shows={shows}
-            rehearsals={next ? rehearsals.slice(1) : rehearsals}
-            hasNext={next !== undefined}
-            hasFreeTime={hasUpcomingAvailability}
-          />
+          {!isFirst && comingUp}
           <GearLater gear={gear} />
           <YourShows shows={shows} />
         </div>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type Ref } from "react"
+import { useEffect, useState, type FormEvent, type Ref } from "react"
 import { Link } from "react-router-dom"
 
 import { useAskToJoinMutation } from "@/app/api/endpoints/join-requests"
@@ -14,7 +14,7 @@ import { readDraft, useDraft } from "@/hooks/use-draft"
 import { useFormat } from "@/hooks/use-format"
 import { chatLinks } from "@/lib/chat-links"
 import { inAppHere } from "@/lib/in-app-browser"
-import { problemMessage } from "@/lib/problem"
+import { isApiError, problemMessage } from "@/lib/problem"
 import { AccountLine } from "@/pages/public/account-line"
 import { PublicPage } from "@/pages/public/public-page"
 import { SignInBox } from "@/pages/public/sign-in-box"
@@ -135,6 +135,15 @@ function AskForm({
   )
   const { capabilities, note } = values
   useDraft(draftKey, values, capabilities.length > 0 || note !== "")
+  useEffect(() => {
+    // "You need a connection" is not true any more. What else went wrong stays there.
+    const goOn = () =>
+      setFailure((old: unknown) =>
+        isApiError(old) && old.offline ? null : old
+      )
+    window.addEventListener("online", goOn)
+    return () => window.removeEventListener("online", goOn)
+  }, [])
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()

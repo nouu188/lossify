@@ -155,7 +155,7 @@ export const shared: CoreTexts["shared"] = {
     answerBy: ({ day }) => `Hạn trả lời: ${day ? dayInside(day) : "hôm nay"}`,
     question: "Giờ nào bạn đến được?",
     longer: ({ before, now }) =>
-      `Buổi tập dài thêm, từ ${minutes(before)} thành ${minutes(now)}, nên cần trả lời lại.`,
+      `Buổi tập dài thêm, từ ${minutes(before)} lên ${minutes(now)}, nên cần trả lời lại.`,
     whoSees: "Người tập cùng xem được câu trả lời của bạn.",
     answers: { yes: "Đến được", late: "Đến muộn", no: "Không đến được" },
     said: {

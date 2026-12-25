@@ -18,7 +18,7 @@ import { useTexts } from "@/texts"
 /** For whoever runs it: how many have answered, and everybody's name to write down what they say. */
 export function PollAnswers({
   poll,
-  ctx: { now, memberById, slotsByMember },
+  ctx: { now, memberById, slotsByMember, mayWriteDown },
   open,
   onToggle,
 }: {
@@ -141,24 +141,15 @@ export function PollAnswers({
                 </span>
               </h5>
               <ul className="mt-2 flex flex-wrap items-start gap-2 max-sm:grid">
-                {members.map(({ memberId, name, avatarUrl }) => (
-                  <li key={memberId} className="max-w-full">
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        setAsking({
-                          memberId,
-                          queue: silent.map((p) => p.memberId),
-                        })
-                      }
-                      className="h-auto min-h-10 max-w-full justify-start gap-2 rounded-2xl bg-background py-1 pr-3.5 pl-2 text-left whitespace-normal max-sm:w-full pointer-coarse:min-h-11"
-                    >
+                {members.map(({ memberId, name, avatarUrl }) => {
+                  const person = (
+                    <>
                       <MemberAvatar
                         name={name}
                         avatarUrl={avatarUrl}
                         size="sm"
                       />
-                      <span className="min-w-0">
+                      <span className="min-w-0 text-left">
                         <span className="block leading-tight break-words">
                           {name}
                           {memberId === meId && ` ${t.common.you}`}
@@ -167,12 +158,34 @@ export function PollAnswers({
                           {detailOf(memberId)}
                         </span>
                       </span>
-                      <span className="sr-only">
-                        , {t.rehearsals.answers.writeDown}
-                      </span>
-                    </Button>
-                  </li>
-                ))}
+                    </>
+                  )
+                  return (
+                    <li key={memberId} className="max-w-full">
+                      {mayWriteDown ? (
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            setAsking({
+                              memberId,
+                              queue: silent.map((p) => p.memberId),
+                            })
+                          }
+                          className="h-auto min-h-10 max-w-full justify-start gap-2 rounded-2xl bg-background py-1 pr-3.5 pl-2 text-left whitespace-normal max-sm:w-full pointer-coarse:min-h-11"
+                        >
+                          {person}
+                          <span className="sr-only">
+                            , {t.rehearsals.answers.writeDown}
+                          </span>
+                        </Button>
+                      ) : (
+                        <span className="flex items-center gap-2 py-1 pr-3 text-sm">
+                          {person}
+                        </span>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             </section>
           ))}

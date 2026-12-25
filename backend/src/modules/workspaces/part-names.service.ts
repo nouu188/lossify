@@ -129,6 +129,7 @@ export class PartNamesService {
         actor: ctx.viewer,
       });
       return {
+        names,
         people: people.map((p) => p.id),
         shows: new Set(songs.map((song) => song.spaceId)),
         lists,
@@ -138,7 +139,7 @@ export class PartNamesService {
       };
     });
     if (!done) return { undoable: [], changed: false };
-    this.undo.outdateParts(workspaceId);
+    this.undo.renameParts(workspaceId, done.names);
     this.publish(ctx, workspaceId, done);
     return { undoable: done.undoable, changed: true };
   }

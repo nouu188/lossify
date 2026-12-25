@@ -43,7 +43,7 @@ export const people: ShowTexts["people"] = {
 
   search: {
     label: "Tìm người theo tên, giọng hát hoặc nhạc cụ",
-    placeholder: "Tên hoặc nhạc cụ",
+    placeholder: "Tìm theo tên",
     byName: "Theo tên",
     bySongs: "Nhiều bài nhất",
     order: ({ chosen }) => `${chosen}, thứ tự sắp xếp`,
@@ -77,6 +77,8 @@ export const people: ShowTexts["people"] = {
     you: "(bạn)",
     admin: "Người phụ trách",
     noParts: "Chưa chọn giọng hát, nhạc cụ",
+    invited: ({ parts }) =>
+      ["Đã mời, chưa tham gia", parts.join(", ")].filter(Boolean).join(". "),
     songs: ({ songs, isOver }) => {
       if (songs > 0) return count(songs, "bài")
       return isOver ? "Không có bài" : "Chưa có bài"
@@ -113,9 +115,6 @@ export const people: ShowTexts["people"] = {
     title: "Bài hát",
     what: "bài hát",
     ideas: "Bài đề xuất",
-    noneYet: "Chưa có bài nào.",
-    noneYetForMe: "Bạn chưa có bài nào.",
-    none: "Không có bài nào",
     needPeople: (songs) => `${count(songs, "bài")} chưa đủ người`,
     change: ({ song }) => `Đổi người nhận bài ${song}`,
   },
@@ -128,7 +127,6 @@ export const people: ShowTexts["people"] = {
   },
   freeTime: {
     what: "giờ rảnh",
-    none: "Chưa điền cho 2 tuần tới.",
     more: (days) => `và ${count(days, "ngày")} khác`,
     times: (times) =>
       all(

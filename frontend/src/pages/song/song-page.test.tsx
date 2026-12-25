@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { api } from "@/app/api/base-api"
 import { store } from "@/app/store"
+import { Toaster } from "@/components/ui/toast"
 import type { SongDto } from "@/contracts/api"
 import {
   PictureDockContext,
@@ -22,6 +23,7 @@ import { AN, makeSong, MEMBERS, NGOC } from "@/pages/song/song.fixture"
 import SongPage from "@/pages/song/song-page"
 import { json, stubApi } from "@/test/api"
 
+let hasSignal = true
 const by = (memberId: string) =>
   makeSong({ proposedBy: { memberId, name: "x" } })
 
@@ -52,6 +54,7 @@ async function open(
         user: { id: "u" },
         memberships: [{ workspaceId: "w", memberId: AN, parts: ["Bass"] }],
       })
+    if (!hasSignal) throw new TypeError("Failed to fetch")
     if (request.method === "PUT") return json({ ...song, version: 4 })
     if (pathname.endsWith("/songs")) return json([song])
     if (pathname.endsWith("/members")) return json(MEMBERS)
@@ -73,6 +76,7 @@ async function open(
       <PictureDockContext value={dock}>
         <RouterProvider router={router} />
       </PictureDockContext>
+      <Toaster />
     </Provider>
   )
   await screen.findByRole("heading", { level: 1, name: song.title })
@@ -185,4 +189,21 @@ describe("sheet music", () => {
       "https://example.org/chords"
     )
   })
+})
+
+it("offers another try when how ready somebody is was not saved", async () => {
+  const requests = await open(
+    makeSong({
+      takes: [{ memberId: AN, liked: false, readiness: null }],
+    } as Partial<SongDto>),
+    { inSetlist: true }
+  )
+  const saves = () => requests.filter((r) => r.method === "PATCH")
+  hasSignal = false
+  fireEvent.click(await screen.findByRole("radio", { name: /Ready$/ }))
+  const again = await screen.findByRole("button", { name: "Try again" })
+  hasSignal = true
+  fireEvent.click(again)
+  await waitFor(() => expect(saves()).toHaveLength(2))
+  expect(await saves()[1].json()).toEqual({ readiness: "ready" })
 })

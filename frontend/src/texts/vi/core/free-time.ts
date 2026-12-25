@@ -58,6 +58,10 @@ const onDays = ({ weeks, days }: HelpedDays) =>
     )
     .join("; ")}`
 
+/** In front of “giờ rảnh”. */
+const changed = (changes: number) =>
+  changes > 1 ? `${count(changes, "thay đổi")} về ` : ""
+
 export const freeTime: CoreTexts["freeTime"] = {
   what: "giờ rảnh",
   how: ({ isTouch }) =>
@@ -69,9 +73,10 @@ export const freeTime: CoreTexts["freeTime"] = {
       ? `Giờ ở đây tính theo múi giờ ${zone} (${offset}).`
       : `Giờ ở đây tính theo giờ Việt Nam (${offset}).`,
   saved: "Đã lưu",
-  notSaved: ({ name }) => `Chưa lưu được giờ rảnh${whose(name)}.`,
-  offline: ({ name }) =>
-    `Không có mạng nên chưa lưu được giờ rảnh${whose(name)}.`,
+  notSaved: ({ name, changes = 1 }) =>
+    `Chưa lưu được ${changed(changes)}giờ rảnh${whose(name)}.`,
+  offline: ({ name, changes = 1 }) =>
+    `Không có mạng nên chưa lưu được ${changed(changes)}giờ rảnh${whose(name)}.`,
 
   which: "Tuần nào?",
   week: (n) => ["Tuần này", "Tuần sau"][n] ?? `${count(n, "tuần")} nữa`,

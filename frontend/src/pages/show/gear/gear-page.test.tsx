@@ -862,7 +862,7 @@ it("says it in Vietnamese", async () => {
     screen.getByText("Mang đến Hội trường A trước 18:00, Chủ nhật 10/1.")
   ).toBeVisible()
   expect(
-    screen.getByText("Ngày diễn đã đổi, nên mọi người trả lời lại.")
+    screen.getByText("Ngày diễn đã đổi, nên mọi người cần trả lời lại.")
   ).toBeVisible()
   expect(row("Guitar").getByText("chưa trả lời")).toBeVisible()
 })

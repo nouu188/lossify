@@ -48,11 +48,9 @@ import {
 import { BACKSTAGE, LIMITS } from "@/contracts/constants"
 import { why } from "@/contracts/problems"
 import {
-  addDaysYmd,
   coverForShow,
   DAY,
   isOverForAdmins,
-  todayYmd,
   zonedParts,
   zonedToInstant,
 } from "@/contracts/logic"
@@ -168,7 +166,8 @@ function ShowForm({
     ? valuesFromShow(space, format.timeZone)
     : {
         name: "",
-        date: addDaysYmd(todayYmd(format.timeZone), 7),
+        // Most shows are planned weeks ahead: a day that is filled in here would be taken for the right one.
+        date: "",
         time: "19:30",
         venue: "",
         description: "",

@@ -25,6 +25,7 @@ import { FETCH } from '../src/modules/music/outbound.client';
 import type { Fetch } from '../src/modules/music/outbound.client';
 import { SortCleanupService } from '../src/modules/pictures/sort-cleanup.service';
 import { SortLooks } from '../src/modules/pictures/sort-looks';
+import { SortNames } from '../src/modules/pictures/sort-names';
 import { RealtimeHub } from '../src/modules/realtime/realtime.hub';
 import { resetDb } from './helpers/db';
 import { addPerson, createClub, createShow } from './helpers/factory';
@@ -798,10 +799,13 @@ describe('sorting the pictures of a show together (e2e)', () => {
       await save(outside.cookie, one, answers);
       await save(ha.cookie, other, answers);
     }
-    const events = publish.mock.calls.map(([event]) => event);
+    // The shows of the tests before may have something left to tell.
+    const events = publish.mock.calls
+      .map(([event]) => event)
+      .filter((event) => event.spaceId === show.id);
     // Ten seconds of rest after each. On a busy computer the answers take longer than that.
     const rests = Math.floor((Date.now() - from) / 10_000);
-    expect(events.length).toBeLessThanOrEqual(1 + rests);
+    expect(events.slice(1 + rests)).toEqual([]);
     await edit({ isStopped: true });
     app.get(RealtimeHub).publish({
       workspaceId: clubId,
@@ -1321,7 +1325,20 @@ describe('sorting the pictures of a show together (e2e)', () => {
       await read();
       await everything(an.cookie, 'best');
       google.mockClear();
-      delay = 20;
+      // Google answers once all nine have asked, however busy this computer is.
+      const reading = app.get(SortNames);
+      const of = reading.of.bind(reading);
+      const allAsked = new Promise<void>((done) => {
+        let count = 0;
+        jest.spyOn(reading, 'of').mockImplementation((asked) => {
+          if (++count === 9) done();
+          return of(asked);
+        });
+      });
+      google.mockImplementationOnce(async (asked) => {
+        await allAsked;
+        return answer(asked as URL);
+      });
       const names = async (who: string, only = 'best') => {
         const path = url(`/sort/names?only=${only}`);
         const res = await http(app, who).get(path).expect(200);

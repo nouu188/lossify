@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { json } from 'express';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import type { Env } from '../config/env';
 import { because } from '../contracts/problems';
@@ -58,6 +59,25 @@ export function originCheck(env: Env): RequestHandler {
         traceId: req.traceId,
       }),
     );
+  };
+}
+
+/** A phone in a full hall can pause for some seconds. One that says nothing for this long in the middle of a body has gone. */
+export const SILENT_MS = 20_000;
+
+/**
+ * Reads JSON. Nobody listens when the sender falls silent, so Node closes the connection. That ends with the body: an answer may
+ * take longer.
+ */
+export function jsonBody(silentMs = SILENT_MS): RequestHandler {
+  const read = json({ limit: '100kb', inflate: false });
+  return (req, res, next) => {
+    if (!req.is('application/json')) return read(req, res, next);
+    req.setTimeout(silentMs);
+    read(req, res, (err) => {
+      req.setTimeout(0);
+      next(err);
+    });
   };
 }
 

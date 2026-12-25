@@ -4,10 +4,17 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 
 import { InkContext } from "@/components/ui/ink"
+import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
 
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+function Popover(props: PopoverPrimitive.Root.Props) {
+  const { root, back } = useLayer(props)
+  return (
+    <>
+      {back}
+      <PopoverPrimitive.Root data-slot="popover" {...props} {...root} />
+    </>
+  )
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {

@@ -30,7 +30,7 @@ export function TimeZoneField({
         aria-labelledby="time-zone-label time-zone-value"
         aria-describedby="time-zone-hint"
         onClick={() => setChoosing(true)}
-        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-input bg-background px-3 py-1.5 text-left transition-colors outline-none hover:border-foreground/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-input bg-background px-3 py-1.5 text-left transition-colors outline-none hover:border-foreground/50 focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground"
       >
         <span id="time-zone-value" className="min-w-0 flex-1">
           <span className="block">{city}</span>

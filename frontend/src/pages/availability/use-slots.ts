@@ -60,28 +60,27 @@ interface Edit extends FreeTimeChange {
 }
 
 /**
- * What could not be saved, as long as a message offers to try again. Whatever is marked after it is the later word about
+ * What could not be saved, as long as a message offers to try again: one for each person, however often it fails, so
+ * that "Try again" takes all of it along. Whatever is marked after it is the later word about
  * the same hours, and "Try again" must not take that back. Not in the hook: the message is there longer than the page.
  */
-const unsaved = new Set<{
-  memberId: string
-  edits: FreeTimeChange[]
-  close: () => void
-}>()
+const unsaved = new Map<
+  string,
+  { edits: FreeTimeChange[]; close: () => void }
+>()
 
 /** These hours have been marked again, or cleared. */
 function forgetUnsaved(memberId: string, { add, remove }: FreeTimeChange) {
+  const lost = unsaved.get(memberId)
+  if (!lost) return
   const hours = [...add, ...remove]
-  for (const lost of unsaved) {
-    if (lost.memberId !== memberId) continue
-    lost.edits = lost.edits
-      .map((edit) => ({
-        add: subtractIntervals(edit.add, hours),
-        remove: subtractIntervals(edit.remove, hours),
-      }))
-      .filter(({ add, remove }) => add.length + remove.length > 0)
-    if (lost.edits.length === 0) lost.close()
-  }
+  lost.edits = lost.edits
+    .map((edit) => ({
+      add: subtractIntervals(edit.add, hours),
+      remove: subtractIntervals(edit.remove, hours),
+    }))
+    .filter(({ add, remove }) => add.length + remove.length > 0)
+  if (lost.edits.length === 0) lost.close()
 }
 
 /**
@@ -177,16 +176,23 @@ export function useSlots(range: RangeQuery, person?: PersonRefDto) {
       }
       setStatus("saved")
     } catch (error) {
+      const failed = queue.current
+      queue.current = []
+      for (const { onLost } of failed) onLost?.()
+      const before = mayWorkLater(error) && unsaved.get(whose.memberId)
+      const lost = {
+        edits: before ? [...before.edits, ...failed] : failed,
+        close: () => {},
+      }
       const t = textsNow().freeTime
-      const name = person?.name ?? null
+      const what = {
+        name: person?.name ?? null,
+        changes: lost.edits.length,
+      }
       const message =
         isApiError(error) && error.offline
-          ? t.offline({ name })
-          : problemMessage(error, t.notSaved({ name }))
-      const edits = queue.current
-      queue.current = []
-      for (const { onLost } of edits) onLost?.()
-      const lost = { memberId: whose.memberId, edits, close: () => {} }
+          ? t.offline(what)
+          : problemMessage(error, t.notSaved(what))
       const retry = () => {
         // The button can be pressed a second time while the message fades.
         const { edits } = lost
@@ -195,10 +201,14 @@ export function useSlots(range: RangeQuery, person?: PersonRefDto) {
       }
       // A toast, because the board is taller than a phone: a message above it would be out of sight.
       if (mayWorkLater(error)) {
-        unsaved.add(lost)
+        if (before) before.close()
+        unsaved.set(whose.memberId, lost)
         lost.close = notify.error(message, {
           retry,
-          onClose: () => unsaved.delete(lost),
+          // The message before it goes while this one comes.
+          onClose: () =>
+            unsaved.get(whose.memberId) === lost &&
+            unsaved.delete(whose.memberId),
         })
       } else notify.error(message)
       setStatus("idle")

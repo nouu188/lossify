@@ -34,6 +34,12 @@
 .cam-image {
   aspect-ratio: var(--r);
 }
+/* With large letters a low screen would leave the sentence a strip of a few letters. */
+@media (orientation: portrait) {
+  .cam-print:has(.cam-says) {
+    min-width: min(100vw - 2rem, 13rem);
+  }
+}
 .cam-image > :is(video, canvas) {
   position: absolute;
   inset: 0;

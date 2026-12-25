@@ -35,7 +35,6 @@ export function PersonFreeTime({
   // One more line is no longer than the one that would count it.
   const shown = days?.slice(0, days.length === SHOWN + 1 ? SHOWN + 1 : SHOWN)
   const more = (days?.length ?? 0) - (shown?.length ?? 0)
-  const none = days?.length === 0
   const { byOther, byThem } = t.freeTime.fill
   const saidBy = help
     ? byOther({
@@ -45,6 +44,8 @@ export function PersonFreeTime({
     : isMe
       ? null
       : byThem({ name: person.name })
+  // Said above, in the sentence about the person.
+  if (days?.length === 0) return null
   return (
     <PersonSection title={t.common.pages.freeTime}>
       <QueryState
@@ -55,27 +56,23 @@ export function PersonFreeTime({
         onRetry={onRetry}
         skeleton={<Skeleton className="h-6" />}
       >
-        {none ? (
-          <p>{words.none}</p>
-        ) : (
-          <ul className="grid gap-1">
-            {shown?.map((day) => (
-              <li
-                key={day.ymd}
-                className="flex flex-wrap justify-between gap-x-4"
-              >
-                {format.dayShort(new Date(day.times[0].start).toISOString())}
-                <span className="text-muted-foreground">
-                  {words.times(hoursOf(day, format.timeZone))}
-                </span>
-              </li>
-            ))}
-            {more > 0 && (
-              <li className="text-muted-foreground">{words.more(more)}</li>
-            )}
-          </ul>
-        )}
-        {!none && saidBy && (
+        <ul className="grid gap-1">
+          {shown?.map((day) => (
+            <li
+              key={day.ymd}
+              className="flex flex-wrap justify-between gap-x-4"
+            >
+              {format.dayShort(new Date(day.times[0].start).toISOString())}
+              <span className="text-muted-foreground">
+                {words.times(hoursOf(day, format.timeZone))}
+              </span>
+            </li>
+          ))}
+          {more > 0 && (
+            <li className="text-muted-foreground">{words.more(more)}</li>
+          )}
+        </ul>
+        {saidBy && (
           <p className="mt-1 text-sm text-pretty wrap-anywhere text-muted-foreground">
             {saidBy}
           </p>

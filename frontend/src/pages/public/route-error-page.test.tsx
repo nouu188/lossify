@@ -26,15 +26,23 @@ afterEach(() => {
 })
 
 describe("RouteErrorPage", () => {
-  it("says that a page needs a connection when the device is offline", async () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
-    openBroken(CODE_MISSING)
-    expect(
-      await screen.findByRole("heading", {
-        name: "This page needs a connection",
-      })
-    ).toBeInTheDocument()
-  })
+  it.each([
+    CODE_MISSING,
+    "error loading dynamically imported module: /assets/me-page.js",
+    "Importing a module script failed.",
+    "Unable to preload CSS for /assets/camera-page.css",
+  ])(
+    "says that a page needs a connection when the device is offline: %s",
+    async (message) => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)
+      openBroken(message)
+      expect(
+        await screen.findByRole("heading", {
+          name: "This page needs a connection",
+        })
+      ).toBeInTheDocument()
+    }
+  )
 
   it("offers a reload when the code is missing for another reason", async () => {
     openBroken(CODE_MISSING)

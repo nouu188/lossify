@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom"
 
 import type { Over, ViewState } from "@/hooks/use-view-params"
+import { stepBack } from "@/lib/step-back"
 
 const overOf = (state: unknown) => (state as ViewState | null)?.over
 
@@ -45,6 +46,6 @@ export function useOverEntry() {
     /** What lies over the page in this entry. After a reload: nothing. */
     over: mark?.visit === performance.timeOrigin ? mark.what : undefined,
     put,
-    leave: () => void navigate(-1),
+    leave: () => stepBack(navigate),
   }
 }

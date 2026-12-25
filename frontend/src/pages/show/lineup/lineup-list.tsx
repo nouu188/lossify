@@ -85,14 +85,18 @@ function SectionDrop({
 }
 
 export function EmptySection({
-  context: { canManage, isOver },
+  context: { canDrag, songs, isOver },
 }: {
   context: LineupContext
 }) {
   const words = useTexts("show").lineup.section
   return (
     <p className="py-3 text-sm text-muted-foreground">
-      {isOver ? words.past : canManage ? words.emptyHowTo : words.empty}
+      {isOver
+        ? words.past
+        : canDrag && songs.length > 0
+          ? words.emptyHowTo
+          : words.empty}
     </p>
   )
 }

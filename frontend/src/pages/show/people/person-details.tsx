@@ -22,8 +22,8 @@ import {
 import { useTexts } from "@/texts"
 
 /**
- * "How is Linh doing?" The answer in one sentence, then what it is made of. What to do about something stands right
- * where it is said. Rehearsals, free time and the messages are for show admins only.
+ * "How is Linh doing?" The answer in one sentence, then what it is made of. What is missing stands in the sentence only,
+ * and what to do about something right where it is said. Rehearsals, free time and the messages are for show admins only.
  */
 export function PersonDetails({
   id,
@@ -65,9 +65,7 @@ export function PersonDetails({
     )
 
   const unanswered = rehearsals?.filter(({ answer }) => !answer) ?? []
-  // Nobody has to say when they are free before there is something to rehearse with them.
-  const owesFreeTime =
-    seesPlans && free?.length === 0 && (lineupSongs?.length ?? 0) > 0
+  const owesFreeTime = seesPlans && free?.length === 0
   const { home, rehearsals: answerAt, freeTime: markAt } = chatLinks
 
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
@@ -92,7 +90,7 @@ export function PersonDetails({
             isOver,
           })}
         </p>
-        {!isMe && seesPlans && (
+        {!isMe && canManage && (
           <div className="flex flex-wrap gap-2 empty:hidden">
             {(unanswered.length > 0 || owesFreeTime) && (
               <CopyButton
@@ -114,17 +112,17 @@ export function PersonDetails({
               />
             )}
             {/* Always here, also when there is free time already: whoever has just filled it in finds it again. */}
-            {free && (
+            {seesPlans && free && (
               <FillFreeTimeButton
                 people={[person]}
                 kind={free.length === 0 ? "full" : "change"}
                 fallbackFocus={() => nameButton.current}
               />
             )}
+            {person.capabilities.length === 0 && (
+              <PersonParts person={person} />
+            )}
           </div>
-        )}
-        {canManage && !isMe && person.capabilities.length === 0 && (
-          <PersonParts person={person} />
         )}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-14 gap-y-6 lg:grid-cols-2">

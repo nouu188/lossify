@@ -189,7 +189,7 @@ describe('UndoMemory', () => {
     expect(find(tam, () => false)).toBeNull();
     expect(find(about({ memberId: 'an' }))).toBeNull();
     expect(undo.find('gear', tam, () => true)).toBeNull();
-    undo.outdateParts('club');
+    undo.renameParts('club', new Map());
     expect(find()).toBeNull();
 
     const next = undo.keep('removed-parts', tam, 'tam', parts);
@@ -207,8 +207,8 @@ describe('UndoMemory', () => {
     const none = { songs: [], inShow: new Map<string, number>() };
     const part = undo.keep('removed-parts', own, 'tam', none);
     const removal = keep();
-    undo.outdateParts('other');
-    undo.outdateParts('club');
+    undo.renameParts('other', new Map());
+    undo.renameParts('club', new Map());
     const used = [
       undo.use('gear', own, thing.undoId, () => Promise.resolve()),
       undo.use('removed-parts', own, part.undoId, () => Promise.resolve()),
@@ -216,6 +216,23 @@ describe('UndoMemory', () => {
     for (const use of used)
       await expect(use).rejects.toMatchObject({ status: 409 });
     await expect(use(removal)).resolves.toBe(lost);
+  });
+
+  it('brings a deleted song back with the names that its parts have by then', async () => {
+    const subject = { workspaceId: 'club', spaceId: 'show', songId: 'a' };
+    const part = (name: string) => ({ id: name, name, memberIds: ['an'] });
+    const song = { parts: [part('Trống'), part('Sáo trúc')] };
+    const data = { song, takes: [] } as unknown as UndoData['deleted-song'];
+    const { undoId } = undo.keep('deleted-song', subject, 'tam', data);
+    undo.renameParts('other', new Map([['trống', 'Percussion']]));
+    undo.renameParts('club', new Map([['trống', 'Drums']]));
+    const back = await undo.use('deleted-song', subject, undoId, (kept) =>
+      Promise.resolve(kept.song.parts),
+    );
+    expect(back).toEqual([
+      { id: 'Trống', name: 'Drums', memberIds: ['an'] },
+      part('Sáo trúc'),
+    ]);
   });
 
   it('is not outdated by what the person who can use it says about themselves', async () => {

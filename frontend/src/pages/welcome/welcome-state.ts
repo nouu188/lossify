@@ -1,4 +1,4 @@
-import type { MembershipDto } from "@/contracts/api"
+import type { HomeDto, MembershipDto } from "@/contracts/api"
 
 /** Welcome is shown once, and can be skipped for good. */
 const skippedKey = (memberId: string) => `Lossify.welcome.skipped.${memberId}`
@@ -25,5 +25,18 @@ export function needsWelcome(membership: MembershipDto): boolean {
   return (
     (membership.capabilities.length === 0 || membership.partsBy !== null) &&
     !isWelcomeSkipped(membership.memberId)
+  )
+}
+
+/**
+ * Another device knows nothing of a Welcome that was finished on the first one. Whoever has marked free time, or runs a
+ * club that has a show, has been here before. Free time from an admin says nothing about that until they agree to it.
+ */
+export function hasBeenHere(
+  home: Pick<HomeDto, "hasUpcomingAvailability" | "freeTimeHelp">,
+  runsShows: boolean
+): boolean {
+  return (
+    runsShows || (home.hasUpcomingAvailability && home.freeTimeHelp === null)
   )
 }

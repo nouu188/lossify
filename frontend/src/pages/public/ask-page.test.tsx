@@ -68,6 +68,7 @@ interface Server {
   isMember: boolean
   /** Of the next request to join. */
   refusal: Response | null
+  hasSignal: boolean
 }
 
 /** The page with a small server behind it, whose state a test may change while it is open. */
@@ -79,6 +80,7 @@ function open(first: Partial<Server> = {}) {
     isOpen: true,
     isMember: false,
     refusal: null,
+    hasSignal: true,
     ...first,
   }
   const preview = (): JoinPreviewDto => ({
@@ -122,6 +124,7 @@ function open(first: Partial<Server> = {}) {
       return new Response(null, { status: 204 })
     }
     if (path === "join/abc/request") {
+      if (!server.hasSignal) throw new TypeError("Failed to fetch")
       if (server.refusal) return server.refusal.clone()
       if (server.isOpen) server.request = WAITING
       return json(preview())
@@ -262,6 +265,23 @@ describe("asking to join", () => {
     server.isOpen = false
     await press("Ask to join")
     await screen.findByText("The club isn't taking new requests right now.")
+  })
+
+  it("asks for a connection only for as long as there is none", async () => {
+    const { server } = open({ hasSignal: false })
+    await press("Ask to join")
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You're offline. Try again when you're connected."
+    )
+    server.hasSignal = true
+    fireEvent(window, new Event("online"))
+    expect(screen.queryByRole("alert")).toBeNull()
+    server.refusal = json({ status: 503, code: "x", title: "x" }, 503)
+    await press("Ask to join")
+    const said = (await screen.findByRole("alert")).textContent
+    // Something else went wrong: a connection does not change that.
+    fireEvent(window, new Event("online"))
+    expect(screen.getByRole("alert")).toHaveTextContent(said!)
   })
 })
 

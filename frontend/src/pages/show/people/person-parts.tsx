@@ -11,18 +11,20 @@ export function PersonParts({ person }: { person: SpaceMemberDto }) {
   const { name, capabilities, partsBy, partsOpen } = person
   const none = capabilities.length === 0
   const words = t.people.parts
+  // Their row has just said that there are none.
+  if (none && !partsOpen) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <p className="min-w-40 flex-1">
-        {none ? t.people.row.noParts : words.can(capabilities)}
-        {!none && (
+      {!none && (
+        <p className="min-w-40 flex-1">
+          {words.can(capabilities)}
           <span className="block text-sm text-muted-foreground">
             {partsBy
               ? words.chosenBy({ by: writerName(t, partsBy) })
               : words.choseThese({ name })}
           </span>
-        )}
-      </p>
+        </p>
+      )}
       {partsOpen && (
         <Button variant="outline" size="sm" onClick={() => chooseParts(person)}>
           {none ? words.choose : words.change}

@@ -177,6 +177,22 @@ it("opens a copy that was saved before songs had a tempo", () => {
   ).not.toBeInTheDocument()
 })
 
+it("puts the note about the saved copy below the buttons on a phone once the clock runs beside it", () => {
+  render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <Stage spaceId="s" lineup={lineup([song(1)])} savedAt={1} />
+      </MemoryRouter>
+    </Provider>
+  )
+  const note = screen.getByText(/^Saved copy from/)
+  expect(note).not.toHaveClass("@min-3xs:@max-md:absolute")
+  fireEvent.click(screen.getByRole("button", { name: "Start the clock" }))
+  expect(screen.getByText(/^Saved copy from/)).toHaveClass(
+    "@min-3xs:@max-md:absolute"
+  )
+})
+
 it("prints a time without a tempo, which is nothing to count from", () => {
   open(lineup([song(1, { tempo: null, meter: "3/4" })]))
   expect(screen.getByText("3/4")).toBeInTheDocument()

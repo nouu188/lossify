@@ -98,6 +98,7 @@ export function PictureFull({
   return (
     <Dialog
       open
+      hasEntry
       onOpenChange={(open) => !open && onClose()}
       disablePointerDismissal
     >

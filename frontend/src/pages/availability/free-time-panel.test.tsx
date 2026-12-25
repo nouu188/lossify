@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { store } from "@/app/store"
 import { Toaster } from "@/components/ui/toast"
 import type { PersonRefDto } from "@/contracts/api"
+import { notify } from "@/lib/notify"
 import { NOW } from "@/lib/overview.fixture"
 import {
   aHelp,
@@ -40,6 +41,8 @@ beforeEach(() => {
   }))
 })
 afterEach(() => {
+  // What was not saved lives as long as its message.
+  act(() => notify.clear())
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()

@@ -29,6 +29,7 @@ export const aPerson = (
   partsBy: null,
   partsOpen: false,
   role: "member",
+  isInvited: false,
   ...more,
 })
 

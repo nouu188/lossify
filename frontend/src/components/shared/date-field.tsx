@@ -8,7 +8,6 @@ import {
   type Ref,
 } from "react"
 
-import { CloseOnBack } from "@/components/shared/close-on-back"
 import {
   placeCalendar,
   type CalendarPlace,
@@ -247,7 +246,6 @@ export function DateField({
           // The tint of an ink is mixed with what it lies on.
           className="w-[clamp(19.25rem,var(--anchor-width),22rem)] gap-0 p-2 [--background:var(--popover)] pointer-coarse:w-[clamp(20.25rem,max(var(--anchor-width),100vw-2.5rem),24rem)]"
         >
-          <CloseOnBack onBack={() => setIsOpen(false)} />
           {place?.over && (
             <p className="px-2 pt-1 text-muted-foreground">{place.over}</p>
           )}

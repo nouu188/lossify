@@ -1116,6 +1116,7 @@ describe('club & shows (e2e)', () => {
           partsBy: null,
           partsOpen: true,
           role: 'member',
+          isInvited: false,
         },
       ]);
       const promoted = await manager.patch(`${path}/${carol.member.id}`, {

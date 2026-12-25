@@ -351,6 +351,12 @@ export function calledMemberIds(
   return [...ids].sort()
 }
 
+/** What is rehearsed: with the whole show every song of the setlist, also one that comes in later. */
+export const rehearsedSongIds = (
+  rehearsal: { fullCast: boolean; songIds: string[] },
+  lineupIds: string[],
+): string[] => (rehearsal.fullCast ? lineupIds : rehearsal.songIds)
+
 /** Everyone on at least one part of the song, each once, in part order. */
 export function peopleOnSong(parts: SongPart[]): string[] {
   return [...new Set(parts.flatMap((p) => p.memberIds))]
@@ -401,17 +407,20 @@ export function showNeeds<
   /** People in the show. */
   members: P[]
   /** Also those whose time is being chosen, with the end of the last time that is possible. */
-  rehearsals: { endsAt: string | Date; songIds: string[] }[]
+  rehearsals: { endsAt: string | Date; fullCast: boolean; songIds: string[] }[]
   /** Who marked any free time for the next FREE_DAYS_AHEAD days. null = not known yet, so nobody is named. */
   withFreeTime: ReadonlySet<string> | null
   now: number
 }): { needPeople: S[]; incomplete: S[]; notRehearsed: S[]; noFreeTime: P[] } {
   const { withFreeTime } = show
   const songById = new Map(show.songs.map((s) => [s.id, s]))
-  const lineup = lineupSongIds(show.lineup).flatMap((id) => songById.get(id) ?? [])
+  const lineupIds = lineupSongIds(show.lineup)
+  const lineup = lineupIds.flatMap((id) => songById.get(id) ?? [])
   const onSongs = new Set(lineup.flatMap((s) => peopleOnSong(s.parts)))
   const planned = new Set(
-    show.rehearsals.filter((r) => new Date(r.endsAt).getTime() > show.now).flatMap((r) => r.songIds),
+    show.rehearsals
+      .filter((r) => new Date(r.endsAt).getTime() > show.now)
+      .flatMap((r) => rehearsedSongIds(r, lineupIds)),
   )
   return {
     needPeople: lineup.filter((s) => needsPeople(s.parts)),

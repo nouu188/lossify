@@ -236,6 +236,20 @@ describe('Access (e2e)', () => {
         },
       );
   };
+  /** Set, and ahead in every show, also in the one that is over. Nobody has answered it. */
+  const theOneAhead = (who: Who) => ({ rehearsalId: at(who).justSet.id });
+  const undoReplyAhead = (who: Who) => {
+    const { ids, justSet } = at(who);
+    const { workspaceId, spaceId, memberId } = ids;
+    return app
+      .get(UndoMemory)
+      .keep(
+        'replaced-reply',
+        { workspaceId, spaceId, memberId, rehearsalId: justSet.id },
+        memberId,
+        { before: null, writtenAt: null, rehearsal: justSet },
+      );
+  };
   const undoDeletion = (who: Who) => {
     const { ids, deleted } = at(who);
     const { workspaceId, spaceId, memberId } = ids;
@@ -841,17 +855,28 @@ describe('Access (e2e)', () => {
       expect: [401, 404, 404, 200, 200, 403, 403],
     },
     [`DELETE ${SHOW}/rehearsals/:rehearsalId/me/note`]: { expect: show(200) },
-    // Nor is one written down for somebody else after that.
-    [`PUT ${SHOW}/rehearsals/:rehearsalId/replies/:memberId`]: {
-      body: { reply: 'yes' },
-      expect: planner(200),
-    },
+    // Nor is one written down for somebody else after that, or after the show: its rehearsal can still be ahead.
+    [`PUT ${SHOW}/rehearsals/:rehearsalId/replies/:memberId`]: [
+      { body: { reply: 'yes' }, expect: planner(200) },
+      {
+        name: 'of one that is ahead',
+        body: { reply: 'yes' },
+        ids: theOneAhead,
+        expect: planner(200),
+      },
+    ],
     [`POST ${SHOW}/rehearsals/:rehearsalId/replies/:memberId/restore`]: [
       { body: undoReply, expect: planner(200) },
       {
+        name: 'of one that is ahead',
+        body: undoReplyAhead,
+        ids: theOneAhead,
+        expect: planner(200),
+      },
+      {
         name: 'with an id that is not known',
         body: () => ({ undoId: randomUUID() }),
-        expect: showAdmin(404),
+        expect: planner(404),
       },
     ],
     [`DELETE ${SHOW}/rehearsals/:rehearsalId`]: { expect: showAdmin(204) },
@@ -935,19 +960,19 @@ describe('Access (e2e)', () => {
       {
         name: 'what the person set',
         body: (who) => undoSetTime(who),
-        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        ids: theOneAhead,
         expect: show(200),
       },
       {
         name: 'what the person set when they ran the show',
         body: (who) => undoSetTime(who, { asAdmin: true }),
-        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        ids: theOneAhead,
         expect: showAdmin(200),
       },
       {
         name: 'what somebody else set',
         body: (who) => undoSetTime(who, { by: at(who).ids.memberId }),
-        ids: (who) => ({ rehearsalId: at(who).justSet.id }),
+        ids: theOneAhead,
         expect: show(404),
       },
     ],

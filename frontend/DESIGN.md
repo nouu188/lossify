@@ -226,10 +226,12 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 
 - When nothing of the reader is ahead, Home stays warm: the poster is their last show, with the songs they were on, and "What's next" has the one step that helps. A club admin starts the next show, everybody marks free time or chooses parts if that is still missing.
 - What is over is a memory. It asks for nothing: no answers, no practice, no readiness, no empty places. A show is over once its day has passed (`useShowOver`). Then its pages have no solid button, to-do or reminder, and planning a rehearsal first asks whether the show has another date. Show admins can still correct everything.
-- One exception: sorting its pictures. It starts after the show, so its button is solid while pictures are left.
+- Two exceptions, both for its pictures: the solid button on the poster of the show leads to them, where stage view was before, and sorting them has a solid button while pictures are left.
+- A poster offers only what works: a show without songs has neither stage view nor a printed setlist, and its Setlist tab says how to begin instead of showing empty columns.
 - On Shows the last three keep their covers while nothing is ahead. Older ones are rows.
 - While nothing is ahead, the poster of the last show on Home leads to its pictures, if there are any, and to sorting them while some are left. While something is ahead, the first row of the past shows does, for two weeks after that show.
 - An invitation to another club stands on top of Home, not only on Me. Below it stands what an admin has changed in the reader's free time. Both are there whatever Home is about.
+- On a phone the songs of the next rehearsal stand above the later rehearsals, unless one of those waits for an answer or clashes with another. Which comes first is decided once per visit.
 - "Later rehearsals" and "Also needed" say what follows. A heading is never only "Then".
 
 ## Search
@@ -262,7 +264,7 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 
 - No picker made by the browser: no `<input type="date">`, `type="time"`, `type="number"` or `<select>`. They look different on every device and write dates in the language of the browser.
 - Everything that holds one line has the same height, corner and surface (`components/ui/field.ts`), and everything that opens from it the same surface, shadow and row height. The list or the month stands under its field, above it near the lower edge.
-- A field with a mistake has a frame of 2 px in red, so that it is seen beside the frame of the focus.
+- A field with a mistake has a frame of 2 px in red, so that it is seen beside the frame of the focus. That one is as dark as the text and never in the ink, because the ink of a show can be red. Buttons and everything to choose from keep their focus in the ink.
 - The month looks like the one beside the rehearsals: weeks from Monday, today underlined, the chosen day full of the ink, a day with a rehearsal still to come tinted (`ink-mark`), the show day as its cover. Past days are quieter and can still be chosen. "Today" is there only when today is not in sight.
 - Nothing moves under the finger: the arrows stay where they are in every month. The month has as many rows as it needs, and where it hangs above its field always room for six.
 - The name of the month opens the twelve months of the year in the same box, and the arrows go by year then. From the open month, a day next autumn is four presses away.
@@ -272,7 +274,7 @@ All of them are framed by `ChartFigure`, and `Segments` draws the parts of a bar
 - A list of times shows about seven of them and opens with the chosen one in the middle. The rows at its ends are cut through their figures, which says that there are more. In a list of quarter hours or finer the full hours are bold, because that is what the eye looks for. "19", "1930" or "19:30" goes there, also while the list is closed.
 - An end that the form would refuse is not offered. One that has become impossible stays in its field and says so when the form is sent.
 - Under a date stands how far away it is, not the date once more.
-- Escape, Back, a press beside and a swipe close only what is open on top (`CloseOnBack`, `keepBehindList`), never the form behind it, and never press what lies under the finger.
+- Escape, Back, a press beside and a swipe close only what is open on top, never the form behind it, and never press what lies under the finger. Every wrapper in `components/ui` does it by itself (`useLayer`, `keepBehindList`): dialog, drawer, menu, list and popover. Two things are left to Back: the window of the quick answers on a computer, which stays beside the pages, and a picture on the whole screen, which has its own entry in the history (`hasEntry`). A button that goes back by itself uses `stepBack`, so that nothing that is just closing holds it up.
 
 ## Behaviour that must hold
 

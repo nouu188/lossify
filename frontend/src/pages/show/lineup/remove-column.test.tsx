@@ -377,7 +377,7 @@ it("does not ask again by itself while a song still has the part, wherever the s
   // Both go back to the ideas, with their parts.
   songIds = []
   await reload("Space")
-  await waitFor(() => expect(columns()).toEqual([]))
+  await screen.findByText("The setlist is empty")
   await reload("Songs")
   expect(removals).toHaveLength(1)
   expect(screen.queryByText(GONE)).toBeNull()

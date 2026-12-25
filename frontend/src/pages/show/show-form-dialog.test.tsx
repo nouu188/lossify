@@ -328,3 +328,22 @@ it("lets club admins give a show that is over a new date", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save show" }))
   await waitFor(() => expect(sent()).toBe(1))
 })
+
+it("leaves the date of a new show open, and asks for it", async () => {
+  const requests = stubApi(() => json([]))
+  render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <ShowFormDialog open onOpenChange={vi.fn()} wid="w" />
+      </MemoryRouter>
+    </Provider>
+  )
+  const date = await screen.findByLabelText("Date")
+  expect(date).toHaveValue("")
+  fireEvent.change(screen.getByLabelText("Show name"), {
+    target: { value: "Tình Ca" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Create show" }))
+  expect(await screen.findByText("Choose a date")).toBeVisible()
+  expect(requests.some(({ method }) => method === "POST")).toBe(false)
+})

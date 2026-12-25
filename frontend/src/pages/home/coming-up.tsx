@@ -9,10 +9,9 @@ import { useFormat } from "@/hooks/use-format"
 import { useNow } from "@/hooks/use-now"
 import { newsText, newsTone } from "@/lib/rehearsal-move"
 import { cn } from "@/lib/utils"
+import { LATER_ON_HOME } from "@/pages/home/asks-something"
 import { findCrossShowOverlaps } from "@/pages/home/rehearsal-overlaps"
 import { useTexts } from "@/texts"
-
-const MAX = 4
 
 /** Later rehearsals, with an answer for each, and a nudge when nobody can plan around the caller. */
 export function ComingUp({
@@ -47,7 +46,7 @@ export function ComingUp({
       )}
       {!isEmpty && (
         <ul className="@container/day mt-2 divide-y">
-          {rehearsals.slice(0, MAX).map((r) => {
+          {rehearsals.slice(0, LATER_ON_HOME).map((r) => {
             const clash = clashes.get(r.id) ?? []
             const news = newsText(t, r, now, format)
             return (

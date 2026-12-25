@@ -5,18 +5,29 @@ import { XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InkContext } from "@/components/ui/ink"
 import { keepBehindList } from "@/components/ui/press-beside"
+import { useLayer } from "@/components/ui/use-layer"
 import { cn } from "@/lib/utils"
 import { useTexts } from "@/texts"
 
-function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+function Dialog({
+  onOpenChange,
+  hasEntry = false,
+  ...props
+}: DialogPrimitive.Root.Props & {
+  /** It has an entry of its own in the history, and Back takes it away with that. */
+  hasEntry?: boolean
+}) {
+  const { root, back } = useLayer<DialogPrimitive.Root.ChangeEventDetails>({
+    open: props.open,
+    onOpenChange: (open, details) => {
+      if (!keepBehindList(open, details)) onOpenChange?.(open, details)
+    },
+  })
   return (
-    <DialogPrimitive.Root
-      data-slot="dialog"
-      onOpenChange={(open, details) => {
-        if (!keepBehindList(open, details)) onOpenChange?.(open, details)
-      }}
-      {...props}
-    />
+    <>
+      {!hasEntry && back}
+      <DialogPrimitive.Root data-slot="dialog" {...root} {...props} />
+    </>
   )
 }
 

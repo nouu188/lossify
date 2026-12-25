@@ -42,6 +42,7 @@ const person = (name: string, isAdmin: boolean): SpaceMemberDto => ({
   partsBy: null,
   partsOpen: false,
   role: isAdmin ? "admin" : "member",
+  isInvited: false,
 })
 const song = (songId: string, title: string, ...names: string[]) =>
   makeSong({
@@ -313,6 +314,18 @@ describe("the list", () => {
     await waitFor(() => expect(names()).toEqual(NAMES))
   })
 
+  it("says of somebody who is only invited that they have not joined, before what they can play", async () => {
+    open("", true, "Me", { linh: { isInvited: true } })
+    const row = (await name("Linh")).closest("li")!
+    expect(row).toHaveTextContent("Invited, not joined yet. Drums")
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    open("", true, "Me", { linh: { isInvited: true, capabilities: [] } })
+    const again = (await name("Linh")).closest("li")!
+    expect(again).toHaveTextContent("Invited, not joined yet")
+    expect(again).not.toHaveTextContent("No parts chosen yet")
+  })
+
   it("keeps the chip when nobody is left, and leads back to everybody", async () => {
     const { everybodyAnswers } = open("?only=answer")
     await screen.findByText("2 people haven't answered")
@@ -367,8 +380,8 @@ describe("free time filled in by a show admin", () => {
     expect(button.parentElement).toBe(copy.parentElement)
     expect(button).toHaveAccessibleDescription(/haven't marked free time$/)
     fireEvent.click(button)
-    // The reader is missing as well, and does it on their own page.
-    expect(names()).toEqual(["Linh"])
+    // The reader is missing as well, and does it on their own page. An has marked some.
+    expect(names()).toEqual(NAMES.filter((n) => n !== "Me" && n !== "An"))
   })
 
   it("is offered once in the open row of somebody who is missing", async () => {
@@ -402,7 +415,6 @@ describe("free time filled in by a show admin", () => {
 
   it("is not offered in the reader's own row, nor to members", async () => {
     open("?person=me", true, "Me", { fill })
-    await screen.findByText("Free time")
     await screen.findAllByText(/two weeks/)
     expect(screen.queryByRole("button", { name: /for them$/ })).toBeNull()
     cleanup()
@@ -422,13 +434,12 @@ describe("the open row", () => {
       expanded: true,
     })
     await screen.findByText(/^(You have|You don't|Has|Doesn't) /)
-    return {
-      ...page,
-      button,
-      panel: within(
-        document.getElementById(button.getAttribute("aria-controls")!)!
-      ),
-    }
+    return { ...page, button, ...openPanel(who) }
+  }
+  const openPanel = (who: string) => {
+    const button = screen.getByRole("button", { name: who, expanded: true })
+    const panel = document.getElementById(button.getAttribute("aria-controls")!)
+    return { panel: within(panel!) }
   }
 
   it("answers how somebody is doing, with a reminder for what they owe", async () => {
@@ -456,6 +467,27 @@ describe("the open row", () => {
     store.dispatch(api.util.resetApiState())
     open("?person=linh", true, "Me", { linh: { partsBy: by, partsOpen: true } })
     expect(await screen.findByText("Chosen by Tam Lê")).toBeVisible()
+  })
+
+  it("says once what is missing, with what to do about it", async () => {
+    open("?person=giang", true, "Me", { noParts: ["Giang"] })
+    await screen.findByText(
+      "Doesn't have a song yet. Hasn't marked free time for the next two weeks."
+    )
+    const { panel } = openPanel("Giang")
+    expect(panel.getByRole("link", { name: /needs? people$/ })).toBeVisible()
+    expect(
+      panel.getByRole("button", { name: "Choose their parts" })
+    ).toBeVisible()
+    expect(panel.queryByText(/No parts chosen yet/)).toBeNull()
+    expect(panel.queryByRole("heading", { name: "Free time" })).toBeNull()
+    expect(panel.getAllByText(/free time/)).toHaveLength(2)
+    cleanup()
+    store.dispatch(api.util.resetApiState())
+    // Every song has its people, so there is nothing to say about songs either.
+    open("?person=giang", true, "Me", { gaps: false })
+    await screen.findByText(/^Doesn't have a song yet/)
+    expect(screen.queryByRole("heading", { name: "Songs" })).toBeNull()
   })
 
   it("has no reminder for somebody who owes nothing", async () => {

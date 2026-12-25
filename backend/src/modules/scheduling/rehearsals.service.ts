@@ -409,7 +409,10 @@ export class RehearsalsService {
     return rehearsal;
   }
 
-  /** An answer somebody gave by voice, written down by a show admin and marked with their name. Can be undone. */
+  /**
+   * An answer somebody gave by voice, written down by a show admin and marked with their name. Can be undone. Like an answer to a
+   * time that is only being chosen, until the show is over.
+   */
   async setReply(
     userId: string,
     spaceId: string,
@@ -418,7 +421,7 @@ export class RehearsalsService {
     input: ReplyRehearsalInput,
     req: RequestContext,
   ): Promise<SetReplyResultDto> {
-    const access = await this.access.spaceManager(userId, spaceId);
+    const access = await this.access.planner(userId, spaceId);
     const { rehearsal, ...replaced } = await this.prisma.$transaction((tx) =>
       this.writeReply(tx, access, rehearsalId, memberId, input, req),
     );
@@ -445,7 +448,7 @@ export class RehearsalsService {
     { undoId }: UndoInput,
     req: RequestContext,
   ): Promise<RehearsalDto> {
-    const access = await this.access.spaceManager(userId, spaceId);
+    const access = await this.access.planner(userId, spaceId);
     const subject = replySubject(access, rehearsalId, memberId);
     const rehearsal = await this.undo.use(
       'replaced-reply',

@@ -469,7 +469,8 @@ function CameraOf({
             print && "bg-paper"
           )}
         >
-          <div className="cam-image relative overflow-hidden rounded-[2px] bg-muted">
+          {/* Clipped, not hidden: the box then grows with a long sentence in large letters. */}
+          <div className="cam-image relative overflow-clip rounded-[2px] bg-muted">
             <video
               ref={video}
               onResize={({ currentTarget: { videoWidth, videoHeight } }) => {
@@ -502,7 +503,7 @@ function CameraOf({
               </button>
             )}
             {!print && (closed || none || isAsking || showsMaking) && (
-              <p className="absolute inset-0 grid place-content-center p-6 text-center text-pretty text-foreground">
+              <p className="cam-says relative grid min-h-full place-content-center p-6 text-center text-pretty text-foreground">
                 {closed
                   ? closed
                   : showsMaking

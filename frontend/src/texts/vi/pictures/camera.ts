@@ -26,7 +26,7 @@ export const camera: PicturesTexts["camera"] = {
 
   shot: "Đã chụp.",
   chose: (n) => `Đã chọn ${many(n)}.`,
-  back: "Đã lấy ảnh lại.",
+  back: "Đã lấy lại ảnh.",
   justShot: "Ảnh vừa chụp",
   chosen: (_n) => "Ảnh từ máy này",
   lookAt: (n) => `Xem ${many(n)}`,

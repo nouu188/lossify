@@ -237,6 +237,7 @@ function Schedule({
     showNames: others.showNames,
     slotsByMember: freeTime.slotsByMember,
     answers,
+    mayWriteDown: canManage && !freeTime.isClosed,
     polls: {
       freeTime: freeTimeOfMine,
       freeTimeUntil: freeTime.knownUntil,

@@ -39,9 +39,8 @@ export function openAbout(
   const open: Record<OpenThing, boolean> = {
     answer: toAnswer !== undefined && owesAnswer(memberId, toAnswer),
     songs: songs === 0,
-    // The rule of the overview: only people who have something to rehearse are asked.
+    // As their row says it. The to-do list names only people on a song: they are what a rehearsal waits for.
     free:
-      !!songs &&
       slotsByMember !== null &&
       freeDays(slotsByMember.get(memberId) ?? [], now, timeZone).length === 0,
     parts: capabilities.length === 0,

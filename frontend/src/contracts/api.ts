@@ -513,6 +513,8 @@ export interface SpaceMemberDto {
    */
   partsOpen: boolean
   role: Role
+  /** Invited by email and not in the club yet, so they cannot answer anything. Only for people who manage the show, else false. */
+  isInvited: boolean
 }
 
 export const addSpaceMembersSchema = z.object({
@@ -1196,7 +1198,8 @@ export type UpdateRehearsalInput = z.infer<typeof updateRehearsalSchema>
 /**
  * PUT /spaces/:id/rehearsals/:rehearsalId/me — the caller's own answer.
  * PUT /spaces/:id/rehearsals/:rehearsalId/replies/:memberId — an answer somebody gave by voice. For people who manage
- * the show, under the same rules (called, and not over). Nobody writes a reason for somebody else: `note` is dropped with
+ * the show, its own admins only until it is over (403 show/over), and under the same rules (called, and the rehearsal is
+ * not over). Nobody writes a reason for somebody else: `note` is dropped with
  * "yes" and "no", and with "late" it can only be the time when they will be there, "19:30" (422 for anything else). Nobody
  * takes back an answer of somebody else either: 422 for null. For the caller's own id it is the same as /me.
  * DELETE /spaces/:id/rehearsals/:rehearsalId/me/note: the caller's own note goes, the answer stays. At any time, also after

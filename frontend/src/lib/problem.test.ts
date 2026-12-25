@@ -283,11 +283,11 @@ describe("every reason of the server", () => {
     const say = (why: ReturnType<typeof because>) =>
       problemMessage(apiError(409, why), "")
     expect(say(because("club/max-shows", { max }))).toBe(
-      "Một câu lạc bộ có tối đa 1.200 chương trình. Xóa một chương trình cũ trước."
+      "Một câu lạc bộ có tối đa 1.200 chương trình. Xóa một chương trình cũ rồi thử lại."
     )
     expect(
       say(because("section/not-empty", { name: "Mở màn", count: 1 }))
-    ).toBe("“Mở màn” còn 1 bài. Chuyển hoặc bỏ bài đó trước.")
+    ).toBe("“Mở màn” còn 1 bài. Chuyển hoặc bỏ bài đó rồi thử lại.")
     expect(say(because("ai/share", { from: "2027-01-01" }))).toMatch(
       /từ ngày 1\/1\.$/
     )
