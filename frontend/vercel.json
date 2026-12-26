@@ -28,7 +28,7 @@
     },
     {
       "src": "/api/(.*)",
-      "dest": "https://not-set.invalid/api/$1",
+      "dest": "https://lossify-ikqw.onrender.com/api/$1",
       "headers": {
         "x-vercel-enable-rewrite-caching": "0"
       },
