@@ -33,6 +33,7 @@ yarn start:dev                # http://localhost:3000/api
 | `yarn club:list` | every club: id, name, people, shows, start, last sign-in |
 | `yarn club:delete <id>` | says what would go; with `--yes` it deletes the club and everything in it. Accounts stay until 30 days after their last sign-in, or longer if they are in another club |
 | `yarn club:ai "<name or id>" on\|off` | lets a club use the AI key of this server, or takes that back. Clubs from `club:create` may use it; clubs that people start in the app may not until you say so |
+| `yarn club:demo "<name or id>"` | says what it would add; with `--yes` it fills the club with a season of shows to present Lossify with: real songs, invented people. It only adds. `--remove` takes all of it out again, also with `--yes` |
 | `yarn db:backup` | `VACUUM INTO backups/lossify-<YYYYMMDD-HHmm>.db` (safe while running). Online: everything into one such file, the backstage pictures too |
 | `../scripts/sync-contracts.sh --check` | fails if the copies of `contracts/*.ts` drift |
 | `node ../scripts/check-advisories.mjs` | known security problems in the packages of both apps |

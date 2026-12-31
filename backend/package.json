@@ -26,6 +26,7 @@
     "club:list": "tsx scripts/list-clubs.ts",
     "club:ai": "tsx scripts/allow-ai.ts",
     "club:delete": "tsx scripts/delete-club.ts",
+    "club:demo": "tsx scripts/demo-club.ts",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\""
   },
   "dependencies": {

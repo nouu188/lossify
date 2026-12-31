@@ -60,7 +60,7 @@ describe('club admin (e2e)', () => {
   const NEW_CLUB = {
     name: 'CLB Mới',
     timezone: 'Europe/Berlin',
-    language: 'en' as const,
+    language: 'en' as 'en' | 'vi',
   };
 
   /** Requests of one person, who gets an account when there is none. */
@@ -1317,6 +1317,76 @@ describe('club admin (e2e)', () => {
     const allowAi = command('allow-ai');
     const listClubs = command('list-clubs');
     const deleteClub = command('delete-club');
+    const demoClub = command('demo-club');
+
+    it('fills a club with a demo, and takes out no more than that', async () => {
+      const mai = await as('Mai');
+      const { workspaceId } = await startClub(mai, {
+        ...NEW_CLUB,
+        timezone: 'Asia/Ho_Chi_Minh',
+        language: 'vi',
+      });
+      const path = `/api/workspaces/${workspaceId}`;
+      const counts = async () => ({
+        users: await prisma.user.count(),
+        members: await prisma.member.count(),
+        shows: await prisma.space.count(),
+        requests: await prisma.joinRequest.count(),
+        slots: await prisma.availabilitySlot.count(),
+        events: await prisma.clubEvent.count(),
+      });
+      const own = await mai.post(`${path}/spaces`, {
+        name: 'Của Mai',
+        eventAt: '2027-05-01T12:00:00.000Z',
+      });
+      expect(own.status).toBe(201);
+      const before = await counts();
+
+      const asked = await demoClub(workspaceId);
+      expect(asked.output).toContain('Nothing is added yet');
+      expect(await counts()).toEqual(before);
+
+      const added = await demoClub(workspaceId, '--yes');
+      expect(added.output).toContain('has now');
+      const full = await counts();
+      expect(full.shows).toBe(before.shows + 5);
+      const twice = await demoClub(workspaceId, '--yes');
+      expect(twice).toMatchObject({ ok: false });
+      expect(twice.output).toContain('already');
+      expect(await counts()).toEqual(full);
+
+      // One who asked is let in, one is declined, and one is taken out of the club.
+      const [first, second] = await prisma.joinRequest.findMany({
+        where: { workspaceId },
+      });
+      for (const [{ id }, answer] of [
+        [first, 'accept'],
+        [second, 'decline'],
+      ] as const) {
+        const done = await mai.post(`${path}/join-requests/answer`, {
+          ids: [id],
+          answer,
+        });
+        expect(done.body.ids).toEqual([id]);
+      }
+      const someone = await prisma.member.findFirstOrThrow({
+        where: { workspaceId, email: { startsWith: 'yen@' } },
+      });
+      const gone = await mai.delete(`${path}/members/${someone.id}`);
+      expect(gone.status).toBeLessThan(300);
+
+      const warned = await demoClub(workspaceId, '--remove');
+      expect(warned.output).toContain('Nothing is removed yet');
+      expect(await demoClub(workspaceId, '--remove', '--yes')).toMatchObject({
+        ok: true,
+      });
+      const { events, ...after } = await counts();
+      expect({ ...after, events: before.events }).toEqual(before);
+      expect(events).toBeGreaterThanOrEqual(before.events);
+      expect(
+        (await mai.get(`/api/spaces/${own.body.id as string}`)).status,
+      ).toBe(200);
+    });
 
     it('stays off in a club that somebody started, until club:ai allows it', async () => {
       // The answer of a server that has a key.

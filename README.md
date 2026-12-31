@@ -100,6 +100,7 @@ The seed also creates 20 regular members (`m01@lossify.local` … `m20@lossify.l
 | backend | `yarn db:reset` | drop, migrate and seed (never on a real database) |
 | backend | `yarn club:create "<club name>" <admin email>` | starts a real club with one admin and no invite link |
 | backend | `yarn club:list` / `yarn club:delete <id>` | every club on the server / delete one with everything in it |
+| backend | `yarn club:demo "<club name>"` | fills a club with a demo to present, `--remove` takes it out again |
 | backend | `yarn club:ai "<club name>" on\|off` | lets a club use the AI key of the server, or takes that back |
 | backend | `yarn db:backup` | one file with everything, `backups/lossify-<YYYYMMDD-HHmm>.db` (safe while running); of a database online also with the pictures |
 | backend | `yarn db:move --from <address> --to <address>` | copies the whole database from a file to an empty one online, or back, and compares |
